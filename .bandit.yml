@@ -1,0 +1,9 @@
+exclude_dirs:
+  - tests
+  - notebook
+  - .venv
+  - node_modules
+
+# Severity and confidence are command-line gates in security.yml so the policy
+# is visible beside the CI failure behavior: medium-or-higher severity and high
+# confidence. No Bandit test is globally skipped here.

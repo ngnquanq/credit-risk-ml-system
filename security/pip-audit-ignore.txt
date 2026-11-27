@@ -1,0 +1,6 @@
+# One advisory per line. Blank lines and comments are ignored.
+# Required format:
+# PYSEC-YYYY-NNN # expires=YYYY-MM-DD reason=short explanation and tracking issue
+#
+# The workflow rejects missing reasons, invalid dates, and expired entries
+# before pip-audit runs. There are intentionally no active exceptions.

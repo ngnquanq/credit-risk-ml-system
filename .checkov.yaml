@@ -1,0 +1,44 @@
+---
+# Scan first-party Kubernetes, Kustomize, and Dockerfile inputs only. The
+# workflow's report pass is soft-fail; its second pass gates the checks listed
+# below with --check.
+framework:
+  - kubernetes
+  - kustomize
+  - dockerfile
+directory:
+  - platform
+  - services
+  - portals
+  - ml_data_mart
+compact: true
+quiet: false
+download-external-modules: false
+evaluate-variables: true
+
+# Vendored charts and operators are updated from upstream, not maintained as
+# first-party policy. Their generated manifests are therefore excluded.
+skip-path:
+  - ^platform/ml/k8s/kubeflow/.*
+  - ^platform/ml/k8s/kserve/kserve-[^/]+/.*
+  - ^platform/ml/k8s/knative/vendor/.*
+  - ^platform/ml/k8s/model-registry/.*
+  - ^platform/ml/k8s/model-serving/bundle-storage/.*
+  - ^platform/ml/k8s/training-data-storage/charts/.*
+  - ^platform/ml/k8s/training-data-storage/templates/.*
+  - ^platform/ml/k8s/kuberay-operator/.*
+  - ^platform/foundation/observability/logging/eck-stack/.*
+  - ^platform/foundation/observability/monitoring/kube-prometheus-stack/.*
+  - ^platform/foundation/observability/tracing/jaeger/.*
+
+# Enforced by security.yml:
+# CKV_K8S_14  fixed image tag, never latest or omitted
+# CKV_K8S_16  no privileged containers
+# CKV_K8S_23  run Kubernetes workloads as non-root
+# CKV_K8S_38  disable service-account token automount unless it is needed
+# CKV_DOCKER_3 and CKV_DOCKER_8  create and finish as a non-root image user
+# CKV_DOCKER_7  version every Dockerfile base image
+# Generic hostPath rejection is enforced by KubeLinter for pod templates and by
+# a schema-independent object traversal in security.yml for PersistentVolumes.
+# All other Checkov policies are deferred to report-only until the existing
+# platform baseline is remediated; they are not hidden or skipped.

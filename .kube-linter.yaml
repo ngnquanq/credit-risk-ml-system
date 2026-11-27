@@ -1,0 +1,26 @@
+# This file is the blocking KubeLinter profile. security.yml adds every built-in
+# check for the report-only pass, then runs this short profile as the hard gate.
+customChecks:
+  - name: no-hostpath-volumes
+    template: host-mounts
+    params:
+      dirs:
+        - ".*"
+    remediation: Replace hostPath with a managed volume or an explicit storage class.
+
+checks:
+  doNotAutoAddDefaults: true
+  include:
+    # Enforced: privileged workloads can escape the container boundary.
+    - privileged-container
+    # Enforced for pod templates: hostPath exposes node files to a workload.
+    # security.yml also traverses every object so PersistentVolumes are covered.
+    - no-hostpath-volumes
+    # Enforced: mutable or omitted tags make rollbacks and provenance unreliable.
+    - latest-tag
+    # Enforced: workloads must explicitly prevent root execution.
+    - run-as-non-root
+
+# Other built-in findings, including resources, probes, read-only filesystems,
+# capabilities, and network-policy coverage, are deferred to report-only while
+# the current manifest baseline is remediated. They remain visible in SARIF.

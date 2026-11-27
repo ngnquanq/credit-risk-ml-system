@@ -2,7 +2,7 @@ name: Tests
 
 on:
   push:
-    branches: [main, feature/**]
+    branches: [master, feature/**]
     paths:
       - "services/**"
       - "contracts/**"
@@ -10,7 +10,7 @@ on:
       - "tests/**"
       - "pyproject.toml"
   pull_request:
-    branches: [main]
+    branches: [master]
     paths:
       - "services/**"
       - "contracts/**"

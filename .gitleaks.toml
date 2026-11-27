@@ -1,0 +1,21 @@
+title = "Credit risk platform Gitleaks policy"
+
+[extend]
+useDefault = true
+
+# Deployment documentation uses this exact marker for values supplied by a
+# secret manager. It is not a credential and must retain the angle brackets.
+[[allowlists]]
+description = "Documented secret-manager placeholders"
+regexTarget = "match"
+regexes = [
+  '''<set-via-[a-z0-9][a-z0-9._-]*>''',
+]
+
+# Only fixtures whose path explicitly says fake, dummy, or example are
+# excluded. Other files under tests remain in scope.
+[[allowlists]]
+description = "Clearly fake test fixture directories and files"
+paths = [
+  '''^tests/(fixtures|data)/([^/]+/)*(fake|dummy|example)[^/]*(/|$)''',
+]
