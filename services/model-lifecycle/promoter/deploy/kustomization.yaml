@@ -1,0 +1,13 @@
+# The promoter and what it needs in model-serving. Its permission to write the routing ConfigMap in kserve is in
+# kserve-rbac/ (a kustomization's `namespace` would move that Role here). Apply both: `make k8s-promoter`.
+# The Secret promoter-storage-writer is created by `make k8s-model-buckets` (shape in secret.example.yaml).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: model-serving
+resources:
+  - serviceaccount.yaml
+  - deployment.yaml
+  - networkpolicy.yaml
+components:
+  - ../../../../platform/config/endpoints
+  - ../../../../platform/config/images

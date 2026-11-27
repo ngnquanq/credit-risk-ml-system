@@ -1,0 +1,61 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: promoter
+  labels: {app: promoter}
+spec:
+  replicas: 1          # one writer of the routing; a second replica would only race the first
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: promoter}
+  template:
+    metadata:
+      labels: {app: promoter}
+    spec:
+      serviceAccountName: promoter
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: promoter
+          image: crs/promoter   # tag: platform/config/images
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: MLFLOW_TRACKING_URI
+              valueFrom: {configMapKeyRef: {name: shared-endpoints, key: MLFLOW_TRACKING_URI}}
+            - name: SERVING_MINIO_URL
+              valueFrom: {configMapKeyRef: {name: shared-endpoints, key: SERVING_MINIO_URL}}
+            - name: TRITON_URL
+              value: http://triton:8000
+            - name: TRITON_DEVICE
+              value: <set-via-TRITON_DEVICE>   # gpu | cpu, make k8s-promoter TRITON_DEVICE=cpu
+            - name: MLFLOW_MODEL_NAME
+              value: credit_risk_model
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom: {secretKeyRef: {name: promoter-storage-writer, key: AWS_ACCESS_KEY_ID}}
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: promoter-storage-writer, key: AWS_SECRET_ACCESS_KEY}}
+            - name: AWS_DEFAULT_REGION
+              value: us-east-1
+          livenessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - test $(( $(date +%s) - $(stat -c %Y /tmp/promoter-heartbeat) )) -lt 180
+            initialDelaySeconds: 90
+            periodSeconds: 30
+          resources:
+            requests: {cpu: 50m, memory: 192Mi}
+            limits: {cpu: "1", memory: 512Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 512Mi}

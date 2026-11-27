@@ -7,8 +7,8 @@ auth:
   useSecret: true
   forceNewKeys: true
 
-# Create bentoml-bundles and feast-registry buckets on init
-defaultBuckets: "bentoml-bundles,feast-registry"
+# Buckets: feast-registry (Feast), triton-models (Triton repository), model-bundles (scoring bundle files)
+defaultBuckets: "feast-registry,triton-models,model-bundles"
 
 service:
   type: ClusterIP  # Internal only - serving pods access directly
@@ -26,10 +26,18 @@ networkPolicy:
   enabled: true
   allowExternal: false  # Only K8s pods need access
   addExternalClientAccess: false
+  # Pods in these namespaces reach the API on 9000: Feast (feature-registry), scoring (kserve), Triton and the promoter.
+  extraIngress:
+    - from:
+        - namespaceSelector:
+            matchExpressions:
+              - {key: kubernetes.io/metadata.name, operator: In, values: [feature-registry, kserve, model-serving]}
+      ports:
+        - {port: 9000, protocol: TCP}
 
 persistence:
   enabled: true
-  size: 20Gi  # BentoML bundles can be large (models + dependencies)
+  size: 20Gi  # model files and golden sets are small
   storageClass: "standard"
   mountPath: /bitnami/minio/data
 

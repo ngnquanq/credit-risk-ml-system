@@ -1,0 +1,33 @@
+# The promoter talks to: DNS, the API server, MLflow, Triton, the serving MinIO. Nothing else, and nothing talks to it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: promoter
+spec:
+  podSelector:
+    matchLabels: {app: promoter}
+  policyTypes: [Ingress, Egress]
+  ingress: []
+  egress:
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: model-registry}}
+      ports:
+        - {protocol: TCP, port: 80}
+        - {protocol: TCP, port: 5000}   # the MLflow service, and the pod port behind it
+    - to:
+        - podSelector: {matchLabels: {app: triton}}
+      ports:
+        - {protocol: TCP, port: 8000}
+    - to:
+        - podSelector: {matchLabels: {app.kubernetes.io/name: minio, app.kubernetes.io/instance: serving-minio}}
+      ports:
+        - {protocol: TCP, port: 9000}
+    - ports:   # the Kubernetes API server (address differs per cluster; Minikube listens on 8443)
+        - {protocol: TCP, port: 443}
+        - {protocol: TCP, port: 6443}
+        - {protocol: TCP, port: 8443}

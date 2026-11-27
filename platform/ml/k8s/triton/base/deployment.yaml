@@ -1,0 +1,72 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: triton
+  labels: {app: triton}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: triton}
+  template:
+    metadata:
+      labels: {app: triton}
+    spec:
+      serviceAccountName: triton
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000   # the triton-server user of the image
+        runAsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: triton
+          # Composed with only the FIL backend (make build-triton) and built into the Minikube daemon.
+          image: crs/tritonserver-fil   # tag: platform/config/images
+          imagePullPolicy: Never
+          command: [/opt/tritonserver/bin/tritonserver]
+          args:
+            # The repository is the triton-models bucket. Explicit mode: only the promoter decides what is loaded.
+            # A repository that is still empty must not stop the server (exit-on-error=false), and the pod must be
+            # Ready without a model (strict-readiness=false), or the promoter could not reach it to load one.
+            - --model-repository=s3://$(SERVING_MINIO_URL)/triton-models
+            - --model-control-mode=explicit
+            - --load-model=credit_risk
+            - --strict-model-config=true
+            - --exit-on-error=false
+            - --strict-readiness=false
+          env:
+            - name: SERVING_MINIO_URL
+              valueFrom: {configMapKeyRef: {name: shared-endpoints, key: SERVING_MINIO_URL}}
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom: {secretKeyRef: {name: triton-models-reader, key: AWS_ACCESS_KEY_ID}}
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: triton-models-reader, key: AWS_SECRET_ACCESS_KEY}}
+            - name: AWS_DEFAULT_REGION
+              value: us-east-1
+          ports:
+            - {name: http, containerPort: 8000}
+            - {name: grpc, containerPort: 8001}
+            - {name: metrics, containerPort: 8002}
+          readinessProbe:
+            httpGet: {path: /v2/health/ready, port: http}
+            periodSeconds: 5
+            failureThreshold: 6
+          livenessProbe:
+            httpGet: {path: /v2/health/live, port: http}
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          startupProbe:
+            httpGet: {path: /v2/health/live, port: http}
+            periodSeconds: 5
+            failureThreshold: 60
+          resources:
+            requests: {cpu: "1", memory: 2Gi}
+            limits: {cpu: "4", memory: 4Gi, nvidia.com/gpu: 1}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 1Gi}

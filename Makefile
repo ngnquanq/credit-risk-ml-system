@@ -1,4 +1,4 @@
-.PHONY: help k8s-restart cleanup-load-test cleanup-load-test-soft k8s-secrets k8s-cnpg-operator k8s-identity-secrets k8s-identity contracts check k8s-decision-recorder k8s-portals k8s-kafka-ha k8s-ops-db-ha chaos-drill restore-drill
+.PHONY: help build-triton build-promoter build-scoring k8s-triton k8s-promoter k8s-scoring k8s-model-buckets k8s-restart cleanup-load-test cleanup-load-test-soft k8s-secrets k8s-cnpg-operator k8s-identity-secrets k8s-identity contracts check k8s-decision-recorder k8s-portals k8s-kafka-ha k8s-ops-db-ha chaos-drill restore-drill
 
 # Load environment variables from root .env file
 ifneq (,$(wildcard .env))
@@ -18,6 +18,9 @@ PYTHON ?= $(shell command -v python 2>/dev/null || command -v python3 2>/dev/nul
 # Where services find each other: one definition (platform/config/endpoints)
 # The tag of the images built locally; platform/config/images sets the same tag in manifests.
 IMAGE_TAG ?= dev
+GIT_SHA ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
+TRITON_DEVICE ?= gpu
+TRITON_IMAGE ?= crs/tritonserver-fil:26.10
 ROLLOUT_SLOW ?= 600s  # first deploy on a cold node pulls large images; used for Kafka and ClickHouse
 endpoint = $(shell sed -n 's/^$(1)=//p' platform/config/endpoints/endpoints.env)
 KAFKA_BOOTSTRAP_SERVERS := $(call endpoint,KAFKA_BOOTSTRAP_SERVERS)
@@ -414,9 +417,9 @@ k8s-knative-complete: k8s-knative-stack k8s-kserve k8s-scoring-pipeline ## Compl
 	@echo "Knative Eventing stack ready for model deployment"
 	@echo ""
 	@echo "Next steps:"
-	@echo "  1. Rebuild BentoML bundle with updated code"
-	@echo "  2. Upload to MLflow (serving watcher will auto-deploy)"
-	@echo "  3. Monitor: kubectl logs -n model-serving deployment/serving-watcher -f"
+	@echo "  1. make k8s-model-serving k8s-model-buckets k8s-triton k8s-promoter"
+	@echo "  2. Set the champion alias in MLflow; the promoter loads and gates the version"
+	@echo "  3. Monitor: kubectl logs -n model-serving deployment/promoter -f"
 
 .PHONY: k8s-cert-manager
 k8s-cert-manager: ## Install the shared cert-manager controller and CRDs
@@ -449,63 +452,63 @@ k8s-kserve: k8s-cert-manager ## Deploy KServe for model serving infrastructure
 	helm upgrade kserve platform/ml/k8s/kserve/kserve-main -n kserve --reuse-values \
 		--set kserve.controller.knativeAddressableResolver.enabled=true --set kserve.servingruntime.install=true
 	kubectl rollout status deployment/kserve-controller-manager -n kserve --timeout=120s
-	@echo ""
-	@echo "Deploying bento-builder ConfigMap..."
-	kubectl apply -f services/model-lifecycle/bento-builder/configmap.yaml
 	@echo "Configuring Kafka DNS resolution for scoring pods..."
 	kubectl apply -f platform/ml/k8s/kserve/kafka-broker-service.yaml
 	@echo "KServe deployed (namespace: kserve)"
 
-k8s-mlflow-watcher: ## Deploy MLflow watcher (auto-triggers Bento builds on model promotion)
-	@echo "Deploying MLflow watcher..."
-	@$(MAKE) k8s-shared-config
-	kubectl apply -f services/model-lifecycle/mlflow-watcher/rbac.yaml
-	kubectl -n model-registry apply \
-		-f services/model-lifecycle/mlflow-watcher/poller-values.yaml \
-		-f services/model-lifecycle/mlflow-watcher/poller-configmap.yaml \
-		-f services/model-lifecycle/mlflow-watcher/builder-configmap.yaml \
-		-f services/model-lifecycle/mlflow-watcher/deployment.yaml
-	kubectl -n model-registry rollout status deploy/mlflow-watcher
-	@echo "MLflow watcher deployed (namespace: model-registry)"
-
-k8s-model-serving: ## Deploy model serving components (bundle storage + serving watcher)
+k8s-model-serving: ## Deploy the serving object store (MinIO); Triton and the promoter have their own targets
 	@test -n "$(MINIO_ACCESS_KEY)" || (echo "MINIO_ACCESS_KEY is required. Copy .env.example to .env or export it." && exit 2)
 	@test -n "$(MINIO_SECRET_KEY)" || (echo "MINIO_SECRET_KEY is required. Copy .env.example to .env or export it." && exit 2)
-	@echo "Deploying model serving components..."
+	@echo "Deploying model serving storage..."
 	kubectl create ns model-serving || true
 	@$(MAKE) k8s-shared-config
 	@kubectl create secret generic model-serving-minio-credentials -n model-serving --from-literal=AWS_ACCESS_KEY_ID="$(MINIO_ACCESS_KEY)" --from-literal=AWS_SECRET_ACCESS_KEY="$(MINIO_SECRET_KEY)" --dry-run=client -o yaml | kubectl apply -f -
-	@echo "Creating DockerHub credentials secret..."
-	@kubectl create secret generic dockerhub-creds \
-		--from-literal=username=$(DOCKERHUB_USERNAME) \
-		--from-literal=password=$(DOCKERHUB_PASSWORD) \
-		-n model-serving --dry-run=client -o yaml | kubectl apply -f -
 	@cd platform/ml/k8s/model-serving/bundle-storage && \
 		helm upgrade --install serving-minio . -n model-serving -f values.internal.yaml --set auth.rootUser="$(MINIO_ACCESS_KEY)" --set auth.rootPassword="$(MINIO_SECRET_KEY)"
-	kubectl apply -f platform/ml/k8s/model-serving/registry-deployment.yaml
-	kubectl apply -f platform/ml/k8s/model-serving/watcher-rbac.yaml
-	@echo "Generating serving-watcher ConfigMap from source files..."
-	kubectl create configmap serving-watcher -n model-serving --from-file=services/model-lifecycle/serving-watcher/watcher.py --from-file=services/model-lifecycle/serving-watcher/isvc-template-serverless.yaml --dry-run=client -o yaml | kubectl apply -f -
-	kubectl apply -f platform/ml/k8s/model-serving/watcher-deployment.yaml
-	kubectl rollout restart -n model-serving deployment/serving-watcher
-	@echo "Model serving deployed (namespace: model-serving)"
+	@echo "Model serving storage deployed (namespace: model-serving)"
 
-k8s-sync-watcher-config: ## Sync serving-watcher ConfigMap from source files (use after editing watcher.py or isvc templates)
-	kubectl create configmap serving-watcher -n model-serving \
-		--from-file=services/model-lifecycle/serving-watcher/watcher.py \
-		--from-file=services/model-lifecycle/serving-watcher/isvc-template-serverless.yaml \
-		--dry-run=client -o yaml | kubectl apply -f -
-	kubectl rollout restart -n model-serving deployment/serving-watcher
+# ─── Serving: Triton, the promoter, the model buckets ──────────────────────────
+build-triton: ## Check the FIL-only Triton image exists in the Minikube daemon (compose it from the r26.10 server repo if not)
+	@eval $$(minikube -p $(MINIKUBE_PROFILE) docker-env) && \
+	if docker image inspect $(TRITON_IMAGE) >/dev/null 2>&1; then echo "$(TRITON_IMAGE) is present"; \
+	else echo "$(TRITON_IMAGE) is missing. Compose it: git clone -b r26.10 https://github.com/triton-inference-server/server && cd server && python compose.py --backend fil --container-version 26.10 --output-name $(TRITON_IMAGE)" >&2; exit 2; fi
 
-k8s-sync-bento-builder-config: ## Sync bento-builder ConfigMap (use after editing build_and_upload.py)
-	kubectl apply -f services/model-lifecycle/bento-builder/configmap.yaml
-	@echo "Bento-builder ConfigMap synced"
+build-promoter: ## Build the promoter image into the Minikube daemon (tags: git short sha and IMAGE_TAG)
+	@eval $$(minikube -p $(MINIKUBE_PROFILE) docker-env) && \
+	docker build -f services/model-lifecycle/promoter/Dockerfile -t crs/promoter:$(GIT_SHA) -t crs/promoter:$(IMAGE_TAG) .
+	@echo "crs/promoter:$(GIT_SHA) built"
 
-k8s-sync-mlflow-watcher-config: ## Sync mlflow-watcher builder config + restart (use after editing builder-configmap.yaml)
-	kubectl -n model-registry apply \
-		-f services/model-lifecycle/mlflow-watcher/builder-configmap.yaml
-	kubectl -n model-registry rollout restart deployment/mlflow-watcher
-	@echo "MLflow watcher builder config synced and restarted"
+build-scoring: ## Build the scoring service image into the Minikube daemon
+	@eval $$(minikube -p $(MINIKUBE_PROFILE) docker-env) && \
+	docker build -f services/scoring/Dockerfile -t crs/scoring:$(GIT_SHA) .
+
+k8s-model-buckets: ## Create the triton-models and model-bundles buckets, their three users and their Secrets (keys from env, never printed)
+	@test -n "$(MINIO_ACCESS_KEY)" || (echo "MINIO_ACCESS_KEY is required (see .env.example)" >&2 && exit 2)
+	@test -n "$(TRITON_READER_ACCESS_KEY)" -a -n "$(TRITON_READER_SECRET_KEY)" || (echo "TRITON_READER_ACCESS_KEY and TRITON_READER_SECRET_KEY are required" >&2 && exit 2)
+	@test -n "$(BUNDLE_READER_ACCESS_KEY)" -a -n "$(BUNDLE_READER_SECRET_KEY)" || (echo "BUNDLE_READER_ACCESS_KEY and BUNDLE_READER_SECRET_KEY are required" >&2 && exit 2)
+	@test -n "$(PROMOTER_WRITER_ACCESS_KEY)" -a -n "$(PROMOTER_WRITER_SECRET_KEY)" || (echo "PROMOTER_WRITER_ACCESS_KEY and PROMOTER_WRITER_SECRET_KEY are required" >&2 && exit 2)
+	@kubectl create ns kserve --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+	@{ printf "TR_AK='%s'\nTR_SK='%s'\nBR_AK='%s'\nBR_SK='%s'\nPW_AK='%s'\nPW_SK='%s'\n" "$$TRITON_READER_ACCESS_KEY" "$$TRITON_READER_SECRET_KEY" "$$BUNDLE_READER_ACCESS_KEY" "$$BUNDLE_READER_SECRET_KEY" "$$PROMOTER_WRITER_ACCESS_KEY" "$$PROMOTER_WRITER_SECRET_KEY"; cat platform/ml/k8s/model-serving/provision-buckets.sh; } | kubectl exec -i -n model-serving deploy/serving-minio -- sh
+	@kubectl create secret generic triton-models-reader -n model-serving --from-literal=AWS_ACCESS_KEY_ID="$$TRITON_READER_ACCESS_KEY" --from-literal=AWS_SECRET_ACCESS_KEY="$$TRITON_READER_SECRET_KEY" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+	@kubectl create secret generic promoter-storage-writer -n model-serving --from-literal=AWS_ACCESS_KEY_ID="$$PROMOTER_WRITER_ACCESS_KEY" --from-literal=AWS_SECRET_ACCESS_KEY="$$PROMOTER_WRITER_SECRET_KEY" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+	@kubectl create secret generic model-bundles-reader -n kserve --from-literal=AWS_ACCESS_KEY_ID="$$BUNDLE_READER_ACCESS_KEY" --from-literal=AWS_SECRET_ACCESS_KEY="$$BUNDLE_READER_SECRET_KEY" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+	@echo "Buckets triton-models and model-bundles, three users and three Secrets are in place"
+
+k8s-triton: ## Deploy Triton (TRITON_DEVICE=gpu|cpu)
+	@test "$(TRITON_DEVICE)" = gpu -o "$(TRITON_DEVICE)" = cpu || (echo "TRITON_DEVICE must be gpu or cpu" >&2 && exit 2)
+	@$(MAKE) k8s-shared-config
+	kubectl apply -k platform/ml/k8s/triton$(if $(filter cpu,$(TRITON_DEVICE)),/cpu,)
+	kubectl -n model-serving rollout status deploy/triton --timeout=600s
+
+k8s-promoter: ## Deploy the promoter; it writes the scoring routing ConfigMap in kserve (TRITON_DEVICE=gpu|cpu, must match k8s-triton)
+	@test "$(TRITON_DEVICE)" = gpu -o "$(TRITON_DEVICE)" = cpu || (echo "TRITON_DEVICE must be gpu or cpu" >&2 && exit 2)
+	@$(MAKE) k8s-shared-config
+	kubectl apply -k services/model-lifecycle/promoter/deploy/kserve-rbac/
+	kubectl kustomize services/model-lifecycle/promoter/deploy/ | sed 's#<set-via-TRITON_DEVICE>#$(TRITON_DEVICE)#' | kubectl apply -f -
+	kubectl -n model-serving rollout status deploy/promoter --timeout=300s
+
+k8s-scoring: ## Deploy the scoring service (filled in by the scoring change)
+	kubectl apply -k services/scoring/deploy/
 
 k8s-feature-registry: build-feast-repo ## Deploy Feast feature registry + Redis online store
 	@echo "Deploying Feast feature registry..."

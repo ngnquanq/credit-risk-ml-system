@@ -8,7 +8,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[3]
 COMPONENT = yaml.safe_load((ROOT / "platform/config/images/kustomization.yaml").read_text())
 TAGS = {i["name"]: i["newTag"] for i in COMPONENT["images"]}
-SCANNED = ["services", "platform/foundation/identity", "platform/storage", "platform/analytics", "platform/foundation/integration", "portals/deploy"]
+SCANNED = ["services", "platform/foundation/identity", "platform/storage", "platform/analytics", "platform/foundation/integration", "portals/deploy", "platform/ml/k8s/triton"]
 
 
 def _image_lines():
@@ -36,6 +36,6 @@ def test_images_without_a_tag_are_tagged_by_the_component():
 def test_the_makefile_builds_with_the_tag_the_manifests_expect():
     makefile = (ROOT / "Makefile").read_text()
     default = re.search(r"^IMAGE_TAG \?= (\S+)", makefile, re.M).group(1)
-    for name in ("ngnquanq/credit-risk-api", "ngnquanq/credit-risk-consumers", "flink-pyflink", "dbt-clickhouse"):
+    for name in ("ngnquanq/credit-risk-api", "ngnquanq/credit-risk-consumers", "flink-pyflink", "dbt-clickhouse", "crs/promoter"):
         assert TAGS[name] == default, f"{name}: component says {TAGS[name]}, Makefile builds {default}"
         assert f"-t {name}:$(IMAGE_TAG)" in makefile, f"the Makefile does not tag {name} with IMAGE_TAG"

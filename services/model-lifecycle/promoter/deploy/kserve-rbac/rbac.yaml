@@ -1,0 +1,26 @@
+# The promoter may read and write the one ConfigMap that scoring reads its routing from.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: promoter-routing
+  namespace: kserve
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [scoring-routing]
+    verbs: [get, patch]
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [create]   # Kubernetes cannot limit `create` to a name; used once, when scoring-routing does not exist yet
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: promoter-routing
+  namespace: kserve
+subjects:
+  - {kind: ServiceAccount, name: promoter, namespace: model-serving}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: promoter-routing

@@ -1,0 +1,7 @@
+# Triton Inference Server with the FIL backend only, serving the XGBoost versions the promoter puts in the
+# triton-models bucket. This is the GPU deployment; the CPU variant is ./cpu (make k8s-triton TRITON_DEVICE=cpu).
+# The Secret triton-models-reader is created by `make k8s-model-buckets` (shape in secret.example.yaml).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - base

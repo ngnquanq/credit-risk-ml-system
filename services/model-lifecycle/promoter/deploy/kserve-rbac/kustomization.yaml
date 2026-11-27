@@ -1,0 +1,5 @@
+# No `namespace:` here on purpose: the Role lives in kserve and the subject in model-serving, both written out.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - rbac.yaml
