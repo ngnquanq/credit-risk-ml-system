@@ -21,7 +21,7 @@ spec:
       containers:
         - name: triton
           # Composed with only the FIL backend (make build-triton) and built into the Minikube daemon.
-          image: crs/tritonserver-fil   # tag: platform/config/images
+          image: crs/tritonserver-fil:26.10   # release overlays may replace this tag with a digest
           imagePullPolicy: Never
           command: [/opt/tritonserver/bin/tritonserver]
           args:

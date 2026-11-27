@@ -18,9 +18,14 @@ spec:
       labels:
         app: bureau-consumer
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
       containers:
       - name: consumer
-        image: ngnquanq/credit-risk-consumers
+        image: ngnquanq/credit-risk-consumers:dev
         imagePullPolicy: Never
         command: ["python", "entrypoints/bureau_consumer.py"]
         env:
@@ -73,9 +78,14 @@ spec:
       labels:
         app: feature-consumer
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
       containers:
       - name: consumer
-        image: ngnquanq/credit-risk-consumers
+        image: ngnquanq/credit-risk-consumers:dev
         imagePullPolicy: Never
         command: ["python", "entrypoints/feature_consumer.py"]
         env:

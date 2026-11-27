@@ -54,6 +54,11 @@ spec:
       labels:
         app: debezium-connect
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
       containers:
         - name: debezium
           image: debezium/connect:2.7.3.Final

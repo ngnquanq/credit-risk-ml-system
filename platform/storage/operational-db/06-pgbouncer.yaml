@@ -15,6 +15,11 @@ spec:
       labels:
         app: ops-pgbouncer
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70
+        runAsGroup: 70
       containers:
         - name: pgbouncer
           image: edoburu/pgbouncer:v1.25.1-p0

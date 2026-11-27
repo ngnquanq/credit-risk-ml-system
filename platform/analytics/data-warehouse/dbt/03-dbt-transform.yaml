@@ -16,10 +16,15 @@ spec:
       labels:
         app: dbt-transform
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
       restartPolicy: OnFailure
       containers:
         - name: dbt
-          image: dbt-clickhouse
+          image: dbt-clickhouse:dev
           imagePullPolicy: IfNotPresent
           command: ["dbt"]
           args: ["run", "--project-dir", ".", "--profiles-dir", ".", "--target", "gold"]

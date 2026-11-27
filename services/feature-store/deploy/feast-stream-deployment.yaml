@@ -21,6 +21,11 @@ spec:
         project: home-credit
         tier: ml-platform
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
       # Add host alias so Kafka broker hostname resolves to gateway
       hostAliases:
       - ip: "192.168.49.1"  # host.minikube.internal IP

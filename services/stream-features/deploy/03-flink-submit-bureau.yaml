@@ -17,10 +17,15 @@ spec:
         app: flink-submit
         job: bureau-aggregation-etl
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 9999
+        runAsGroup: 9999
       restartPolicy: OnFailure
       containers:
         - name: submit-bureau
-          image: flink-pyflink
+          image: flink-pyflink:dev
           imagePullPolicy: Never
           command:
             - bash

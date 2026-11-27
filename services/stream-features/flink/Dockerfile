@@ -26,11 +26,14 @@ RUN curl -fsSL https://repo1.maven.org/maven2/org/apache/flink/flink-connector-b
 # App code
 WORKDIR /opt/app
 COPY jobs/ /opt/app/jobs/
+RUN chown -R flink:flink /opt/app
 
 # Runtime configuration (overridable)
 ENV KAFKA_BOOTSTRAP_SERVERS=broker:29092 \
     CDC_SOURCE_TOPIC=hc.applications.public.loan_applications \
     SINK_TOPIC_FEATURES=hc.application_features
+
+USER flink
 
 # Submit the PyFlink job to the running session cluster
 CMD ["bash", "-lc", "flink run -m flink-jobmanager:8081 -d -py /opt/app/jobs/cdc_application_etl.py -pyfs /opt/app/jobs"]

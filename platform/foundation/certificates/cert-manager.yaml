@@ -12990,6 +12990,8 @@ kind: Deployment
 metadata:
   name: cert-manager-cainjector
   namespace: cert-manager
+  annotations:
+    checkov.io/skip1: "CKV_K8S_38=CA injector watches and patches Kubernetes API resources; owner=platform; review=2027-02-27; tracking=docs/security/ci-security-gate.md"
   labels:
     app: cainjector
     app.kubernetes.io/name: cainjector
@@ -13053,6 +13055,8 @@ kind: Deployment
 metadata:
   name: cert-manager
   namespace: cert-manager
+  annotations:
+    checkov.io/skip1: "CKV_K8S_38=Certificate controller reconciles Kubernetes API resources; owner=platform; review=2027-02-27; tracking=docs/security/ci-security-gate.md"
   labels:
     app: cert-manager
     app.kubernetes.io/name: cert-manager
@@ -13135,6 +13139,8 @@ kind: Deployment
 metadata:
   name: cert-manager-webhook
   namespace: cert-manager
+  annotations:
+    checkov.io/skip1: "CKV_K8S_38=Webhook reads and updates its serving certificate Secret through the Kubernetes API; owner=platform; review=2027-02-27; tracking=docs/security/ci-security-gate.md"
   labels:
     app: webhook
     app.kubernetes.io/name: webhook

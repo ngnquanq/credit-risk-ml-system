@@ -24,3 +24,6 @@ checks:
 # Other built-in findings, including resources, probes, read-only filesystems,
 # capabilities, and network-policy coverage, are deferred to report-only while
 # the current manifest baseline is remediated. They remain visible in SARIF.
+# A required hostPath exception is object-scoped with
+# ignore-check.kube-linter.io/no-hostpath-volumes and must state its reason,
+# owner, review date, and tracking reference.

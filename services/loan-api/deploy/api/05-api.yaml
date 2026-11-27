@@ -15,9 +15,14 @@ spec:
       labels:
         app: api-service
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
       containers:
       - name: api
-        image: ngnquanq/credit-risk-api
+        image: ngnquanq/credit-risk-api:dev
         imagePullPolicy: IfNotPresent
         ports:
         - containerPort: 8000

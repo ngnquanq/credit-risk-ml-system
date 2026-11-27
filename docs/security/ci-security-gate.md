@@ -29,9 +29,42 @@ their exit codes still gate the pull request.
 The hard IaC policy is intentionally short. KubeLinter enforces no privileged
 containers, no `hostPath` in pod templates, fixed image tags, and non-root
 workloads. A schema-independent manifest check rejects `hostPath` in every
-Kubernetes object, including persistent volumes. Checkov enforces the
-corresponding Kubernetes controls, unnecessary service-account token
-automount, and non-root, versioned Docker images.
+Kubernetes object, including persistent volumes. It honors only the same
+object-scoped, reason-bearing `ignore-check.kube-linter.io/no-hostpath-volumes`
+annotation used by KubeLinter. Checkov enforces the corresponding Kubernetes
+controls, unnecessary service-account token automount, and non-root, versioned
+Docker images.
+
+As of 2026-11-27, the first-party baseline has no unsuppressed findings for the
+hard IaC controls. Raw manifests carry explicit image tags even where a
+Kustomize component later replaces the tag or digest. Workloads that do not use
+the Kubernetes API explicitly set `automountServiceAccountToken: false`, and
+their pod security contexts use the numeric UID/GID supplied by the image or by
+the repository Dockerfile. The obsolete static Feast registry `hostPath`
+PersistentVolume was removed; the deployed feature-store kustomization already
+uses the dynamically provisioned `feast-registry` PersistentVolumeClaim and the
+active Feast registry is stored in object storage.
+
+The remaining object-scoped exceptions are:
+
+| Object | Control | Reason | Owner | Review date |
+| --- | --- | --- | --- | --- |
+| `Job/clickhouse-load-data` | `no-hostpath-volumes` | Local-only bootstrap job reads repository CSV files supplied by `make k8s-load-dwh` through `minikube mount`; the mount is read-only in the container and is not used by a long-running workload. | Platform | 2027-02-27 |
+| `Deployment/cert-manager-cainjector` | `CKV_K8S_38` | Watches and patches Kubernetes API resources to inject certificate authority data. | Platform | 2027-02-27 |
+| `Deployment/cert-manager` | `CKV_K8S_38` | Reconciles certificate resources and Secrets through the Kubernetes API. | Platform | 2027-02-27 |
+| `Deployment/cert-manager-webhook` | `CKV_K8S_38` | Reads and updates its serving-certificate Secret through the Kubernetes API. | Platform | 2027-02-27 |
+| `Deployment/promoter` | `CKV_K8S_38` | Patches the KServe routing ConfigMap through the Kubernetes API using its narrowly scoped service account. | ML platform | 2027-02-27 |
+
+Before rollout, verify existing stateful volumes are writable by the enforced
+image identities: ClickHouse `101:101`, Confluent Kafka `1000:1000`, and Alpine
+PostgreSQL `70:70`. Their pod security contexts use `fsGroup` with
+`OnRootMismatch`, but a storage driver may delegate or implement ownership
+changes differently. Also check, after the change: Kafka UI (`100:101`), Debezium Connect (`1001:1001`),
+Keycloak (`1000`), PgBouncer (`70`), Redis (`999:1000`), MinIO (`1001`), and the
+ClickHouse bootstrap job, whose read-only `minikube mount` of the CSV directory
+must be readable by `101`. Rebuild the first-party dbt, loan consumer, pipeline, and
+Flink images before applying their manifests so the new final image users are
+present.
 
 Resource limits, probes, read-only root filesystems, capability reduction,
 health checks, and other scanner recommendations remain report-only. This is a

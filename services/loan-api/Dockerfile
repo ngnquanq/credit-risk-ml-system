@@ -47,10 +47,11 @@ COPY services/loan-api/src/infrastructure /app/infrastructure
 COPY services/loan-api/src/workflows /app/workflows
 COPY contracts/feature_catalog/__init__.py contracts/feature_catalog/reasons.yaml /app/feature_catalog/
 
-# Create non-root user and set permissions
-RUN useradd --create-home --shell /bin/bash app && \
+# Create a fixed non-root user so Kubernetes can verify the image identity.
+RUN groupadd --gid 10001 app && \
+    useradd --uid 10001 --gid 10001 --create-home --shell /bin/bash app && \
     chown -R app:app /app
-USER app
+USER 10001:10001
 
 EXPOSE 8000
 

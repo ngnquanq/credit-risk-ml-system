@@ -33,4 +33,9 @@ COPY services/loan-api/src/decisions /app/decisions
 COPY services/loan-api/src/infrastructure /app/infrastructure
 ENV PYTHONPATH=/app
 
+RUN groupadd --system --gid 10001 consumer \
+    && useradd --system --uid 10001 --gid 10001 --home-dir /app --no-create-home consumer \
+    && chown -R consumer:consumer /app
+USER 10001:10001
+
 CMD ["python", "entrypoints/bureau_consumer.py"]

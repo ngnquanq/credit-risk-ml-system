@@ -17,5 +17,11 @@ COPY tests/ tests/
 # Install dbt packages (dbt_utils)
 RUN dbt deps --project-dir . --profiles-dir .
 
+# dbt writes compiled SQL, logs, and run artifacts below the project directory.
+RUN groupadd --system --gid 10001 dbt \
+    && useradd --system --uid 10001 --gid 10001 --home-dir /dbt --no-create-home dbt \
+    && chown -R dbt:dbt /dbt
+USER 10001:10001
+
 # Default: run gold target
 CMD ["dbt", "run", "--project-dir", ".", "--profiles-dir", ".", "--target", "gold"]

@@ -14,6 +14,11 @@ spec:
         app: feast-apply
         component: feature-store
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
       restartPolicy: OnFailure
       imagePullSecrets:
       - name: dockerhub-creds

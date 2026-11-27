@@ -36,9 +36,14 @@ spec:
       labels:
         app: flink-jobmanager
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 9999
+        runAsGroup: 9999
       containers:
         - name: jobmanager
-          image: flink-pyflink
+          image: flink-pyflink:dev
           imagePullPolicy: Never
           command: ["/docker-entrypoint.sh"]
           args: ["jobmanager"]
@@ -135,9 +140,14 @@ spec:
       labels:
         app: flink-taskmanager
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 9999
+        runAsGroup: 9999
       containers:
         - name: taskmanager
-          image: flink-pyflink
+          image: flink-pyflink:dev
           imagePullPolicy: Never
           command: ["/docker-entrypoint.sh"]
           args: ["taskmanager"]

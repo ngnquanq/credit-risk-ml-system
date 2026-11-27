@@ -17,6 +17,11 @@ spec:
         app: feast-redis
         component: feature-store
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 1000
       containers:
       - name: redis
         image: redis:7-alpine

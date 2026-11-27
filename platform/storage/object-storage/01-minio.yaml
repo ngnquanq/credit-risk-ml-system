@@ -15,6 +15,11 @@ spec:
       labels:
         app: data-minio-server
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
       containers:
       - name: minio
         # minio/minio is no longer published. Same image and tag as the Helm charts in platform/ml/k8s.

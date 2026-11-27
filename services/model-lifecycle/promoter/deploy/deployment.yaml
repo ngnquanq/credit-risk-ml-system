@@ -3,6 +3,8 @@ kind: Deployment
 metadata:
   name: promoter
   labels: {app: promoter}
+  annotations:
+    checkov.io/skip1: "CKV_K8S_38=Promoter patches the KServe routing ConfigMap through the Kubernetes API; owner=ml-platform; review=2027-02-27; tracking=docs/security/ci-security-gate.md"
 spec:
   replicas: 1          # one writer of the routing; a second replica would only race the first
   strategy: {type: Recreate}
@@ -13,6 +15,7 @@ spec:
       labels: {app: promoter}
     spec:
       serviceAccountName: promoter
+      automountServiceAccountToken: true
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
@@ -20,7 +23,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: promoter
-          image: crs/promoter   # tag: platform/config/images
+          image: crs/promoter:dev   # release overlays replace the development tag
           imagePullPolicy: IfNotPresent
           env:
             - name: MLFLOW_TRACKING_URI

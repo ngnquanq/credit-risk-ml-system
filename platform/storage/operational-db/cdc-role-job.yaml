@@ -9,6 +9,10 @@ spec:
   template:
     spec:
       automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70
+        runAsGroup: 70
       restartPolicy: Never
       containers:
         - name: provision

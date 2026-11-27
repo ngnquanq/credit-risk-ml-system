@@ -36,6 +36,11 @@ spec:
       # CRITICAL: Disable service links to prevent K8s from injecting SCHEMA_REGISTRY_PORT,
       # which Confluent's configuration script misinterprets as a deprecated variable.
       enableServiceLinks: false
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
       containers:
         - name: schema-registry
           image: confluentinc/cp-schema-registry:7.7.1

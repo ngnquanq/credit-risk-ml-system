@@ -253,6 +253,10 @@ jobs:
               for document in yaml.safe_load_all(manifest.read_text(encoding="utf-8")):
                   if isinstance(document, dict) and contains_host_path(document):
                       metadata = document.get("metadata") or {}
+                      annotations = metadata.get("annotations") or {}
+                      exception = annotations.get("ignore-check.kube-linter.io/no-hostpath-volumes")
+                      if isinstance(exception, str) and exception.strip():
+                          continue
                       identity = f"{document.get('kind', 'object')}/{metadata.get('name', 'unnamed')}"
                       failures.append(f"{manifest}: {identity}")
           if failures:

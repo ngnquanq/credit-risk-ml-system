@@ -7,3 +7,9 @@ COPY services/model-lifecycle/validation/ /opt/credit-risk/validation/
 ENV PYTHONPATH=/opt/credit-risk
 
 COPY contracts/feature_catalog/ /opt/credit-risk/feature_catalog/
+
+RUN groupadd --system --gid 10001 pipeline \
+    && useradd --system --uid 10001 --gid 10001 --home-dir /tmp --no-create-home pipeline \
+    && chown -R pipeline:pipeline /opt/credit-risk
+ENV HOME=/tmp
+USER 10001:10001

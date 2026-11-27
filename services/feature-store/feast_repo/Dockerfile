@@ -17,11 +17,13 @@ RUN pip install --prefix=/install -r requirements.txt \
 FROM python:3.11-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONPATH=/work
 # Build tools are not needed at run time.
-RUN pip uninstall -y pip setuptools wheel >/dev/null 2>&1; useradd --system --uid 10001 --no-create-home feast
+RUN pip uninstall -y pip setuptools wheel >/dev/null 2>&1; \
+    groupadd --system --gid 10001 feast; \
+    useradd --system --uid 10001 --gid 10001 --no-create-home feast
 COPY --from=builder /install /usr/local
 WORKDIR /work
 # Only the files the two commands use. feature_store.yaml comes from the feast-store-config ConfigMap.
 COPY --chown=feast:feast entities.py feature_views.py feature_services.py schema_loaders.py repository.py stream_processor.py redis_coordination.lua ./
 COPY --chown=feast:feast feature_schema/ ./feature_schema/
-USER feast
+USER 10001:10001
 CMD ["python", "repository.py"]

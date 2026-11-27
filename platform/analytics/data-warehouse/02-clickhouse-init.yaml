@@ -242,6 +242,11 @@ spec:
       labels:
         app: clickhouse-init
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
       restartPolicy: OnFailure
       containers:
         - name: init-schema
@@ -278,6 +283,8 @@ metadata:
   namespace: data-services
   labels:
     app: clickhouse-load-data
+  annotations:
+    ignore-check.kube-linter.io/no-hostpath-volumes: "Local-only CSV bootstrap reads the directory mounted by make k8s-load-dwh; owner=platform; review=2027-02-27; tracking=docs/security/ci-security-gate.md"
 spec:
   backoffLimit: 3
   template:
@@ -285,6 +292,11 @@ spec:
       labels:
         app: clickhouse-load-data
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
       restartPolicy: OnFailure
       containers:
         - name: load-data

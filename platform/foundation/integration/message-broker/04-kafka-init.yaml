@@ -42,14 +42,19 @@ metadata:
 spec:
   template:
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
       containers:
       - name: create-topics
         image: python:3.10-slim
         command: ["/bin/bash", "-c"]
         args:
           - |
-            pip install confluent-kafka
-            python /scripts/create_topics.py
+            python -m pip install --no-cache-dir --target /tmp/site-packages confluent-kafka
+            PYTHONPATH=/tmp/site-packages python /scripts/create_topics.py
         envFrom:
         - configMapRef:
             name: shared-topics

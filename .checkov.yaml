@@ -42,3 +42,6 @@ skip-path:
 # a schema-independent object traversal in security.yml for PersistentVolumes.
 # All other Checkov policies are deferred to report-only until the existing
 # platform baseline is remediated; they are not hidden or skipped.
+# Workloads that must call the Kubernetes API suppress CKV_K8S_38 only on the
+# owning object with checkov.io/skipN and record the reason, owner, review date,
+# and tracking reference in the annotation value.
