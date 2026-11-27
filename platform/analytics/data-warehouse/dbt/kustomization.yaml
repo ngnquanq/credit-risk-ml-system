@@ -4,5 +4,5 @@ namespace: data-services
 resources:
   - 03-dbt-transform.yaml
 components:
-  - ../../../../config/endpoints
-  - ../../../../config/images
+  - ../../../config/endpoints
+  - ../../../config/images

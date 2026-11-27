@@ -6,6 +6,6 @@ resources:
   - 02-bureau-hpa.yaml
   - 03-feature-hpa.yaml
 components:
-  - ../../../config/endpoints
-  - ../../../config/images
+  - ../../../../platform/config/endpoints
+  - ../../../../platform/config/images
   - ../../../../contracts/topics

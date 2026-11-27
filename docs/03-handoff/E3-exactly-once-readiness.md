@@ -176,7 +176,7 @@ Both scripts set `dispatched:<id>` with `NX`. Whichever runs first (ready or tim
 | `services/feature-store/feast_repo/readiness_arrive.lua`, `readiness_sweep.lua` | **new**: replace `redis_coordination.lua` |
 | `services/feature-store/feast_repo/redis_coordination.lua` | delete |
 | `services/feature-store/feast_repo/stream_processor.py` | use the coordinator; publish only on `READY_FIRST_TIME`; add the sweeper thread; remove the inline `== 3` logic |
-| `platform/data/k8s/message-broker/04-kafka-init.yaml` | add `hc.feature_timeout` |
+| `platform/foundation/integration/message-broker/04-kafka-init.yaml` | add `hc.feature_timeout` |
 | `pyproject.toml` (test extra) | `fakeredis[lua]` |
 | `docs/architecture/c4/workspace.dsl` | built: drop `Planned`; close F-03, F-15 |
 

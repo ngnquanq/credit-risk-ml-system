@@ -17,7 +17,7 @@ Final measured soft cycle:
 
 The only resource change kept from this investigation is ClickHouse:
 
-- `platform/data/k8s/data-warehouse/01-clickhouse.yaml`
+- `platform/analytics/data-warehouse/01-clickhouse.yaml`
 - CPU request: `1000m` -> `2000m`
 - CPU limit: `2` -> `4`
 

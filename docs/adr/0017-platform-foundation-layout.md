@@ -26,8 +26,8 @@ Project owner (solution architect).
 
 1. **`platform/foundation/`** holds what other things run on, one sub-folder per concern: `identity/` (Keycloak, its database, realms, login theme) and `observability/` (`logging/`, `monitoring/`, `tracing/`). A new sub-folder is added only when something real needs it (for example a certificate issuer or network policy for the shared edge), not in advance.
 2. **A service's own deployment config sits with the service.** The loan-api ConfigMap and its Ingress moved to `services/loan-api/deploy/api/` and are applied by that service's kustomization. The Ingress has one rule and one backend, so it is the API's routing, not a shared gateway.
-3. **Stale, unreferenced files are deleted**, not moved: the three database files above (the running copies live in `platform/data/k8s/operational-db/`; the old init script also granted `REPLICATION` to the admin user, which the CDC role now replaces) and `platform/core/nginx.conf` (upstreams named after docker-compose containers, a 50 MB body limit for uploads that now go straight to object storage, and load balancing that ingress-nginx does).
-4. `platform/data`, `platform/ml`, `platform/config` and `platform/environments` keep their places.
+3. **Stale, unreferenced files are deleted**, not moved: the three database files above (the running copies live in `platform/storage/operational-db/`; the old init script also granted `REPLICATION` to the admin user, which the CDC role now replaces) and `platform/core/nginx.conf` (upstreams named after docker-compose containers, a 50 MB body limit for uploads that now go straight to object storage, and load balancing that ingress-nginx does).
+4. `platform/ml`, `platform/config` and `platform/environments` keep their places. `platform/data` was split on 2026-11-27 (see the amendment below).
 
 ## Alternatives Considered
 
@@ -39,12 +39,12 @@ Project owner (solution architect).
 
 ## Consequences
 
-- A reader can tell from the path whether a file is shared (`foundation/`), a data tier (`data/`) or one service's (`services/<name>/deploy`).
+- A reader can tell from the path whether a file is shared (`foundation/`), a stateful or data-moving tier (`storage/`, `analytics/`, `foundation/integration/`) or one service's (`services/<name>/deploy`).
 - Every path that named `platform/core` or `platform/ops` changed (Makefile, overlays, tests, CODEOWNERS, handoff docs). Architecture C4 sources and older ADRs still show the old paths and are updated with their own changes.
 
 ## Compliance
 
-The infrastructure tests (`tests/unit/infra`) scan `platform/foundation` and fail on a hard-coded host, topic or image outside the single sources. `lint-imports` is unaffected.
+The infrastructure tests (`tests/unit/infra`) scan `platform/foundation`, `platform/storage` and `platform/analytics` and fail on a hard-coded host, topic or image outside the single sources. `lint-imports` is unaffected.
 
 ## Notes
 
@@ -53,3 +53,20 @@ The infrastructure tests (`tests/unit/infra`) scan `platform/foundation` and fai
 ## Certificate management
 
 `platform/foundation/certificates/` owns the shared cert-manager installation. Run `make k8s-cert-manager` to install its controller and CRDs independently. `make k8s-kserve` runs this prerequisite before installing KServe. The KServe chart owns the namespaced Issuer and Certificate for its webhook. A shared workload issuer can be added when a trust policy and its first consumer are defined.
+
+## 2026-11-27 amendment: integration, storage, analytics
+
+`platform/data` was a mixed bin: stores, event transport and compute lived under one name, and its `k8s/` level repeated what the file types already say. It is split by what each part does:
+
+| New home | Holds | Rule |
+|---|---|---|
+| `platform/foundation/integration/{message-broker,cdc}` | Kafka, Schema Registry, Kafka UI, topic init, Debezium and its connector init | Only things that move or sync data between systems go here. Gateways, ingress and business services do not. |
+| `platform/storage/{operational-db,object-storage}` | PostgreSQL with PgBouncer and its HA variant, MinIO | Transactional and document stores |
+| `platform/analytics/data-warehouse` | ClickHouse and the dbt job | The analytical store and the transformations that build it |
+| `platform/ml/` | Unchanged | |
+
+The Kafka consumers (`bureau-consumer`, `feature-consumer` and their autoscalers) moved to `services/loan-api/deploy/consumers/`, following decision 2: they run code from `services/loan-api/src/entrypoints`, so their deployment config sits with that service, next to `deploy/decision-recorder/`. The `k8s/` level is dropped under `storage`, `analytics` and `foundation/integration`. `platform/data/.env.data` (git-ignored) moved to `platform/storage/.env.data`.
+
+**Judgement, not from a source.** No source names these folders. The choice of `integration`, `storage` and `analytics` as names, placing the broker and CDC under `foundation` rather than beside `storage`, and the integration rule above are conventions chosen here. What the sources do support is the general direction: separate infrastructure from business services, and keep a service's configuration with its release (see Notes).
+
+Consequences: the Makefile targets, `scripts/`, the infrastructure tests, CODEOWNERS and the handoff docs use the new paths. CODEOWNERS keeps data engineering as owner of `storage`, `analytics`, `foundation/integration` and `services/loan-api/deploy/consumers`. Architecture C4 sources and older ADRs may still show `platform/data` until they are regenerated.

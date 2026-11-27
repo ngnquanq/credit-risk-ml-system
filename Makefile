@@ -63,12 +63,12 @@ k8s-portals: ## Deploy both portals, the session Redis, ingresses and NetworkPol
 
 k8s-kafka-ha: ## Replace the single broker with three (RF 3, min ISR 2); topics are recreated
 	kubectl delete statefulset kafka-broker -n data-services --ignore-not-found
-	kubectl apply -f platform/data/k8s/message-broker/ha/01-kafka-ha.yaml
+	kubectl apply -f platform/foundation/integration/message-broker/ha/01-kafka-ha.yaml
 	kubectl rollout status statefulset/kafka-broker -n data-services --timeout=600s
 
 k8s-ops-db-ha: k8s-cnpg-operator ## Operational DB on CloudNativePG with WAL archiving to MinIO
-	kubectl apply -f platform/data/k8s/operational-db/03-db-init.yaml
-	kubectl apply -f platform/data/k8s/operational-db/ha/ops-db-cnpg.yaml
+	kubectl apply -f platform/storage/operational-db/03-db-init.yaml
+	kubectl apply -f platform/storage/operational-db/ha/ops-db-cnpg.yaml
 	kubectl wait --for=condition=Ready cluster/ops-db -n data-services --timeout=600s
 
 chaos-drill: ## Failover drill under load: make chaos-drill TARGET=scoring|kafka-1|ops-db|api|decision-recorder|keycloak-0
@@ -191,12 +191,12 @@ k8s-identity: k8s-identity-secrets ## Deploy Keycloak with the staff and custome
 k8s-cdc: ## Provision the CDC role and reconcile the Debezium connector
 	@test -n "$$CDC_DB_PASSWORD" || (echo "CDC_DB_PASSWORD is required (see .env.example)." && exit 2)
 	@printf '%s' "$$CDC_DB_PASSWORD" | kubectl create secret generic cdc-db-secrets -n data-services --from-file=CDC_DB_PASSWORD=/dev/stdin --dry-run=client -o yaml | kubectl apply -f -
-	@job=$$(kubectl create -f platform/data/k8s/operational-db/cdc-role-job.yaml -o name) && kubectl wait -n data-services --for=condition=complete "$$job" --timeout=120s
+	@job=$$(kubectl create -f platform/storage/operational-db/cdc-role-job.yaml -o name) && kubectl wait -n data-services --for=condition=complete "$$job" --timeout=120s
 	kubectl delete job cdc-connector-init -n data-services --ignore-not-found
-	kubectl apply -k platform/data/k8s/cdc/
+	kubectl apply -k platform/foundation/integration/cdc/
 	kubectl rollout restart deployment/debezium-connect -n data-services
 	kubectl rollout status deployment/debezium-connect -n data-services --timeout=180s
-	kubectl apply -f platform/data/k8s/cdc/02-connector-init.yaml
+	kubectl apply -f platform/foundation/integration/cdc/02-connector-init.yaml
 	kubectl wait -n data-services --for=condition=complete job/cdc-connector-init --timeout=180s
 
 k8s-shared-config: ## Create the shared-endpoints ConfigMap in every namespace that reads it (public addresses only)
@@ -215,22 +215,22 @@ k8s-core: k8s-preflight build-dbt ## Deploy Core Infrastructure (Postgres + API 
 	kubectl create ns data-services || true
 	@$(MAKE) k8s-secrets
 	@echo "Deploying Database (Namespace: data-services)..."
-	kubectl apply -f platform/data/k8s/operational-db/01-db-config.yaml
-	kubectl apply -f platform/data/k8s/operational-db/03-db-init.yaml
-	kubectl apply -f platform/data/k8s/operational-db/04-postgres.yaml
+	kubectl apply -f platform/storage/operational-db/01-db-config.yaml
+	kubectl apply -f platform/storage/operational-db/03-db-init.yaml
+	kubectl apply -f platform/storage/operational-db/04-postgres.yaml
 	@echo "Waiting for ops-postgres to be ready..."
 	kubectl rollout status statefulset/ops-postgres -n data-services --timeout=120s
 	@$(MAKE) k8s-pgbouncer
 	@echo "Deploying Object Storage (Namespace: data-services)..."
-	kubectl apply -f platform/data/k8s/object-storage/
+	kubectl apply -f platform/storage/object-storage/
 	@echo "Deploying Message Broker (Namespace: data-services)..."
-	kubectl apply -k platform/data/k8s/message-broker/
+	kubectl apply -k platform/foundation/integration/message-broker/
 	@echo "Waiting for kafka-broker to be ready..."
 	kubectl rollout status statefulset/kafka-broker -n data-services --timeout=$(ROLLOUT_SLOW)
 	@echo "Deploying CDC - Debezium Connect (Namespace: data-services)..."
 	@$(MAKE) k8s-cdc
 	@echo "Deploying Data Warehouse - ClickHouse StatefulSet + Service (Namespace: data-services)..."
-	kubectl apply -f platform/data/k8s/data-warehouse/01-clickhouse.yaml
+	kubectl apply -f platform/analytics/data-warehouse/01-clickhouse.yaml
 	@echo "Waiting for clickhouse-server to be ready..."
 	kubectl rollout status statefulset/clickhouse-server -n data-services --timeout=$(ROLLOUT_SLOW)
 	@$(MAKE) k8s-shared-config
@@ -241,7 +241,7 @@ k8s-core: k8s-preflight build-dbt ## Deploy Core Infrastructure (Postgres + API 
 
 k8s-kafka-topics: ## Ensure required Kafka topics are created
 	@echo "Creating Kafka topics..."
-	kubectl apply -f platform/data/k8s/message-broker/04-kafka-init.yaml
+	kubectl apply -f platform/foundation/integration/message-broker/04-kafka-init.yaml
 	@echo "Waiting for topic creation job to complete..."
 	kubectl wait --for=condition=complete job/kafka-create-topics -n data-services --timeout=120s
 	@echo "Kafka topics verified."
@@ -249,7 +249,7 @@ k8s-kafka-topics: ## Ensure required Kafka topics are created
 k8s-streaming: build-flink k8s-kafka-topics ## Deploy Streaming Infrastructure (Flink + Query Services)
 	@echo "Deploying Streaming Infrastructure..."
 	kubectl apply -k services/stream-features/deploy/
-	kubectl apply -k platform/data/k8s/query-services/
+	kubectl apply -k services/loan-api/deploy/consumers/
 	@echo "Streaming Infrastructure deployed."
 	@echo "  API: http://$$(minikube -p $(MINIKUBE_PROFILE) ip)/api/v1"
 	@echo "  DB: ops-postgres.data-services.svc.cluster.local:5432"
@@ -261,7 +261,7 @@ k8s-load-dwh: ## Load CSV data into ClickHouse DWH (requires data/ folder with C
 	@echo "Applying ClickHouse init Jobs..."
 	kubectl delete job clickhouse-init-schema -n data-services 2>/dev/null || true
 	kubectl delete job clickhouse-load-data -n data-services 2>/dev/null || true
-	kubectl apply -f platform/data/k8s/data-warehouse/02-clickhouse-init.yaml
+	kubectl apply -f platform/analytics/data-warehouse/02-clickhouse-init.yaml
 	@echo "Waiting for schema init..."
 	kubectl wait --for=condition=complete job/clickhouse-init-schema -n data-services --timeout=120s
 	@echo "Waiting for data loading (this may take a few minutes)..."
@@ -275,7 +275,7 @@ k8s-dbt: ## Run dbt gold transformation (run after k8s-load-dwh completes)
 	@echo "Deleting any previous dbt job..."
 	kubectl delete job dbt-transform-gold -n data-services 2>/dev/null || true
 	@echo "Applying dbt transformation job..."
-	kubectl apply -k platform/data/k8s/data-warehouse/dbt/
+	kubectl apply -k platform/analytics/data-warehouse/dbt/
 	@echo "Waiting for dbt to complete (this may take a few minutes)..."
 	kubectl wait --for=condition=complete job/dbt-transform-gold -n data-services --timeout=600s
 	@echo "dbt gold transformation complete!"
@@ -527,8 +527,8 @@ k8s-monitoring: ## Deploy Prometheus + Grafana monitoring stack
 k8s-pgbouncer: ## Deploy PgBouncer connection pooler in front of ops-postgres
 	@test -n "$(OPS_DB_PASSWORD)" || (echo "OPS_DB_PASSWORD is required. Copy .env.example to .env or export it." && exit 2)
 	@echo "Deploying PgBouncer..."
-	@OPS_DB_PASSWORD="$(OPS_DB_PASSWORD)" OPS_DB_HOST_ENDPOINT="$(OPS_DB_HOST_ENDPOINT)" $(PYTHON) -c 'import hashlib, os, pathlib; password = os.environ["OPS_DB_PASSWORD"]; digest = "md5" + hashlib.md5((password + "ops_admin").encode()).hexdigest(); template = pathlib.Path("platform/data/k8s/operational-db/05-pgbouncer-config.yaml.template").read_text(); print(template.replace("<set-via-OPS_DB_PASSWORD>", password).replace("<set-via-OPS_DB_PASSWORD_MD5>", digest).replace("<set-via-OPS_DB_HOST>", os.environ["OPS_DB_HOST_ENDPOINT"]))' | kubectl apply -f -
-	kubectl apply -f platform/data/k8s/operational-db/06-pgbouncer.yaml
+	@OPS_DB_PASSWORD="$(OPS_DB_PASSWORD)" OPS_DB_HOST_ENDPOINT="$(OPS_DB_HOST_ENDPOINT)" $(PYTHON) -c 'import hashlib, os, pathlib; password = os.environ["OPS_DB_PASSWORD"]; digest = "md5" + hashlib.md5((password + "ops_admin").encode()).hexdigest(); template = pathlib.Path("platform/storage/operational-db/05-pgbouncer-config.yaml.template").read_text(); print(template.replace("<set-via-OPS_DB_PASSWORD>", password).replace("<set-via-OPS_DB_PASSWORD_MD5>", digest).replace("<set-via-OPS_DB_HOST>", os.environ["OPS_DB_HOST_ENDPOINT"]))' | kubectl apply -f -
+	kubectl apply -f platform/storage/operational-db/06-pgbouncer.yaml
 	@echo "Waiting for PgBouncer to be ready..."
 	kubectl rollout status deployment/ops-pgbouncer -n data-services --timeout=120s
 	@echo "PgBouncer deployed (ops-pgbouncer.data-services:6432)"

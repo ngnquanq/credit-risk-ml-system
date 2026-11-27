@@ -1,6 +1,6 @@
 # Environments (ADR-0011)
 
-Kustomize overlays over the manifests in `platform/<plane>/k8s/`. An environment differs from another only in its overlay: image digests, replicas, hosts and resource sizes. Secrets are never here; overlays reference Secret names created by `make k8s-secrets`, `make k8s-identity-secrets` and `make k8s-portals`.
+Kustomize overlays over the manifests in `platform/<plane>/` (storage, analytics and foundation/integration have no `k8s/` level) and `services/*/deploy/`. An environment differs from another only in its overlay: image digests, replicas, hosts and resource sizes. Secrets are never here; overlays reference Secret names created by `make k8s-secrets`, `make k8s-identity-secrets` and `make k8s-portals`.
 
 | Overlay | Purpose |
 |---|---|

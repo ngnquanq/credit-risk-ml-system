@@ -27,7 +27,10 @@
 # Data: warehouse and the infrastructure services run on
 /ml_data_mart/                                   @credit-risk/data-engineering
 /platform/                                       @credit-risk/platform
-/platform/data/                                  @credit-risk/data-engineering
+/platform/storage/                               @credit-risk/data-engineering
+/platform/analytics/                             @credit-risk/data-engineering
+/platform/foundation/integration/                @credit-risk/data-engineering
+/services/loan-api/deploy/consumers/             @credit-risk/data-engineering
 /platform/foundation/identity/                     @credit-risk/platform @credit-risk/security
 
 # Experiments and clients

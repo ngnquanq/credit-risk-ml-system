@@ -244,7 +244,7 @@ resume_or_recreate_debezium() {
   fi
 
   kubectl -n "$NS_DATA" delete job cdc-connector-init --ignore-not-found --wait=true >/dev/null
-  kubectl apply -f "$REPO_ROOT/platform/data/k8s/cdc/01-debezium.yaml" >/dev/null
+  kubectl apply -f "$REPO_ROOT/platform/foundation/integration/cdc/01-debezium.yaml" >/dev/null
   ok "cdc-connector-init job reapplied"
 }
 

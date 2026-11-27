@@ -32,7 +32,7 @@ The coordination TTL was 300 seconds (5 min). The `application` source's coordin
 
 ### Fix 1: Scale consumers to match partition count
 
-**File:** `platform/data/k8s/query-services/01-query-services.yaml`
+**File:** `services/loan-api/deploy/consumers/01-query-services.yaml` (was `platform/data/k8s/query-services/` when this ADR was written)
 
 - Bureau consumer: `replicas: 1` -> `replicas: 4`
 - Feature consumer: `replicas: 1` -> `replicas: 4`

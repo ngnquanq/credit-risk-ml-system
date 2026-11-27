@@ -19,7 +19,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_DIR = ROOT / "services" / "loan-api" / "schema"
-CONFIGMAP = ROOT / "platform" / "data" / "k8s" / "operational-db" / "03-db-init.yaml"
+CONFIGMAP = ROOT / "platform" / "storage" / "operational-db" / "03-db-init.yaml"
 INIT_KEY = "init-ops-database.sql"
 HEADER = """apiVersion: v1
 kind: ConfigMap

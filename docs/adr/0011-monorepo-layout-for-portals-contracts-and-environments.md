@@ -65,7 +65,7 @@ Rules:
 2. **Consumers build against the current commit.** There is no internal versioning between packages in this repo (one-version rule). Versions exist where artifacts leave the repo: image digests, MLflow model versions and feature-set digests.
 3. **No secret in Git, in any environment.** Overlays reference Secret names only. `make k8s-secrets` creates them from local environment variables. External Secrets or Sealed Secrets is a follow-up, recorded in the risk acceptance ([E9 Security baseline](../02-product/epics.md#e9-security-baseline)).
 4. **Build once, promote digests.** Images are tagged with the git SHA. An overlay change that pins new digests is the release ([E16 UAT and release](../02-product/epics.md#e16-uat-and-release-readiness)).
-5. **Ownership by path.** `.github/CODEOWNERS` maps paths to the role that reviews them (data engineering: `platform/data/`, `application/flink/`; data science: `application/training/`, `notebook/`; platform: `platform/`, `portals/`; risk: `application/authz/`, decision policy). Today one person holds every role, so the file documents intent and enables required reviews once there is a team.
+5. **Ownership by path.** `.github/CODEOWNERS` maps paths to the role that reviews them (data engineering: `platform/storage/`, `platform/analytics/`, `platform/foundation/integration/`, `application/flink/`; data science: `application/training/`, `notebook/`; platform: `platform/`, `portals/`; risk: `application/authz/`, decision policy). Today one person holds every role, so the file documents intent and enables required reviews once there is a team.
 
 ## Alternatives Considered
 

@@ -75,7 +75,7 @@ All are created by `make` targets from environment variables (`.env`, not commit
 These work, but a secret ends up in a ConfigMap or a rendered file. They are the first things to fix when a real secret manager arrives.
 
 1. **`services/model-lifecycle/mlflow-watcher/builder-configmap.yaml`** has `<set-via-MINIO_ACCESS_KEY>` and `<set-via-MINIO_SECRET_KEY>` in a ConfigMap that the poller reads to build the bundle Job. The Job should read the keys from a Secret with `secretKeyRef`.
-2. **`platform/data/k8s/operational-db/05-pgbouncer-config.yaml.template`** is rendered with the database password and its md5 hash into a ConfigMap. PgBouncer's `userlist` belongs in a Secret.
+2. **`platform/storage/operational-db/05-pgbouncer-config.yaml.template`** is rendered with the database password and its md5 hash into a ConfigMap. PgBouncer's `userlist` belongs in a Secret.
 3. **MinIO and MLflow `values.internal.yaml`** carry `<set-via-MINIO_*>` for Helm. Helm stores release values in a Secret, which is acceptable, but the keys should come from an existing Secret (`auth.existingSecret`).
 
 ## Using a real secret manager
