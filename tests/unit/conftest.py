@@ -5,7 +5,6 @@ from unittest.mock import AsyncMock
 
 from domain.entities.loan_application import LoanApplication
 from domain.interfaces.loan_repository import LoanRepository
-from domain.interfaces.scoring_gateway import ScoringGateway
 
 
 @pytest.fixture
@@ -43,11 +42,3 @@ def mock_loan_repo():
     repo = AsyncMock(spec=LoanRepository)
     repo.save.return_value = None
     return repo
-
-
-@pytest.fixture
-def mock_scoring_gateway():
-    """AsyncMock gateway implementing ScoringGateway."""
-    gw = AsyncMock(spec=ScoringGateway)
-    gw.publish_for_scoring.return_value = None
-    return gw

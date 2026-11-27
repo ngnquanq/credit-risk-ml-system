@@ -7,7 +7,7 @@ For now we return raw rows (no transformation); Feast will pick columns later.
 
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 import asyncio
 import os
 import queue
@@ -88,13 +88,15 @@ async def run(fn, *args):
     return await asyncio.get_running_loop().run_in_executor(EXECUTOR, fn, *args)
 
 
-def _query(sql: str):
+def _query(sql: str, parameters: Optional[Dict[str, Any]] = None):
     with _borrow_client() as client:
-        return client.query(sql)
+        if parameters is None:
+            return client.query(sql)
+        return client.query(sql, parameters=parameters)
 
 
-def _query_dicts(sql: str) -> List[Dict[str, Any]]:
-    res = _query(sql)
+def _query_dicts(sql: str, parameters: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
+    res = _query(sql, parameters)
     cols = [c.lower() for c in res.column_names]
     return [dict(zip(cols, row)) for row in res.result_rows]
 
@@ -104,6 +106,11 @@ def get_table_columns(table: str) -> List[str]:
 
     Excludes no columns here; callers may drop `sk_id_curr` if desired.
     """
+    return [column.lower() for column in _get_actual_table_columns(table)]
+
+
+def _get_actual_table_columns(table: str) -> List[str]:
+    """Return columns with ClickHouse casing preserved for quoted SELECT lists."""
     global _schema_cache
     if table in _schema_cache:
         return _schema_cache[table]
@@ -111,11 +118,12 @@ def get_table_columns(table: str) -> List[str]:
     # Use system.columns for reliable schema discovery
     sql = (
         "SELECT name FROM system.columns "
-        f"WHERE database = '{db}' AND table = '{table}' ORDER BY position"
+        "WHERE database = {database:String} AND table = {table:String} ORDER BY position"
     )
-    result = _query(sql)
-    names = [str(row[0]).lower() for row in result.result_rows]
-    _schema_cache[table] = names
+    result = _query(sql, {"database": db, "table": table})
+    names = [str(row[0]) for row in result.result_rows]
+    if names:
+        _schema_cache[table] = names
     return names
 
 
@@ -129,7 +137,11 @@ async def fetch_all_by_sk_id_curr(sk_id_curr: int) -> Dict[str, List[Dict[str, A
 
     results: Dict[str, List[Dict[str, Any]]] = {}
     for tbl in tables:
-        sql = f"SELECT * FROM {db}.{tbl} WHERE SK_ID_CURR = {int(sk_id_curr)}"
-        rows = await run(_query_dicts, sql)
+        columns = await run(_get_actual_table_columns, tbl)
+        if not columns:
+            raise RuntimeError(f"ClickHouse table {tbl} has no columns")
+        select_list = ", ".join(f"`{column.replace('`', '``')}`" for column in columns)
+        sql = f"SELECT {select_list} FROM {db}.{tbl} WHERE SK_ID_CURR = {{sk_id_curr:Int256}}"
+        rows = await run(_query_dicts, sql, {"sk_id_curr": int(sk_id_curr)})
         results[tbl] = rows
     return results

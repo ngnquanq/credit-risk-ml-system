@@ -21,6 +21,11 @@ from feast import FeatureStore
 import pandas as pd
 import redis
 
+try:  # package import (tests) or flat import (container: python stream_processor.py)
+    from .readiness import ReadinessCoordinator, ReadinessStatus
+except ImportError:
+    from readiness import ReadinessCoordinator, ReadinessStatus
+
 # Use same environment variables as generate_config.py for consistency
 # FEAST_KAFKA_BROKERS overrides the shared KAFKA_BOOTSTRAP_SERVERS (platform/config/endpoints) when set.
 KAFKA_BROKERS = os.getenv("FEAST_KAFKA_BROKERS") or os.getenv("KAFKA_BOOTSTRAP_SERVERS", "broker:29092")
@@ -35,6 +40,7 @@ TS_FIELDS = {
     "dwh": os.getenv("FEAST_TS_FIELD_DWH", "ts"),
 }
 FEATURE_READY_TOPIC = os.getenv("FEAST_TOPIC_READY_FEATURE", "hc.feature_ready")
+FEATURE_TIMEOUT_TOPIC = os.getenv("FEAST_TOPIC_TIMEOUT_FEATURE", "hc.feature_timeout")
 
 class FeastStreamProcessor:
     """Stream processor that materializes Kafka data to Feast online store with micro-batching."""
@@ -92,7 +98,7 @@ class FeastStreamProcessor:
         redis_host = os.getenv("FEAST_REDIS_COORD_HOST", "feast-redis.feature-registry.svc.cluster.local")
         redis_port = int(os.getenv("FEAST_REDIS_COORD_PORT", 6379))
         redis_db = int(os.getenv("FEAST_COORDINATION_DB", 1))  # Use DB 1 for coordination (Feast uses DB 0)
-        self.coordination_ttl = int(os.getenv("FEAST_COORDINATION_TTL", 300))  # 5 minutes
+        self.sweep_interval_s = float(os.getenv("FEAST_READINESS_SWEEP_S", 15))
 
         try:
             self.redis_client = redis.Redis(
@@ -110,16 +116,8 @@ class FeastStreamProcessor:
             logger.error(f"Failed to initialize Redis coordination client: {e}")
             raise
 
-        # Load Lua script for atomic coordination
-        lua_script_path = os.path.join(os.path.dirname(__file__), "redis_coordination.lua")
-        try:
-            with open(lua_script_path, 'r') as f:
-                lua_script = f.read()
-            self.coordination_script = self.redis_client.register_script(lua_script)
-            logger.info("Redis coordination Lua script loaded")
-        except Exception as e:
-            logger.error(f"Failed to load Lua script from {lua_script_path}: {e}")
-            raise
+        # Readiness rule (exactly one ready or one timeout per application) lives in readiness.py
+        self.readiness = ReadinessCoordinator.from_env(self.redis_client)
 
         # Per-source batching buffers (thread-safe queues)
         self.batch_buffers = {
@@ -184,24 +182,64 @@ class FeastStreamProcessor:
         except Exception:
             return []
 
-    def publish_feature_ready_event(self, sk_id_curr: str, source: str):
-        """Publish feature readiness event to Kafka after successful Redis write."""
+    def _publish(self, topic: str, sk_id_curr: str, event: dict, on_delivered) -> bool:
+        """Send one event; ``on_delivered`` runs when the broker acknowledges it."""
         try:
-            from datetime import datetime
-            event = {
-                "sk_id_curr": sk_id_curr,
-                "source": source,
-                "ts": datetime.utcnow().isoformat() + "Z"
-            }
-            self.producer.send(
-                FEATURE_READY_TOPIC,
-                key=sk_id_curr,
-                value=event,
-                headers=[("content-type", b"application/json")]
+            future = self.producer.send(
+                topic, key=sk_id_curr, value=event, headers=[("content-type", b"application/json")]
             )
-            logger.debug(f"Published feature_ready event for sk_id_curr={sk_id_curr}, source={source}")
+            if hasattr(future, "add_callback"):
+                future.add_callback(lambda _md: self._confirm(on_delivered, sk_id_curr))
+                future.add_errback(
+                    lambda exc: logger.warning(f"Delivery to {topic} failed for sk_id_curr={sk_id_curr}: {exc}")
+                )
+            return True
         except Exception as e:
-            logger.warning(f"Failed to publish feature_ready event for sk_id_curr={sk_id_curr}: {e}")
+            # The marker stays in its in-flight state, so the sweeper publishes again.
+            logger.warning(f"Failed to publish to {topic} for sk_id_curr={sk_id_curr}: {e}")
+            return False
+
+    @staticmethod
+    def _confirm(on_delivered, sk_id_curr: str) -> None:
+        try:
+            on_delivered(sk_id_curr)
+        except Exception as e:
+            logger.warning(f"Could not confirm delivery for sk_id_curr={sk_id_curr}: {e}")
+
+    def publish_feature_ready_event(self, sk_id_curr: str):
+        """Publish hc.feature_ready; the marker moves to dispatched once the broker confirms."""
+        from datetime import datetime, timezone
+        event = {"sk_id_curr": sk_id_curr, "ready_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")}
+        return self._publish(FEATURE_READY_TOPIC, sk_id_curr, event, self.readiness.confirm_ready)
+
+    def publish_feature_timeout_event(self, sk_id_curr: str, missing_groups, first_seen_ts: float):
+        event = {"sk_id_curr": sk_id_curr, "missing_groups": list(missing_groups), "first_seen_ts": first_seen_ts}
+        return self._publish(FEATURE_TIMEOUT_TOPIC, sk_id_curr, event, self.readiness.confirm_timeout)
+
+    def run_readiness_sweep(self) -> None:
+        """One sweep: soft warnings, hard timeouts, and claims whose delivery was never confirmed."""
+        result = self.readiness.sweep()
+        for item in result.soft:
+            logger.bind(event="readiness_soft_timeout").warning(
+                f"readiness_soft_timeout_total sk_id_curr={item.sk_id_curr} "
+                f"missing_groups={','.join(item.missing_groups)} first_seen_ts={item.first_seen_ts}"
+            )
+        for item in result.timed_out:
+            logger.bind(event="readiness_timeout").error(
+                f"readiness_timeout_total sk_id_curr={item.sk_id_curr} missing_groups={','.join(item.missing_groups)}"
+            )
+            self.publish_feature_timeout_event(item.sk_id_curr, item.missing_groups, item.first_seen_ts)
+        for sk_id_curr in result.ready_republish:
+            logger.bind(event="readiness_republish").warning(f"readiness_republish_total sk_id_curr={sk_id_curr}")
+            self.publish_feature_ready_event(sk_id_curr)
+
+    def _readiness_sweeper_thread(self):
+        while True:
+            time.sleep(self.sweep_interval_s)
+            try:
+                self.run_readiness_sweep()
+            except Exception as e:
+                logger.error(f"Readiness sweep failed: {e}")
 
     def queue_features_for_batch(self, sk_id_curr: str, source: str, features: Dict[str, Any]):
         """Queue features for batched write instead of immediate write."""
@@ -272,32 +310,22 @@ class FeastStreamProcessor:
                 f"({throughput:.0f} writes/sec)"
             )
 
-            # 4. Use Redis coordination to track sources and publish only when all 3 are present
+            # 4. Readiness: the coordinator decides; publish only the first time all 3 groups are in
             ready_count = 0
             for item in batch:
                 sk_id_curr = item["sk_id_curr"]
-
                 try:
-                    # Call Lua script atomically: add source to coordination set and get count
-                    coord_key = f"feature_coordination:{sk_id_curr}"
-                    source_count = self.coordination_script(
-                        keys=[coord_key],
-                        args=[source, self.coordination_ttl]
-                    )
-
-                    # Only publish feature_ready when ALL 3 sources are present
-                    if source_count == 3:
-                        self.publish_feature_ready_event(sk_id_curr, source)
+                    status = self.readiness.register_arrival(sk_id_curr, source)
+                    if status is ReadinessStatus.READY_FIRST_TIME:
+                        self.publish_feature_ready_event(sk_id_curr)
                         ready_count += 1
-                        logger.debug(f"All 3 sources ready for sk_id_curr={sk_id_curr}, published feature_ready")
                     else:
-                        logger.debug(f"Source {source} completed for sk_id_curr={sk_id_curr} ({source_count}/3 sources)")
-
+                        logger.debug(f"{source} arrived for sk_id_curr={sk_id_curr}: {status.value}")
                 except Exception as coord_err:
                     logger.error(f"Coordination failed for sk_id_curr={sk_id_curr}: {coord_err}")
 
             if ready_count > 0:
-                logger.info(f"Published {ready_count} feature_ready events (all 3 sources complete)")
+                logger.info(f"Published {ready_count} feature_ready events (all 3 groups complete)")
 
         except Exception as e:
             logger.error(f"Failed to flush batch for {source}: {e}")
@@ -428,6 +456,9 @@ class FeastStreamProcessor:
             )
             thread.start()
             logger.info(f"Started batch flusher for {source}")
+
+        threading.Thread(target=self._readiness_sweeper_thread, daemon=True, name="ReadinessSweeper").start()
+        logger.info(f"Started readiness sweeper every {self.sweep_interval_s}s")
 
         # Start consumer threads
         threads = []

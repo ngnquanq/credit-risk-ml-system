@@ -1,6 +1,8 @@
 {{
   config(
     materialized='table',
+    engine='MergeTree()',
+    order_by='SK_ID_CURR',
     description='POS cash balance features aggregated to customer (SK_ID_CURR) level via loan-level step'
   )
 }}

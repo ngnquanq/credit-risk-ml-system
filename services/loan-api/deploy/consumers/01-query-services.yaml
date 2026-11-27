@@ -38,8 +38,15 @@ spec:
         - name: RAW_TOPIC_EXT
           valueFrom:
             configMapKeyRef: {name: shared-topics, key: TOPIC_EXTERNAL_RAW}
+        - name: TOPIC_ENRICHMENT_DLQ
+          valueFrom:
+            configMapKeyRef: {name: shared-topics, key: TOPIC_ENRICHMENT_DLQ}
         - name: CONSUMER_GROUP_ID
           value: "bureau-consumer-group"
+        - name: ENRICHMENT_MAX_ATTEMPTS
+          value: "3"
+        - name: ENRICHMENT_RETRY_BASE_S
+          value: "0.2"
         - name: APP_CLICKHOUSE_HOST
           valueFrom:
             configMapKeyRef: {name: shared-endpoints, key: CLICKHOUSE_HOST}
@@ -98,8 +105,15 @@ spec:
         - name: SINK_TOPIC_DWH
           valueFrom:
             configMapKeyRef: {name: shared-topics, key: TOPIC_DWH_FEATURES}
+        - name: TOPIC_ENRICHMENT_DLQ
+          valueFrom:
+            configMapKeyRef: {name: shared-topics, key: TOPIC_ENRICHMENT_DLQ}
         - name: CONSUMER_GROUP_ID
           value: "feature-consumer-group"
+        - name: ENRICHMENT_MAX_ATTEMPTS
+          value: "3"
+        - name: ENRICHMENT_RETRY_BASE_S
+          value: "0.2"
         - name: APP_CLICKHOUSE_HOST
           valueFrom:
             configMapKeyRef: {name: shared-endpoints, key: CLICKHOUSE_HOST}

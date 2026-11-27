@@ -89,3 +89,90 @@ def test_status_row_rejects_non_decision_statuses():
         StatusRow(event_id="e", sk_id_curr="1", status="submitted", created_by="x")
     with pytest.raises(ValueError):
         StatusRow(event_id="", sk_id_curr="1", status="approved", created_by="x")
+
+
+def test_one_automated_decision_per_application(writer):
+    recorder = DecisionRecorder(writer)
+    assert recorder.handle_decision(_decision("e1", status="approved")) is RecordResult.INSERTED
+    # a re-score, a timeout and a scoring dead letter for the same application are all dropped
+    assert recorder.handle_decision(_decision("e2", status="rejected")) is RecordResult.ALREADY_DECIDED
+    assert recorder.handle_timeout({"event_id": "t1", "sk_id_curr": "100002", "missing_groups": ["dwh"]}) is RecordResult.ALREADY_DECIDED
+    assert recorder.handle_dead_letter({"sk_id_curr": "100002", "error": "x"}, "dlq:0:1") is RecordResult.ALREADY_DECIDED
+    assert [r.status for r in writer.rows] == ["approved"]
+    assert recorder.already_decided_count == 3
+    # the same event replayed is still reported as a duplicate
+    assert recorder.handle_decision(_decision("e1", status="approved")) is RecordResult.DUPLICATE
+
+
+def test_timeout_after_nothing_decided_records_manual_review(writer):
+    recorder = DecisionRecorder(writer)
+    event = {"event_id": "t1", "sk_id_curr": "100002", "missing_groups": ["dwh"]}
+    assert recorder.handle_timeout(event) is RecordResult.INSERTED
+    assert writer.rows[0].status == "manual_review"
+    assert writer.rows[0].automated_decision is True
+    assert recorder.handle_decision(_decision("e9", status="approved")) is RecordResult.ALREADY_DECIDED
+
+
+def test_different_applications_are_decided_independently(writer):
+    writer.known_applications.add("100003")
+    recorder = DecisionRecorder(writer)
+    assert recorder.handle_decision(_decision("e1")) is RecordResult.INSERTED
+    assert recorder.handle_decision({**_decision("e2"), "sk_id_curr": "100003"}) is RecordResult.INSERTED
+
+
+class _Cursor:
+    """Records SQL; models the two unique indexes the way PostgreSQL reports them."""
+
+    def __init__(self, log, event_seen, decided):
+        self.log, self.event_seen, self.decided = log, event_seen, decided
+        self.rowcount = 0
+        self._row = None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def execute(self, sql, params=None):
+        self.log.append((sql, params))
+        if sql.startswith("INSERT"):
+            self.rowcount = 0 if (self.event_seen or self.decided) else 1
+        else:
+            self._row = (1,) if self.event_seen else None
+
+    def fetchone(self):
+        return self._row
+
+
+class _Conn:
+    def __init__(self, cursor):
+        self._cursor = cursor
+
+    def cursor(self):
+        return self._cursor
+
+    def commit(self):
+        pass
+
+    def rollback(self):
+        pass
+
+    def close(self):
+        pass
+
+
+@pytest.mark.parametrize("event_seen,decided,expected", [
+    (False, False, RecordResult.INSERTED),
+    (True, True, RecordResult.DUPLICATE),
+    (False, True, RecordResult.ALREADY_DECIDED),
+])
+def test_postgres_writer_tells_replay_from_second_decision(event_seen, decided, expected):
+    from decisions.status_log import PostgresStatusLogWriter
+
+    log = []
+    writer = PostgresStatusLogWriter(lambda: _Conn(_Cursor(log, event_seen, decided)))
+    assert writer.insert_once(StatusRow("e1", "100002", "approved", "decision-recorder")) is expected
+    insert_sql, params = log[0]
+    assert "ON CONFLICT DO NOTHING" in insert_sql and "automated_decision" in insert_sql
+    assert params[-1] is True

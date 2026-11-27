@@ -51,6 +51,9 @@ test = [
     "greenlet>=3.0",
     "import-linter>=2.0",
     "jsonschema>=4.0",
+    # E3 readiness tests run the real Lua scripts
+    "redis>=5.0",
+    "fakeredis[lua]>=2.20",
 ]
 
 [tool.setuptools.packages.find]

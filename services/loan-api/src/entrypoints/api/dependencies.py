@@ -3,12 +3,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.database import get_db
 from infrastructure.persistence.postgres_loan_repo import PostgresLoanRepository
-from infrastructure.external.kafka_scoring import KafkaScoringGateway
 from workflows.submit_loan import SubmitLoanWorkflow
 
 from .security import get_principal
 from domain.interfaces.loan_repository import LoanRepository
-from domain.interfaces.scoring_gateway import ScoringGateway
 from functools import lru_cache
 
 from audit.writer import AuditReader, AuditWriter, LoggingAuditWriter, PostgresAuditReader, PostgresAuditWriter
@@ -17,22 +15,11 @@ async def get_loan_repository(db: AsyncSession = Depends(get_db)) -> LoanReposit
     """Dependency for LoanRepository."""
     return PostgresLoanRepository(db)
 
-@lru_cache(maxsize=1)
-def _scoring_gateway() -> ScoringGateway:
-    return KafkaScoringGateway()
-
-
-async def get_scoring_gateway() -> ScoringGateway:
-    """One producer per process. A producer per request leaked librdkafka threads and, with the
-    broker down, destroying each one (with a message still queued) stalled later submissions."""
-    return _scoring_gateway()
-
 async def get_submit_loan_workflow(
     repo: LoanRepository = Depends(get_loan_repository),
-    gateway: ScoringGateway = Depends(get_scoring_gateway)
 ) -> SubmitLoanWorkflow:
     """Dependency for SubmitLoanWorkflow."""
-    return SubmitLoanWorkflow(repo, gateway)
+    return SubmitLoanWorkflow(repo)
 
 
 @lru_cache(maxsize=1)

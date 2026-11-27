@@ -1,6 +1,8 @@
 {{
   config(
     materialized='table',
+    engine='MergeTree()',
+    order_by='SK_ID_CURR',
     description='Application base features (no TARGET) for modeling. Columns restricted to the approved set.'
   )
 }}

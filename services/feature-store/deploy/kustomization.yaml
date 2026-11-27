@@ -55,3 +55,5 @@ replacements:
     targets: [{select: {kind: ConfigMap, name: feast-config}, fieldPaths: [data.FEAST_TOPIC_DWH]}]
   - source: {kind: ConfigMap, name: shared-topics, fieldPath: data.TOPIC_FEATURE_READY}
     targets: [{select: {kind: ConfigMap, name: feast-config}, fieldPaths: [data.FEAST_TOPIC_READY_FEATURE]}]
+  - source: {kind: ConfigMap, name: shared-topics, fieldPath: data.TOPIC_FEATURE_TIMEOUT}
+    targets: [{select: {kind: ConfigMap, name: feast-config}, fieldPaths: [data.FEAST_TOPIC_TIMEOUT_FEATURE]}]

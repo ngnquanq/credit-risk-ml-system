@@ -1,4 +1,4 @@
-"""Decision recorder (E5, E15): one status row per decision, timeout or dead letter.
+"""Decision recorder (E5, E15): one status row per event, one automated decision per application.
 
 Pure of Kafka: ``entrypoints/decision_recorder.py`` owns the consumer loop and
 commits offsets only after ``handle*`` returns.
@@ -27,6 +27,7 @@ class DecisionRecorder:
     def __init__(self, writer: StatusLogWriter, audit: Optional[AuditHook] = None):
         self._writer = writer
         self._audit = audit
+        self.already_decided_count = 0  # decisions dropped because the application already has one
 
     def handle_decision(self, event: dict) -> RecordResult:
         status = event.get("status")
@@ -55,6 +56,8 @@ class DecisionRecorder:
             self._audit(action, sk_id_curr, {"status": status, "event_id": event_id, **metadata})
         row = StatusRow(event_id=event_id, sk_id_curr=sk_id_curr, status=status, created_by=CREATED_BY, metadata=metadata)
         result = self._writer.insert_once(row)
+        if result is RecordResult.ALREADY_DECIDED:
+            self.already_decided_count += 1
         self._log(result, event_id, sk_id_curr, status, metadata, action)
         return result
 
@@ -65,7 +68,10 @@ class DecisionRecorder:
         common = dict(actor=who, target=what, action="record_decision", sk_id_curr=sk_id_curr,
                       model_version=metadata.get("model_version"), event_id=event_id, outcome=status, result=result.value)
         common = {k: v for k, v in common.items() if v is not None}
-        if action == "decision":
+        if result is RecordResult.ALREADY_DECIDED:
+            # Not an audit event (nothing was recorded); a plain warning that operations can count.
+            logger.warning(f"decision_already_decided_total sk_id_curr={sk_id_curr} event_id={event_id} outcome={status}")
+        elif action == "decision":
             logger.info("Decision recorded", event="decisions.recorded", status="SUCCESS", **common)
         else:
             reasons = metadata.get("reasons") or ["unknown"]

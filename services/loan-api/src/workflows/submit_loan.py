@@ -1,17 +1,11 @@
 from domain.entities.loan_application import LoanApplication, ApplicationStatus
 from domain.interfaces.loan_repository import LoanRepository
-from domain.interfaces.scoring_gateway import ScoringGateway
 from workflows.dtos import SubmitLoanInput, SubmitLoanOutput
 from loguru import logger
 
 class SubmitLoanWorkflow:
-    def __init__(
-        self,
-        loan_repo: LoanRepository,
-        scoring_gateway: ScoringGateway,
-    ):
+    def __init__(self, loan_repo: LoanRepository):
         self.loan_repo = loan_repo
-        self.scoring_gateway = scoring_gateway
 
     async def execute(self, input_data: SubmitLoanInput, ownership: dict | None = None) -> SubmitLoanOutput:
         """``ownership`` (channel, created_by_sub, applicant_sub, branch_id) comes from the verified caller, never the body."""
@@ -31,11 +25,7 @@ class SubmitLoanWorkflow:
         application.status = ApplicationStatus.SUBMITTED
         await self.loan_repo.save(application)
 
-        # 3. Publish to Scoring Queue (Async processing)
-        # The Scoring Service will pick this up, fetch Bureau data, and score it.
-        await self.scoring_gateway.publish_for_scoring(application.sk_id_curr)
-        
-        # 4. Return Pending Status
+        # Debezium publishes the committed row. It is the only application-event source.
         return SubmitLoanOutput(
             application_id=application.sk_id_curr,
             status=application.status.value,

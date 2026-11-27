@@ -147,18 +147,36 @@ data:
 
     load_csv() {
       local db="$1" table="$2" file="$3"
+      local sort_key="$4"
       local base=$(basename "$file")
 
       # Infer schema using clickhouse-local (reads local file directly — no server FS needed)
       local cols
-      cols=$(clickhouse-local -q \
+      if ! cols=$(clickhouse-local -q \
         "DESCRIBE TABLE file('${file}', 'CSVWithNames')" \
-        | awk -F'\t' '{print $1 " " $2}' | tr '\n' ',' | sed 's/,$//')
+        | awk -F'\t' -v key="$sort_key" '
+            BEGIN { separator = ""; found = 0 }
+            {
+              type = $2
+              if ($1 == key) {
+                found = 1
+                if (type ~ /^Nullable\(.*\)$/) {
+                  type = substr(type, 10, length(type) - 10)
+                }
+              }
+              printf "%s%s %s", separator, $1, type
+              separator = ","
+            }
+            END { if (!found) exit 1 }
+          '); then
+        echo "Missing sort key ${sort_key} in ${base}" >&2
+        return 1
+      fi
 
       local exists=$(ch "SELECT count() FROM system.tables WHERE database='${db}' AND name='${table}'")
       if [ "$exists" -eq 0 ]; then
-        echo "  Creating table ${db}.${table} (schema inferred)..."
-        ch "CREATE TABLE IF NOT EXISTS ${db}.${table} (${cols}) ENGINE = MergeTree() ORDER BY tuple()"
+        echo "  Creating table ${db}.${table} ordered by ${sort_key} (schema inferred)..."
+        ch "CREATE TABLE IF NOT EXISTS ${db}.${table} (${cols}) ENGINE = MergeTree() ORDER BY ${sort_key}"
       fi
 
       local current_rows=$(ch "SELECT count() FROM ${db}.${table}")
@@ -178,17 +196,16 @@ data:
     # ── Internal data (application_dwh) ──
     echo ""
     echo "═══ Loading internal data → application_dwh ═══"
-    for pair in \
-      "application_train.csv:application_train" \
-      "application_test.csv:application_test" \
-      "previous_application.csv:previous_application" \
-      "installments_payments.csv:installments_payments" \
-      "POS_CASH_balance.csv:pos_cash_balance" \
-      "credit_card_balance.csv:credit_card_balance"; do
-      file="${pair%%:*}"
-      table="${pair##*:}"
+    for spec in \
+      "application_train.csv:application_train:SK_ID_CURR" \
+      "application_test.csv:application_test:SK_ID_CURR" \
+      "previous_application.csv:previous_application:SK_ID_CURR" \
+      "installments_payments.csv:installments_payments:SK_ID_CURR" \
+      "POS_CASH_balance.csv:pos_cash_balance:SK_ID_CURR" \
+      "credit_card_balance.csv:credit_card_balance:SK_ID_CURR"; do
+      IFS=: read -r file table sort_key <<< "$spec"
       if [ -f "${DATA_DIR}/${file}" ]; then
-        load_csv "application_dwh" "$table" "${DATA_DIR}/${file}"
+        load_csv "application_dwh" "$table" "${DATA_DIR}/${file}" "$sort_key"
       else
         echo "  Skip: ${file} not found"
       fi
@@ -197,14 +214,13 @@ data:
     # ── External data (application_external) ──
     echo ""
     echo "═══ Loading external data → application_external ═══"
-    for pair in \
-      "application_ext.csv:external_score" \
-      "bureau.csv:bureau" \
-      "bureau_balance.csv:bureau_balance"; do
-      file="${pair%%:*}"
-      table="${pair##*:}"
+    for spec in \
+      "application_ext.csv:external_score:SK_ID_CURR" \
+      "bureau.csv:bureau:SK_ID_CURR" \
+      "bureau_balance.csv:bureau_balance:SK_ID_BUREAU"; do
+      IFS=: read -r file table sort_key <<< "$spec"
       if [ -f "${DATA_DIR}/${file}" ]; then
-        load_csv "application_external" "$table" "${DATA_DIR}/${file}"
+        load_csv "application_external" "$table" "${DATA_DIR}/${file}" "$sort_key"
       else
         echo "  Skip: ${file} not found"
       fi

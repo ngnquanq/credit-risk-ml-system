@@ -25,8 +25,15 @@ class TestDwhQueryDicts:
         mock_client.query.return_value = mock_result
         mod._pool = _pool_with(mock_client)
 
-        result = mod._query_dicts("SELECT *")
+        result = mod._query_dicts(
+            "SELECT `SK_ID_CURR`, `AMT_CREDIT` FROM mart WHERE SK_ID_CURR = {sk_id_curr:Int256}",
+            {"sk_id_curr": 100},
+        )
         assert result == [{"sk_id_curr": 100, "amt_credit": 50000.0}]
+        mock_client.query.assert_called_once_with(
+            "SELECT `SK_ID_CURR`, `AMT_CREDIT` FROM mart WHERE SK_ID_CURR = {sk_id_curr:Int256}",
+            parameters={"sk_id_curr": 100},
+        )
 
     def test_empty_result(self):
         mock_client = MagicMock()
@@ -63,19 +70,35 @@ class TestGetTableColumns:
 
         mock_query.assert_called_once()
 
+    @patch("infrastructure.external.dwh_client_ch._query")
+    def test_empty_result_is_not_cached(self, mock_query):
+        empty = MagicMock(result_rows=[])
+        available = MagicMock(result_rows=[("SK_ID_CURR",)])
+        mock_query.side_effect = [empty, available]
+        mod._schema_cache = {}
+
+        assert mod.get_table_columns("mart_late") == []
+        assert mod.get_table_columns("mart_late") == ["sk_id_curr"]
+        assert mock_query.call_count == 2
+
 
 class TestFetchAllBySkIdCurr:
+    @patch("infrastructure.external.dwh_client_ch._get_actual_table_columns", return_value=["SK_ID_CURR", "FEATURE_A"])
     @patch("infrastructure.external.dwh_client_ch._query_dicts")
-    async def test_returns_dict_per_table(self, mock_query):
+    async def test_returns_dict_per_table(self, mock_query, _mock_columns):
         mock_query.return_value = [{"sk_id_curr": 100, "col": 1}]
 
         result = await mod.fetch_all_by_sk_id_curr(100)
 
         for tbl in mod.MART_TABLES:
             assert tbl in result
+        for call in mock_query.call_args_list:
+            assert "SELECT *" not in call.args[0].upper()
+            assert call.args[1] == {"sk_id_curr": 100}
 
+    @patch("infrastructure.external.dwh_client_ch._get_actual_table_columns", return_value=["SK_ID_CURR"])
     @patch("infrastructure.external.dwh_client_ch._query_dicts")
-    async def test_empty_tables(self, mock_query):
+    async def test_empty_tables(self, mock_query, _mock_columns):
         mock_query.return_value = []
 
         result = await mod.fetch_all_by_sk_id_curr(999)

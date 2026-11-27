@@ -4,6 +4,35 @@
 |---|---|---|---|---|
 | [E3 Exactly-once readiness](../02-product/epics.md#e3-exactly-once-application-readiness) | [O1](../01-business/business-outcomes.md#o1-applicants-get-an-answer-fast) fast decision; [O5](../01-business/business-outcomes.md#o5-the-platform-scales-and-survives-failures) no silent loss | Up to 3 readiness events per application, silent drop when a group is missing → exactly 1 readiness **or** 1 timeout per application | M | none |
 
+## Status 2026-11-27: built
+
+Readiness is now exactly once in effect. The design below was built with the amendments from the load-test review. Where this section and the design differ, this section is what the code does.
+
+**What is built**
+- `services/feature-store/feast_repo/readiness.py` holds `ReadinessCoordinator`. The Lua scripts `readiness_arrive.lua`, `readiness_confirm.lua` and `readiness_sweep.lua` sit beside it. `redis_coordination.lua` is deleted. The stream processor no longer counts members; it publishes only when the coordinator returns `READY_FIRST_TIME`.
+- Tests run the real Lua through fakeredis with `lupa`: `tests/unit/feast/test_readiness.py`.
+
+**Amendments to the design**
+1. **The marker has two states.** The first 3/3 write sets `readiness:dispatched:<id>` with NX to `dispatching:<epoch>` and returns `READY_FIRST_TIME`. When the producer confirms delivery of `hc.feature_ready`, the marker becomes `dispatched`. The sweeper hands back every id stuck in `dispatching` for longer than `FEAST_READINESS_REDISPATCH_S`, and the processor publishes it again. A crash between the marker and the publish cannot leave an application stuck. A second publish is harmless because the decision recorder keeps one automated decision ([E5](E5-decision-delivery.md)). The timeout claim has the same two states (`timing_out:<epoch>:<first_seen>`, then `timed_out`).
+2. **Two timeouts.** The soft timeout (30 s) writes one structured log line per application (`readiness_soft_timeout_total`). It sends no Kafka event and writes no status row. The hard timeout (900 s) claims the marker with NX and publishes `hc.feature_timeout` with the missing groups. The decision recorder turns that into `manual_review` with reason `features_incomplete`. Claims are atomic, so several replicas can sweep. Coordination keys live 24 h, far longer than the hard timeout.
+3. **Extra keys.** `readiness:watch` (soft timeout, each id leaves it after one warning) and `readiness:inflight` (claims not yet confirmed), both sorted sets.
+4. **Event body.** `hc.feature_ready` is `{sk_id_curr, ready_at}` (no `source`, no `ts`).
+
+**Settings** (`feast-config` ConfigMap, `services/feature-store/deploy/feast-configmap.yaml`)
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `FEAST_READINESS_SOFT_TIMEOUT_S` | 30 | log and metric only |
+| `FEAST_READINESS_TIMEOUT_S` | 900 | hard timeout, publishes `hc.feature_timeout` |
+| `FEAST_READINESS_SWEEP_S` | 15 | sweeper interval |
+| `FEAST_READINESS_REDISPATCH_S` | 60 | publish again when a claim was not confirmed |
+| `FEAST_READINESS_KEY_TTL_S` | 86400 | life of the coordination keys, must exceed the hard timeout |
+| `FEAST_TOPIC_TIMEOUT_FEATURE` | from `TOPIC_FEATURE_TIMEOUT` | filled by kustomize from the shared-topics ConfigMap |
+
+`FEAST_COORDINATION_TTL` is gone. The sections below are the original design; the sweep interval, timeouts and key names above replace the ones in section 5.
+
+**Remaining gap.** The soft timeout only reports. It does not ask the missing source to send its features again, so an application that is slow because one pipeline lost a message waits for the hard timeout and then goes to manual review. Late data still lands in the online store and nothing re-scores. A test against a real Redis (Testcontainers) is not added; fakeredis with Lua covers the scripts. The sweep scripts build key names from a prefix, so they need a single Redis (as today), not Redis Cluster.
+
 ## 1. Why
 
 The Feast materialiser decides an application is complete when a Redis set reaches 3 members. The check runs on **every** write, so any later or duplicate write fires `hc.feature_ready` again, and the application is scored again (F-03). If a group never arrives, the set expires after 300 s and nothing happens: no decision, no alert (F-15). [E5 Decision delivery](../02-product/epics.md#e5-decision-delivery-and-status-tracking) (decision delivery) is unsafe until this is fixed.

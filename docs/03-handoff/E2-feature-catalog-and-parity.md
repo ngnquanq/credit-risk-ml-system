@@ -11,7 +11,7 @@ The model is trained on one feature definition and served with another:
 - **F-07:** no module declares the feature set. Feast schemas are sampled from Kafka, so `CODE_GENDER` disappeared from serving while the model still needs it.
 - **F-01:** `DAYS_EMPLOYED` is positive at serving (`created - start`) but negative in training, with `365243` meaning unemployed.
 - **F-02:** bureau aggregates exist twice, once in dbt SQL for training and once in a Flink Python UDF for serving.
-- **F-09:** bureau lookups scan whole ClickHouse tables (`ORDER BY tuple()`).
+- **F-09 (fixed 2026-11-27):** CSV-backed lookup tables and dbt marts are ordered by their lookup key. The loader validates the CSV header and makes only the inferred key column non-nullable, so `allow_nullable_key` is not needed. Existing clusters use `scripts/lab/clickhouse_sort_keys.sh`, then rerun the dbt job.
 
 ## 2. Scope
 
@@ -185,10 +185,12 @@ Initial definitions: import the 43 + 57 + 156 fields from today's `feature_schem
 
 **ClickHouse ordering** (`02-clickhouse-init.yaml` `load_csv`, dbt `config(order_by=…)`)
 
-| Table | ORDER BY |
-|---|---|
-| `application_external.bureau`, `external_score`, all marts | `SK_ID_CURR` |
-| `application_external.bureau_balance` | `SK_ID_BUREAU` |
+| Table | ORDER BY | Status |
+|---|---|---|
+| `application_external.bureau`, `external_score` | `SK_ID_CURR` | Built; migrate existing raw tables with `scripts/lab/clickhouse_sort_keys.sh` |
+| `application_external.bureau_balance` | `SK_ID_BUREAU` | Built; migrate existing raw tables with the same script |
+| `application_dwh.application_train`, `application_test`, `previous_application`, `installments_payments`, `pos_cash_balance`, `credit_card_balance` | `SK_ID_CURR` | Built; migrate existing raw tables with the same script |
+| All `ml_data_mart` mart models | `SK_ID_CURR` | Built; rebuild by rerunning the `dbt-transform-gold` job |
 
 ## 6. Change list
 

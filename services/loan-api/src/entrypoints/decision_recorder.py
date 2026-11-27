@@ -6,7 +6,8 @@ Consumes:
   hc.feature_timeout readiness timeouts (E3)            -> manual_review, features_incomplete
   hc.scoring.dlq    scoring requests that failed retries -> manual_review, scoring_unavailable
 
-Writes one application_status_log row per event (idempotent on event_id) and commits
+Writes one application_status_log row per event (idempotent on event_id), at most one automated
+decision per application (unique index, migration 007), and commits
 the Kafka offset only after the row is written. Malformed events go to hc.decisions.dlq.
 """
 

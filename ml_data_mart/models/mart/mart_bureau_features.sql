@@ -1,6 +1,8 @@
 {{
   config(
     materialized='table',
+    engine='MergeTree()',
+    order_by='SK_ID_CURR',
     description='Bureau and bureau_balance risk features aggregated at SK_ID_CURR level'
   )
 }}

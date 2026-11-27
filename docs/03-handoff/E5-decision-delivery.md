@@ -27,6 +27,8 @@ The pipeline scores applications and publishes the result to `hc.scoring`, but n
 
 **Update 2026-11-27 ([ADR-0018](../adr/0018-serve-the-model-with-triton.md)).** The decision event gains an optional `shadow` object, `{version, probability, band, reason_codes, latency_ms}` or `{version, error}`, where `error` is `bundle_unavailable`, `shadow_error`, `timeout`, `triton_error` or `bad_response`. It is `null` when no challenger alias is set. The event also carries `feature_set_sha256` of the champion bundle, and when no score is produced the band is manual review with `model_unavailable` or `feature_data_unavailable` as the reason. `model_version` is the champion. The decision recorder stores or ignores `shadow`; it never decides from it. Decisions and shadow scores belong to the decisioning domain and are published immutable on `hc.scoring`. See [model serving](../architecture/model-serving.md).
 
+**Update 2026-11-27 (one automated decision per application).** The recorder keeps the first automated decision for an application and drops later ones. Migration `services/loan-api/schema/007_one_automated_decision.sql` adds `application_status_log.automated_decision` (NULL for existing rows) and a partial unique index on `(sk_id_curr) WHERE automated_decision`. Rows the recorder writes from `hc.scoring`, `hc.feature_timeout` and `hc.scoring.dlq` set it to true and use `ON CONFLICT DO NOTHING`. A second decision for the same application (a re-score, or a timeout after a decision) inserts nothing, returns `ALREADY_DECIDED`, is logged as `decision_already_decided_total` and counted, and its offset is committed. `event_id` idempotency is unchanged, so a replayed event is still `DUPLICATE`. Human review decisions are written with NULL and are not limited. The migration deletes nothing. Apply it to a running database with `scripts/lab/apply_one_decision_migration.sh`; new databases get it from the regenerated `03-db-init.yaml`. Apply it before deploying the new recorder image, because the recorder now writes the new column. Rows written before the migration are not marked, so an application decided before it can still get one more automated row from a late re-score. Readiness side: [E3](E3-exactly-once-readiness.md).
+
 As-built views: [`L2-3-Scoring`](../architecture/c4/docs/images/L2-3-Scoring.svg) and [`D3-Score-Application`](../architecture/c4/docs/images/D3-Score-Application.svg).
 
 ```mermaid
@@ -101,6 +103,7 @@ classDiagram
         <<enumeration>>
         INSERTED
         DUPLICATE
+        ALREADY_DECIDED
         UNKNOWN_APPLICATION
     }
     DecisionPolicy ..> Decision : creates
@@ -140,11 +143,11 @@ sequenceDiagram
 
     loop poll (group decision-recorder, enable.auto.commit=false)
         REC->>TS: consume batch
-        REC->>PG: INSERT status row ... ON CONFLICT (event_id) DO NOTHING
+        REC->>PG: INSERT status row ... ON CONFLICT DO NOTHING (event_id, one automated decision)
         alt inserted
             PG-->>REC: 1 row
         else duplicate delivery
-            PG-->>REC: 0 rows (DUPLICATE, logged)
+            PG-->>REC: 0 rows (DUPLICATE or ALREADY_DECIDED, logged)
         else sk_id_curr not in loan_applications
             PG-->>REC: FK violation, send to hc.decisions.dlq
         end
