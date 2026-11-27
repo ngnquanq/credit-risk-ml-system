@@ -65,7 +65,9 @@ All are created by `make` targets from environment variables (`.env`, not commit
 | `api-secrets` | api-gateway | `OPS_DB_PASSWORD`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `APP_PII_KEKS`, `APP_PII_HMAC_KEY` | Loan API, decision recorder | `k8s-secrets` |
 | `audit-secrets` | api-gateway | `verifier-dsn` | audit verification job | |
 | `cdc-db-secrets` | data-services | `CDC_DB_PASSWORD` | Debezium | `k8s-cdc` |
-| `model-serving-minio-credentials` | model-serving | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | serving MinIO root, and Feast in `kserve` (see gap below) | `k8s-model-serving` |
+| `model-serving-minio-credentials` | model-serving | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | serving MinIO root | `k8s-model-serving` |
+| `feast-registry-reader` | kserve | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | scoring, read-only on `feast-registry` | `k8s-model-buckets` |
+| `feast-registry-writer` | feature-registry | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Feast apply job and stream, read and write on `feast-registry` only | `k8s-model-buckets` |
 | `triton-models-reader` | model-serving | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Triton, read-only on `triton-models` | `k8s-model-buckets` |
 | `promoter-storage-writer` | model-serving | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | promoter, read and write on `triton-models` and `model-bundles` only | `k8s-model-buckets` |
 | `model-bundles-reader` | kserve | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | scoring and the monitoring job, read-only on `model-bundles` | `k8s-model-buckets` |
@@ -77,7 +79,7 @@ All are created by `make` targets from environment variables (`.env`, not commit
 
 These work, but a secret ends up in a ConfigMap or a rendered file. They are the first things to fix when a real secret manager arrives.
 
-1. **Feast in `kserve` reuses the serving MinIO root credentials** (`model-serving-minio-credentials`) for its registry. This is a least-privilege gap. It should get its own user limited to the registry bucket. The old bento builder ConfigMap and the `dockerhub-creds` Secret are gone with the Docker-based serving flow.
+1. **Feast has its own registry users** (`feast-registry-reader`, `feast-registry-writer`), limited to the `feast-registry` bucket, so no workload outside `model-serving` holds the serving MinIO root credentials. The old bento builder ConfigMap and the `dockerhub-creds` Secret are gone with the Docker-based serving flow.
 2. **`platform/storage/operational-db/05-pgbouncer-config.yaml.template`** is rendered with the database password and its md5 hash into a ConfigMap. PgBouncer's `userlist` belongs in a Secret.
 3. **MinIO and MLflow `values.internal.yaml`** carry `<set-via-MINIO_*>` for Helm. Helm stores release values in a Secret, which is acceptable, but the keys should come from an existing Secret (`auth.existingSecret`).
 

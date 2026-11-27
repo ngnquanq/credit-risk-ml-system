@@ -480,19 +480,24 @@ build-promoter: ## Build the promoter image into the Minikube daemon (tags: git 
 
 build-scoring: ## Build the scoring service image into the Minikube daemon
 	@eval $$(minikube -p $(MINIKUBE_PROFILE) docker-env) && \
-	docker build -f services/scoring/Dockerfile -t crs/scoring:$(GIT_SHA) -t crs/scoring:$(IMAGE_TAG) .
+	docker build -f services/scoring/Dockerfile -t dev.local/crs/scoring:$(GIT_SHA) -t dev.local/crs/scoring:$(IMAGE_TAG) .
 
-k8s-model-buckets: ## Create the triton-models and model-bundles buckets, their three users and their Secrets (keys from env, never printed)
+k8s-model-buckets: ## Create the triton-models and model-bundles buckets, their users and Secrets, plus the feast-registry reader and writer (keys from env, never printed)
 	@test -n "$(MINIO_ACCESS_KEY)" || (echo "MINIO_ACCESS_KEY is required (see .env.example)" >&2 && exit 2)
 	@test -n "$(TRITON_READER_ACCESS_KEY)" -a -n "$(TRITON_READER_SECRET_KEY)" || (echo "TRITON_READER_ACCESS_KEY and TRITON_READER_SECRET_KEY are required" >&2 && exit 2)
 	@test -n "$(BUNDLE_READER_ACCESS_KEY)" -a -n "$(BUNDLE_READER_SECRET_KEY)" || (echo "BUNDLE_READER_ACCESS_KEY and BUNDLE_READER_SECRET_KEY are required" >&2 && exit 2)
 	@test -n "$(PROMOTER_WRITER_ACCESS_KEY)" -a -n "$(PROMOTER_WRITER_SECRET_KEY)" || (echo "PROMOTER_WRITER_ACCESS_KEY and PROMOTER_WRITER_SECRET_KEY are required" >&2 && exit 2)
+	@test -n "$(FEAST_READER_ACCESS_KEY)" -a -n "$(FEAST_READER_SECRET_KEY)" || (echo "FEAST_READER_ACCESS_KEY and FEAST_READER_SECRET_KEY are required" >&2 && exit 2)
+	@test -n "$(FEAST_WRITER_ACCESS_KEY)" -a -n "$(FEAST_WRITER_SECRET_KEY)" || (echo "FEAST_WRITER_ACCESS_KEY and FEAST_WRITER_SECRET_KEY are required" >&2 && exit 2)
 	@kubectl create ns kserve --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-	@{ printf "TR_AK='%s'\nTR_SK='%s'\nBR_AK='%s'\nBR_SK='%s'\nPW_AK='%s'\nPW_SK='%s'\n" "$$TRITON_READER_ACCESS_KEY" "$$TRITON_READER_SECRET_KEY" "$$BUNDLE_READER_ACCESS_KEY" "$$BUNDLE_READER_SECRET_KEY" "$$PROMOTER_WRITER_ACCESS_KEY" "$$PROMOTER_WRITER_SECRET_KEY"; cat platform/ml/k8s/model-serving/provision-buckets.sh; } | kubectl exec -i -n model-serving deploy/serving-minio -- sh
+	@kubectl create ns feature-registry --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+	@{ printf "TR_AK='%s'\nTR_SK='%s'\nBR_AK='%s'\nBR_SK='%s'\nPW_AK='%s'\nPW_SK='%s'\nFR_AK='%s'\nFR_SK='%s'\nFW_AK='%s'\nFW_SK='%s'\n" "$$TRITON_READER_ACCESS_KEY" "$$TRITON_READER_SECRET_KEY" "$$BUNDLE_READER_ACCESS_KEY" "$$BUNDLE_READER_SECRET_KEY" "$$PROMOTER_WRITER_ACCESS_KEY" "$$PROMOTER_WRITER_SECRET_KEY" "$$FEAST_READER_ACCESS_KEY" "$$FEAST_READER_SECRET_KEY" "$$FEAST_WRITER_ACCESS_KEY" "$$FEAST_WRITER_SECRET_KEY"; cat platform/ml/k8s/model-serving/provision-buckets.sh; } | kubectl exec -i -n model-serving deploy/serving-minio -- sh
 	@kubectl create secret generic triton-models-reader -n model-serving --from-literal=AWS_ACCESS_KEY_ID="$$TRITON_READER_ACCESS_KEY" --from-literal=AWS_SECRET_ACCESS_KEY="$$TRITON_READER_SECRET_KEY" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
 	@kubectl create secret generic promoter-storage-writer -n model-serving --from-literal=AWS_ACCESS_KEY_ID="$$PROMOTER_WRITER_ACCESS_KEY" --from-literal=AWS_SECRET_ACCESS_KEY="$$PROMOTER_WRITER_SECRET_KEY" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
 	@kubectl create secret generic model-bundles-reader -n kserve --from-literal=AWS_ACCESS_KEY_ID="$$BUNDLE_READER_ACCESS_KEY" --from-literal=AWS_SECRET_ACCESS_KEY="$$BUNDLE_READER_SECRET_KEY" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-	@echo "Buckets triton-models and model-bundles, three users and three Secrets are in place"
+	@kubectl create secret generic feast-registry-reader -n kserve --from-literal=AWS_ACCESS_KEY_ID="$$FEAST_READER_ACCESS_KEY" --from-literal=AWS_SECRET_ACCESS_KEY="$$FEAST_READER_SECRET_KEY" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+	@kubectl create secret generic feast-registry-writer -n feature-registry --from-literal=AWS_ACCESS_KEY_ID="$$FEAST_WRITER_ACCESS_KEY" --from-literal=AWS_SECRET_ACCESS_KEY="$$FEAST_WRITER_SECRET_KEY" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+	@echo "Buckets feast-registry, triton-models and model-bundles, five users and five Secrets are in place"
 
 k8s-triton: ## Deploy Triton (TRITON_DEVICE=gpu|cpu)
 	@test "$(TRITON_DEVICE)" = gpu -o "$(TRITON_DEVICE)" = cpu || (echo "TRITON_DEVICE must be gpu or cpu" >&2 && exit 2)
@@ -513,6 +518,14 @@ k8s-scoring: ## Deploy the scoring service (one Knative Service; the Sequence po
 build-model-monitoring: ## Build the model monitoring job image into the Minikube daemon
 	@eval $$(minikube -p $(MINIKUBE_PROFILE) docker-env) && \
 	docker build -f services/model-lifecycle/monitoring/Dockerfile -t crs/model-monitoring:$(GIT_SHA) -t crs/model-monitoring:$(IMAGE_TAG) .
+
+k8s-monitoring-clickhouse-user: ## Create the read-only ClickHouse user for the monitoring job (password from MONITORING_CH_PASSWORD; only its sha256 reaches ClickHouse)
+	@test -n "$$MONITORING_CH_PASSWORD" || (echo "MONITORING_CH_PASSWORD is required" >&2 && exit 2)
+	@hash=$$(printf '%s' "$$MONITORING_CH_PASSWORD" | $(PYTHON) -c 'import hashlib,sys; print(hashlib.sha256(sys.stdin.read().encode()).hexdigest())') && \
+	kubectl create configmap clickhouse-extra-users -n data-services --from-literal=monitoring.xml="<clickhouse><profiles><monitoring_readonly><readonly>1</readonly></monitoring_readonly></profiles><users><monitoring_reader><password_sha256_hex>$$hash</password_sha256_hex><networks><ip>10.0.0.0/8</ip></networks><profile>monitoring_readonly</profile><quota>default</quota><grants><query>GRANT SELECT ON application_mart.*</query></grants></monitoring_reader></users></clickhouse>" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+	@kubectl create ns kserve --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+	@kubectl create secret generic monitoring-clickhouse-reader -n kserve --from-literal=CLICKHOUSE_USER=monitoring_reader --from-literal=CLICKHOUSE_PASSWORD="$$MONITORING_CH_PASSWORD" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+	@echo "ClickHouse user monitoring_reader (read-only on application_mart) and Secret monitoring-clickhouse-reader are in place"
 
 k8s-model-monitoring: ## Deploy the daily model monitoring CronJob (PSI, CSI, shadow comparison, decision mix)
 	kubectl apply -k services/model-lifecycle/monitoring/deploy/

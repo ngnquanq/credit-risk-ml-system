@@ -1,5 +1,5 @@
 # Scoring service. Build context: the repository root.
-#   docker build -f services/scoring/Dockerfile -t crs/scoring:<tag> .
+#   docker build -f services/scoring/Dockerfile -t dev.local/crs/scoring:<tag> .
 #
 # Only the scoring code and the two shared libraries it imports go in. The model is not in the image: the
 # service reads model bundles from object storage and calls Triton. Feast needs no repo files either: it reads the

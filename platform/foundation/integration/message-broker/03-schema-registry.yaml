@@ -25,6 +25,9 @@ metadata:
     app: schema-registry
 spec:
   replicas: 1
+  # Two instances in one coordination group stall the new one ("Timed out waiting for join group"), so replace, do not surge.
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: schema-registry

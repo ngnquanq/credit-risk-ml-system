@@ -30,8 +30,9 @@ spec:
             seccompProfile: {type: RuntimeDefault}
           containers:
             - name: monitoring
-              image: crs/model-monitoring:<set-image-tag>   # placeholder; platform/config/images pins the tag
+              image: crs/model-monitoring   # tag from platform/config/images
               imagePullPolicy: IfNotPresent
+              command: [python, -m, monitoring.main]
               args:
                 - --window-hours=24
                 - --routing-file=/etc/scoring-routing/routing.json

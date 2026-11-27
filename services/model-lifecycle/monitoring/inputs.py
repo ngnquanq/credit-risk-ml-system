@@ -79,7 +79,10 @@ class ClickHouseInputReader:
                 )
             if not frames:
                 continue
-            part = pd.concat(frames, ignore_index=True).drop_duplicates(subset=_KEY).set_index(_KEY)
+            part = pd.concat(frames, ignore_index=True)
+            if _KEY not in part.columns:  # no applicant of this window is in the mart: an empty result has no columns
+                continue
+            part = part.drop_duplicates(subset=_KEY).set_index(_KEY)
             part = part.rename(columns={n: by_upper[n.upper()] for n in pick})
             served.update(part.columns)
             parts.append(part)

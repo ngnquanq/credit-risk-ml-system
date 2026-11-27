@@ -98,8 +98,8 @@ def main() -> int:
         logger.info(
             f"📋 Loaded config from {args.config}\n"
             f"   model={MODEL_TYPE}  calibration={CALIBRATION_METHOD}  threshold={THRESHOLD}\n"
-            f"   CV AUC (dev) = {model_config.get('cv_auc_mean', 'n/a'):.4f} "
-            f"± {model_config.get('cv_auc_std', 0):.4f}\n"
+            + (f"   CV AUC (dev) = {float(model_config['cv_auc_mean']):.4f} "
+               f"± {float(model_config.get('cv_auc_std', 0)):.4f}\n" if "cv_auc_mean" in model_config else "")
         )
     else:
         MODEL_TYPE        = "xgboost"

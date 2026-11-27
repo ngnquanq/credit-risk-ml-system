@@ -26,20 +26,11 @@ spec:
         runAsNonRoot: true
         runAsUser: 10001
         runAsGroup: 10001
-      # Add host alias so Kafka broker hostname resolves to gateway
-      hostAliases:
-      - ip: "192.168.49.1"  # host.minikube.internal IP
-        hostnames:
-        - "host.minikube.internal"
-        - "broker"  # Kafka advertised listener hostname
-        - "kafka"
-      imagePullSecrets:
-      - name: dockerhub-creds
       containers:
       - name: feast-stream
         # Built from application/feast/Dockerfile
         image: ngnquanq/feast-repo:v18
-        imagePullPolicy: Always
+        imagePullPolicy: IfNotPresent
         workingDir: /work
         command:
         - /bin/sh
@@ -69,12 +60,12 @@ spec:
         - name: AWS_ACCESS_KEY_ID
           valueFrom:
             secretKeyRef:
-              name: model-serving-minio-credentials
+              name: feast-registry-writer
               key: AWS_ACCESS_KEY_ID
         - name: AWS_SECRET_ACCESS_KEY
           valueFrom:
             secretKeyRef:
-              name: model-serving-minio-credentials
+              name: feast-registry-writer
               key: AWS_SECRET_ACCESS_KEY
         - name: AWS_DEFAULT_REGION
           value: us-east-1

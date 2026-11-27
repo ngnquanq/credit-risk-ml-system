@@ -11,5 +11,5 @@ images:
   - {name: provectuslabs/kafka-ui, newTag: v0.7.2}
   - {name: crs/promoter, newTag: dev}
   - {name: crs/tritonserver-fil, newTag: "26.10"}
-  - {name: crs/scoring, newTag: dev}
+  - {name: dev.local/crs/scoring, newTag: dev}
   - {name: crs/model-monitoring, newTag: dev}

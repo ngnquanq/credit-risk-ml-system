@@ -20,6 +20,7 @@ spec:
         runAsNonRoot: true
         runAsUser: 1001
         runAsGroup: 1001
+        fsGroup: 1001
       containers:
       - name: minio
         # minio/minio is no longer published. Same image and tag as the Helm charts in platform/ml/k8s.
@@ -39,10 +40,27 @@ spec:
         ports:
         - containerPort: 9000
         - containerPort: 9001
+        volumeMounts:
+        - name: data
+          mountPath: /bitnami/minio/data
+        - name: tmp
+          mountPath: /opt/bitnami/minio/tmp
+        - name: mc
+          mountPath: /.mc
         resources:
           limits:
             memory: "512Mi"
             cpu: "500m"
+      volumes:
+      # Same lifetime as before (the container layer); a non-root user cannot write there, so mount a volume that fsGroup owns.
+      - name: data
+        emptyDir: {}
+      # The image directories are group-root writable, not for group 1001: the entrypoint writes its pid file here.
+      - name: tmp
+        emptyDir: {}
+      # mc keeps its config in $HOME/.mc, and HOME is /.
+      - name: mc
+        emptyDir: {}
 ---
 apiVersion: v1
 kind: Service

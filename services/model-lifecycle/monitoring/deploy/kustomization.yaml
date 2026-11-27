@@ -8,3 +8,4 @@ resources:
 components:
   - ../../../../platform/config/endpoints
   - ../../../../contracts/topics
+  - ../../../../platform/config/images

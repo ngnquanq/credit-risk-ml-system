@@ -26,7 +26,9 @@ spec:
       enableServiceLinks: false
       containers:
         - name: scoring
-          image: crs/scoring   # tag from platform/config/images
+          # dev.local is on Knative's list of registries whose tags are not resolved to a digest: the image is built into the
+          # Minikube daemon and never pushed, so a Docker Hub lookup would leave the revision ContainerMissing.
+          image: dev.local/crs/scoring   # tag from platform/config/images
           imagePullPolicy: IfNotPresent
           ports:
             - name: http1
@@ -66,9 +68,9 @@ spec:
             - name: AWS_DEFAULT_REGION
               value: us-east-1
             - name: AWS_ACCESS_KEY_ID
-              valueFrom: {secretKeyRef: {name: model-serving-minio-credentials, key: AWS_ACCESS_KEY_ID}}
+              valueFrom: {secretKeyRef: {name: feast-registry-reader, key: AWS_ACCESS_KEY_ID}}
             - name: AWS_SECRET_ACCESS_KEY
-              valueFrom: {secretKeyRef: {name: model-serving-minio-credentials, key: AWS_SECRET_ACCESS_KEY}}
+              valueFrom: {secretKeyRef: {name: feast-registry-reader, key: AWS_SECRET_ACCESS_KEY}}
           resources:
             requests: {cpu: 250m, memory: 512Mi}
             limits: {cpu: "2", memory: 1Gi}

@@ -46,7 +46,8 @@ version_policy: {{ specific: {{ versions: [{", ".join(str(v) for v in ordered)}]
 instance_group [{{ count: 1 kind: {kind} }}]
 parameters [{{ key: "model_type" value: {{ string_value: "xgboost_ubj" }} }},
             {{ key: "output_class" value: {{ string_value: "true" }} }},
-            {{ key: "predict_proba" value: {{ string_value: "true" }} }}]
+            {{ key: "predict_proba" value: {{ string_value: "true" }} }},
+            {{ key: "threshold" value: {{ string_value: "0.5" }} }}]
 dynamic_batching {{ max_queue_delay_microseconds: 200 }}
 '''
 

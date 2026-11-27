@@ -183,6 +183,9 @@ spec:
             - name: clickhouse-config
               mountPath: /etc/clickhouse-server/users.xml
               subPath: users.xml
+            # Optional extra users (make k8s-monitoring-clickhouse-user). ClickHouse re-reads users.d on change.
+            - name: clickhouse-extra-users
+              mountPath: /etc/clickhouse-server/users.d
           resources:
             requests:
               memory: 2Gi
@@ -206,6 +209,10 @@ spec:
         - name: clickhouse-config
           configMap:
             name: clickhouse-config
+        - name: clickhouse-extra-users
+          configMap:
+            name: clickhouse-extra-users
+            optional: true
   volumeClaimTemplates:
     - metadata:
         name: clickhouse-data

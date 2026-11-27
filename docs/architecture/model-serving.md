@@ -1,6 +1,6 @@
 # Model serving
 
-How a trained model reaches a live decision. Decision record: [ADR-0018](../adr/0018-serve-the-model-with-triton.md). The model is data in object storage, not an image. This page describes the design as of 2026-11-27. Paths are the agreed contract. Measured numbers are marked "to be measured". Reconciled with the code on 2026-11-27.
+How a trained model reaches a live decision. Decision record: [ADR-0018](../adr/0018-serve-the-model-with-triton.md). The model is data in object storage, not an image. This page describes the design as of 2026-11-27. Paths are the agreed contract. Measured numbers are from the lab run of 2026-11-27 (RTX 3060 12 GB, 24-core host). Reconciled with the code on 2026-11-27.
 
 ## End to end
 
@@ -67,13 +67,15 @@ model-bundles/
     score_bins.json  feature_bins.json
 ```
 
-Version folders are write-once. The promoter never overwrites one and never deletes. `make k8s-model-buckets` creates the buckets, three MinIO users and the Secrets through `platform/ml/k8s/model-serving/provision-buckets.sh`. Keys come from environment variables and are never printed. Credentials are separate Secrets:
+Version folders are write-once. The promoter never overwrites one and never deletes. `make k8s-model-buckets` creates the buckets (also `feast-registry`), five MinIO users and the Secrets through `platform/ml/k8s/model-serving/provision-buckets.sh`. Keys come from environment variables and are never printed. Credentials are separate Secrets:
 
 | Secret | Namespace | Access |
 |---|---|---|
 | `promoter-storage-writer` | `model-serving` | Read and write, these two buckets only |
 | `triton-models-reader` | `model-serving` | Read-only |
 | `model-bundles-reader` | `kserve` | Read-only. Used by scoring and the monitoring job |
+| `feast-registry-reader` | `kserve` | Read-only on `feast-registry`. Used by scoring |
+| `feast-registry-writer` | `feature-registry` | Read and write on `feast-registry` only. Used by the Feast apply job and stream |
 
 ## `config.pbtxt`
 
@@ -91,19 +93,20 @@ version_policy: { specific: { versions: [6, 7, 8] } }
 instance_group [{ count: 1 kind: KIND_GPU }]
 parameters [{ key: "model_type" value: { string_value: "xgboost_ubj" } },
             { key: "output_class" value: { string_value: "true" } },
-            { key: "predict_proba" value: { string_value: "true" } }]
+            { key: "predict_proba" value: { string_value: "true" } },
+            { key: "threshold" value: { string_value: "0.5" } }]
 dynamic_batching { max_queue_delay_microseconds: 200 }
 ```
 
-`output__0[:, 1]` is the probability of default. `treeshap_output[:, :n]` is the SHAP value per feature in raw margin space, and the last column is the bias. The row sums to the raw margin. Scoring checks this additivity before it builds reason codes. The exact shapes still have to be confirmed against a running Triton.
+`output__0[:, 1]` is the probability of default. `treeshap_output[:, :n]` is the SHAP value per feature in raw margin space, and the last column is the bias. The row sums to the raw margin. Scoring checks this additivity before it builds reason codes. Confirmed on the lab Triton 2.74.0 (FIL backend, 23 features): `input__0` is `[-1, 23]`, `output__0` is `[-1, 2]`, `treeshap_output` is `[-1, 24]`. The FIL backend refuses to load a model with `output_class` unless the `threshold` parameter exists, even when `predict_proba` is true, so the promoter writes `threshold` (unused).
 
 The `versions` list is sorted by number, not by role. `instance_group` is `KIND_CPU` when the promoter runs with `TRITON_DEVICE=cpu`. The CPU variant of the Deployment is `platform/ml/k8s/triton/cpu`.
 
-Triton starts with `--model-repository=s3://http://serving-minio.model-serving.svc.cluster.local:9000/triton-models --model-control-mode=explicit --load-model=credit_risk --strict-model-config=true --exit-on-error=false --strict-readiness=false`. The repository can be empty at first start, and the pod is Ready without a model so that the promoter can reach it and load one. Requests always name `model_version`. The default version is never used.
+Triton starts with `--model-repository=s3://http://serving-minio.model-serving.svc.cluster.local:9000/triton-models --model-control-mode=explicit --load-model=credit_risk --strict-model-config=true --exit-on-error=false --strict-readiness=false`. The `s3://http://host:port/bucket` form works against MinIO (confirmed: Triton read the empty bucket at start and loaded version 1 later). The repository can be empty at first start, and the pod is Ready without a model so that the promoter can reach it and load one. Requests always name `model_version`. The default version is never used.
 
 ## `routing.json`
 
-ConfigMap `scoring-routing` in namespace `kserve`, key `routing.json`. Only the promoter writes it, and only after the parity gate passes. The ConfigMap is created empty by the scoring manifests, on purpose, so that re-applying them never overwrites what the promoter wrote. Until the first promotion scoring sees no champion and sends every application to manual review. Scoring reads the key from a mounted file (`/etc/scoring/routing/routing.json`, checked every 5 s).
+ConfigMap `scoring-routing` in namespace `kserve`, key `routing.json`. Only the promoter writes it, and only after the parity gate passes. The ConfigMap is created empty by the scoring manifests, on purpose, so that re-applying them never overwrites what the promoter wrote. Until the first promotion scoring sees no champion and sends every application to manual review. Scoring reads the key from a mounted file (`/etc/scoring/routing/routing.json`, checked every 5 s). The file is a ConfigMap volume, so the kubelet decides when it changes inside the pod. In the lab run the champion switch reached one scoring pod about 35 s after the promoter wrote it and the rollback was still not visible in that pod 45 s after the write. Treat the switch time as the promoter cycle (up to 15 s) plus up to about two minutes of ConfigMap propagation. Both versions stay loaded, so no request fails in between.
 
 ```json
 {
@@ -161,6 +164,7 @@ Rules the code follows:
 | Challenger never blocks | A challenger that fails is skipped. A champion switch or rollback still goes ahead |
 | One input width | A version whose `n_features` differs from the champion is rejected. A new feature set needs a new model name |
 | Write once | A run whose manifest differs from the stored one is rejected as `manifest_conflict` |
+| Golden coverage | The parity gate only sees what the 1,000 golden rows exercise. In the lab run a bundle whose `preprocess.json` had a changed imputation value for `AMT_ANNUITY` (rarely missing) and consistent hashes passed with the same max difference as the original. A changed clip bound that the golden rows hit was rejected as `preprocessing_mismatch`. A changed `preprocess.json` with an unchanged `preprocess_params_sha256` is rejected earlier as `bundle_invalid` |
 | Cooldown | A rejected target is not retried for 60 s (`COOLDOWN_SECONDS`) |
 | No deletes | Routed versions stay loaded. Only versions no longer routed are unloaded, after routing is written |
 
@@ -252,7 +256,7 @@ On failure: `"shadow": {"version": "8", "error": "timeout"}`. The `error` value 
 
 Status: `stable` below 0.10, `investigate` from 0.10 to 0.25, `shift` above 0.25 (Siddiqi, via NotebookLM). `insufficient_data` when fewer than 100 events. The job writes a JSON report and a `model.monitoring` log event, and Prometheus text (`model_monitoring_score_psi`, `model_monitoring_csi{feature}`, `model_monitoring_shadow_psi`, `model_monitoring_status` and others) to a file or a Pushgateway. A shift is a finding and the job still exits 0.
 
-Limits: the mart holds the current value, not the value at decision time, so a restated value looks like drift. The job needs the Secret `monitoring-clickhouse-reader`, which is not created yet. Vintage bad-rate monitoring and override monitoring are not built, because they need loan outcome data.
+Limits: the mart holds the current value, not the value at decision time, so a restated value looks like drift. The job needs the Secret `monitoring-clickhouse-reader`. `make k8s-monitoring-clickhouse-user` (env `MONITORING_CH_PASSWORD`) creates it together with the ClickHouse user `monitoring_reader`: read-only profile, `SELECT` on `application_mart` only, only the sha256 of the password goes into the ConfigMap `clickhouse-extra-users` (mounted into `users.d`). Vintage bad-rate monitoring and override monitoring are not built, because they need loan outcome data.
 
 ## Make targets
 
@@ -260,7 +264,8 @@ Limits: the mart holds the current value, not the value at decision time, so a r
 |---|---|
 | `build-triton` | Checks the FIL-only image exists in the Minikube daemon |
 | `build-promoter`, `build-scoring`, `build-model-monitoring` | Build the images into the Minikube daemon |
-| `k8s-model-buckets` | Buckets, three users, three Secrets |
+| `k8s-model-buckets` | Buckets, five users, five Secrets (needs the ten `*_ACCESS_KEY` and `*_SECRET_KEY` variables) |
+| `k8s-monitoring-clickhouse-user` | Read-only ClickHouse user and Secret for the monitoring job |
 | `k8s-triton` | Deploys Triton (`TRITON_DEVICE=gpu` or `cpu`) |
 | `k8s-promoter` | Deploys the promoter and its RBAC (`TRITON_DEVICE` must match) |
 | `k8s-scoring` | Deploys the scoring Knative Service and the empty routing ConfigMap |
@@ -280,13 +285,23 @@ Limits: the mart holds the current value, not the value at decision time, so a r
 
 ## Benchmark
 
-To be chosen by measurement (`perf_analyzer`, same model, same host). FIL `transfer_threshold` is part of the test.
+Measured 2026-11-27 on the lab host (RTX 3060 12 GB, 24 cores, Minikube, one Triton replica, model `credit_risk` v1: 723 trees, depth 4, 23 features, FIL with `treeshap_output`). Client: a Python gRPC load generator (`tritonclient`) in a pod in `kserve`, 12 s per row after warm-up, random inputs, both outputs requested. `perf_analyzer` was not used because its image is large. A Python client limits the throughput at high concurrency, so the throughput is a lower bound for the server. The CPU variant has the limits of `platform/ml/k8s/triton/cpu` (4 cores) and Triton batches dynamically (`max_queue_delay_microseconds: 200`).
 
-| Instance | Batch | p50 | p99 | Throughput |
-|---|---|---|---|---|
-| KIND_GPU | 1 | to be measured | to be measured | to be measured |
-| KIND_GPU | dynamic | to be measured | to be measured | to be measured |
-| KIND_CPU | 1 | to be measured | to be measured | to be measured |
-| KIND_CPU | dynamic | to be measured | to be measured | to be measured |
+| Instance | Rows per request | Concurrency | p50 (ms) | p99 (ms) | Requests/s | Rows/s |
+|---|---|---|---|---|---|---|
+| KIND_GPU | 1 | 1 | 4.07 | 4.44 | 241 | 241 |
+| KIND_GPU | 1 | 4 | 7.43 | 7.99 | 588 | 588 |
+| KIND_GPU | 1 | 16 | 11.27 | 12.07 | 1471 | 1471 |
+| KIND_GPU | 32 | 1 | 4.15 | 4.53 | 238 | 7616 |
+| KIND_GPU | 32 | 4 | 7.73 | 8.18 | 512 | 16374 |
+| KIND_GPU | 32 | 16 | 12.33 | 13.13 | 1344 | 42996 |
+| KIND_CPU | 1 | 1 | 2.92 | 92.83 | 53 | 53 |
+| KIND_CPU | 1 | 4 | 6.78 | 187.92 | 85 | 85 |
+| KIND_CPU | 1 | 16 | 92.97 | 279.71 | 183 | 183 |
+| KIND_CPU | 32 | 1 | 2.00 | 103.02 | 45 | 1446 |
+| KIND_CPU | 32 | 4 | 10.56 | 194.56 | 79 | 2517 |
+| KIND_CPU | 32 | 16 | 96.98 | 216.87 | 139 | 4451 |
 
-The `instance_group` default follows these numbers.
+End to end, `/v1/score-by-id` through a port-forward to one scoring pod (Feast lookup, transform, Triton for champion and shadow, policy) took p50 13.4 ms and p99 14.5 ms over 280 requests.
+
+Reading: the CPU variant has a good median at low load but a p99 of 90 to 280 ms (CPU throttling at the 4-core limit with 723 trees), against 4 to 13 ms flat on the GPU. The GPU is the default (`TRITON_DEVICE=gpu`). A single GPU is still a single point of failure: the scoring fallback sends applications to manual review when Triton is down, and the CPU overlay is the documented way to run on without the GPU at a much worse p99. FIL `transfer_threshold` was not tuned.

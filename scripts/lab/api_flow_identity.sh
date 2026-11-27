@@ -79,7 +79,7 @@ data = urllib.parse.urlencode({"grant_type": "password", "client_id": "applicant
 token = json.load(urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:18080/realms/customers/protocol/openid-connect/token", data=data), timeout=20))["access_token"]
 open(out, "w").write(token); os.chmod(out, 0o600)
 PY
-  echo "ready: token in $TOKEN_FILE. Run scripts/e2e/api_flow.py with TOKEN=\$(cat $TOKEN_FILE); then: $0 down"
+  echo "ready: token in $TOKEN_FILE. Forward the API (service port 80): kubectl port-forward -n api-gateway svc/api-service 18000:80, then run scripts/e2e/api_flow.py with API_URL=http://127.0.0.1:18000 TOKEN=\$(cat $TOKEN_FILE); then: $0 down"
 }
 
 down() {
