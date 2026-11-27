@@ -285,6 +285,8 @@ Limits: the mart holds the current value, not the value at decision time, so a r
 
 ## Benchmark
 
+The Triton microbenchmark below isolates model serving. The authenticated, whole-platform capacity result is documented in [the 2026-11-27 full-flow load test](../03-handoff/loadtest-2026-11-27-full-flow.md).
+
 Measured 2026-11-27 on the lab host, one Minikube node (profile `mlops`), nothing else under load.
 
 | Item | Value |
@@ -385,3 +387,7 @@ The CDC record carries a timestamp 1 ms before the API response, so the commit a
 - Not tested: more than one instance, a CPU limit above 4 cores (the host has 24), FIL `transfer_threshold`, and a client in another namespace behind the NetworkPolicy (the Triton metrics port 8002 is not reachable from `kserve`, so GPU numbers came from `nvidia-smi` on the host).
 
 Reproduce: `scripts/bench/triton_bench.py` (run in a pod, rows as `.npy`), `scripts/bench/gpu_window.py` (cut `nvidia-smi` samples by scenario window), `scripts/bench/score_bench.py`, `scripts/bench/submit_applications.py` with `scripts/bench/e2e_collect.sh` and `e2e_breakdown.py`.
+
+### Full flow under load
+
+The whole platform, driven through the authenticated API at a fixed arrival rate, sustains 50 applications per second with a submit-to-first-decision p50 of 3.0 s (p95 4.3 s). At 75 and 100 per second the backlog grows. ClickHouse is the first component to saturate (4 of 4 cores, full-table lookups); Triton peaked at 1.0 CPU and 72 % GPU utilisation at 75 per second and is not the limit. Details, per-step numbers and fixes: [Full-flow load test, 2026-11-27](../03-handoff/loadtest-2026-11-27-full-flow.md).
