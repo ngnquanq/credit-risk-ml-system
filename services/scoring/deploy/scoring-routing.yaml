@@ -1,0 +1,13 @@
+# Which model versions scoring uses. The promoter is the only writer of the `routing.json` key, after its parity gate.
+#
+# This object is created here WITHOUT data on purpose: `kubectl apply` only touches the fields a manifest names, so
+# re-deploying scoring never overwrites what the promoter wrote. With no `routing.json` file, scoring reads it as
+# {"champion": null}: every application goes to manual review (model_unavailable) until the promoter routes a model.
+# The promoter creates the key on its first promotion (see services/model-lifecycle/promoter/deploy/kserve-rbac).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: scoring-routing
+  namespace: kserve
+  labels:
+    app: scoring

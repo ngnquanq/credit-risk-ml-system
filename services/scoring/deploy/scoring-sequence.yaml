@@ -12,9 +12,9 @@ spec:
       replicationFactor: 1
   steps:
     - ref:
-        apiVersion: serving.kserve.io/v1beta1
-        kind: InferenceService
-        name: credit-risk-v2  # Placeholder — serving-watcher patches this dynamically
+        apiVersion: serving.knative.dev/v1
+        kind: Service
+        name: scoring
       uri: /v1/score-by-id
       delivery:
         retry: 3

@@ -1,16 +1,6 @@
+"""Credit risk scoring service.
+
+A FastAPI app that scores one application: online features from Feast, frozen preprocessing
+(``libs/preprocessing``), a Triton FIL model for the probability and SHAP values, then the decision
+policy. Which model versions to use comes from the routing file written by the promoter.
 """
-Credit Risk Scoring Service (BentoML)
-
-This package contains a production-ready BentoML service for real-time
-credit risk scoring. It follows MLOps best practices:
-- Clear input/output contracts via Pydantic schemas
-- Config via environment variables (12-factor friendly)
-- Separated concerns: loading, preprocessing, inference, logging
-- Health/Readiness endpoints and structured logging
-- Extensible hooks for feature store (Feast) and model registry (MLflow)
-"""
-
-__all__ = [
-    "service",
-]
-

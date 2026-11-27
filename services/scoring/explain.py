@@ -1,21 +1,23 @@
 """Per-decision explanations (E14).
 
-SHAP TreeExplainer on the booster inside the sklearn pipeline, mapped back to the
-model's input columns, then turned into applicant-facing reason codes through the
-feature catalog's reason map (shipped in the Bento as ``reason_map.json``).
-
-The reason-code logic is pure and does not need ``shap``; only ``Explainer`` does.
+Triton's FIL backend returns per-feature SHAP values (``treeshap_output``) next to the
+probability. They are mapped to the model's input columns and turned into
+applicant-facing reason codes through the feature catalog's reason map (shipped in the
+model bundle as ``reason_map.json``). Everything here is pure: no model runtime needed.
 """
 
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Mapping, Sequence
 
-# XGBoost evaluates in float32, so attributions match the margin to about 1e-5.
-ADDITIVITY_TOLERANCE = 1e-4
+import numpy as np
+
+# Triton returns float32, so attributions match the margin of the float32 probability to about 1e-4.
+ADDITIVITY_TOLERANCE = 1e-3
 
 
 @dataclass(frozen=True)
@@ -68,57 +70,43 @@ class Explanation:
         }
 
 
-def output_columns(preprocessor) -> list[str]:
-    """Input column for each output column of a fitted ColumnTransformer (1:1 transforms only)."""
-    names: list[str] = []
-    for name, _, columns in preprocessor.transformers_:
-        if name == "remainder":
-            continue
-        names.extend(columns)
-    return names
+def logit(probability: float) -> float:
+    p = min(max(float(probability), 1e-7), 1.0 - 1e-7)
+    return math.log(p / (1.0 - p))
 
 
-class Explainer:
-    def __init__(self, pipeline, reason_map: ReasonMap, limit: int = 4):
-        import shap  # imported lazily: only the scoring image installs it
+def explanation_from_treeshap(
+    treeshap_row: Sequence[float],
+    feature_order: Sequence[str],
+    probability: float,
+    reason_map: ReasonMap,
+    limit: int = 4,
+    tolerance: float = ADDITIVITY_TOLERANCE,
+) -> Explanation:
+    """Build the explanation from one Triton ``treeshap_output`` row.
 
-        self._pre = pipeline.named_steps["pre"]
-        self._clf = pipeline.named_steps["clf"]
-        self._columns = output_columns(self._pre)
-        self._explainer = shap.TreeExplainer(self._clf, model_output="raw")
-        self._reason_map = reason_map
-        self._limit = limit
-
-    def explain(self, row) -> Explanation:
-        transformed = self._pre.transform(row)
-        values = self._explainer.shap_values(transformed)
-        values = values[1] if isinstance(values, list) else values  # binary classifiers may return [neg, pos]
-        contributions = {col: float(v) for col, v in zip(self._columns, values[0])}
-        import numpy as np
-
-        base = float(np.ravel(self._explainer.expected_value)[-1])
-        margin = float(self._clf.predict(transformed, output_margin=True)[0])
-        additive_ok = abs(base + sum(contributions.values()) - margin) < ADDITIVITY_TOLERANCE
-        codes = reason_codes_from_contributions(contributions, self._reason_map, self._limit) if additive_ok else []
-        return Explanation(base, margin, contributions, codes, additive_ok)
-
-
-def explain_safely(explainer: "Explainer | None", row) -> "Explanation | None":
-    """Explanations must never block a decision: failures return None and are logged by the caller."""
-    if explainer is None:
-        return None
-    try:
-        return explainer.explain(row)
-    except Exception:  # pragma: no cover - defensive
-        return None
+    The row holds one value per feature in ``feature_order`` plus the bias in the last
+    column; together they sum to the raw margin, which is ``logit(probability)``. When the
+    row is not additive the attributions are not trusted and no reason codes are given.
+    A row of the wrong length raises ``ValueError``.
+    """
+    row = np.asarray(treeshap_row, dtype=np.float64).ravel()
+    n = len(feature_order)
+    if row.size != n + 1:
+        raise ValueError(f"treeshap row has {row.size} values, expected {n + 1}")
+    contributions = {name: float(value) for name, value in zip(feature_order, row[:n])}
+    base = float(row[n])
+    margin = logit(probability)
+    additive_ok = abs(float(row.sum()) - margin) < tolerance
+    codes = reason_codes_from_contributions(contributions, reason_map, limit) if additive_ok else []
+    return Explanation(base, margin, contributions, codes, additive_ok)
 
 
 __all__: Sequence[str] = [
     "ADDITIVITY_TOLERANCE",
-    "Explainer",
     "Explanation",
     "ReasonMap",
-    "explain_safely",
-    "output_columns",
+    "explanation_from_treeshap",
+    "logit",
     "reason_codes_from_contributions",
 ]

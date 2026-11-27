@@ -480,7 +480,7 @@ build-promoter: ## Build the promoter image into the Minikube daemon (tags: git 
 
 build-scoring: ## Build the scoring service image into the Minikube daemon
 	@eval $$(minikube -p $(MINIKUBE_PROFILE) docker-env) && \
-	docker build -f services/scoring/Dockerfile -t crs/scoring:$(GIT_SHA) .
+	docker build -f services/scoring/Dockerfile -t crs/scoring:$(GIT_SHA) -t crs/scoring:$(IMAGE_TAG) .
 
 k8s-model-buckets: ## Create the triton-models and model-bundles buckets, their three users and their Secrets (keys from env, never printed)
 	@test -n "$(MINIO_ACCESS_KEY)" || (echo "MINIO_ACCESS_KEY is required (see .env.example)" >&2 && exit 2)

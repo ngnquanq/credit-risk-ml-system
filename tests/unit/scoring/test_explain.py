@@ -59,6 +59,29 @@ def test_event_fields_are_rounded():
     assert fields["explanation"] == {"base_value": -2.41, "margin": -0.8, "additive_ok": True}
 
 
-def test_shap_additivity_on_a_real_booster():
-    pytest.importorskip("shap")
-    pytest.skip("Needs shap and an XGBoost runtime; run in the scoring image (E14 AC1).")
+def test_treeshap_row_becomes_reason_codes():
+    from scoring.explain import explanation_from_treeshap, logit
+
+    order = ["EXT_SOURCE_1", "AMT_CREDIT", "NAME_INCOME_TYPE"]
+    row = [0.3, 0.5, 2.0]
+    probability = 0.4
+    row.append(logit(probability) - sum(row))
+    explanation = explanation_from_treeshap(row, order, probability, MAP)
+    assert explanation.additive_ok
+    assert explanation.reason_codes == ["CREDIT_AMOUNT_HIGH", "EXT_SCORE_LOW"]
+    assert explanation.base_value == pytest.approx(row[-1])
+    assert explanation.margin == pytest.approx(logit(0.4))
+
+
+def test_non_additive_treeshap_row_gives_no_reason_codes():
+    from scoring.explain import explanation_from_treeshap
+
+    explanation = explanation_from_treeshap([0.3, 0.5, 9.0], ["EXT_SOURCE_1", "AMT_CREDIT"], 0.4, MAP)
+    assert not explanation.additive_ok and explanation.reason_codes == []
+
+
+def test_treeshap_row_of_the_wrong_length_is_an_error():
+    from scoring.explain import explanation_from_treeshap
+
+    with pytest.raises(ValueError):
+        explanation_from_treeshap([0.1, 0.2], ["EXT_SOURCE_1", "AMT_CREDIT"], 0.4, MAP)

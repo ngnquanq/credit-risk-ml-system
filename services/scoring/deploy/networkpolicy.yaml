@@ -1,0 +1,47 @@
+# Scoring takes traffic from the Knative data path and the eventing dispatchers, and talks to Triton, MinIO, Feast Redis,
+# and the Knative control plane. Everything else is denied.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: scoring
+  namespace: kserve
+spec:
+  podSelector:
+    matchLabels:
+      serving.knative.dev/service: scoring
+  policyTypes: [Ingress, Egress]
+  ingress:
+    # Gateway and activator (knative-serving, kourier-system), Sequence channel dispatchers (knative-eventing).
+    - from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kourier-system}}
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: knative-serving}}
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: knative-eventing}}
+      ports:
+        - {port: 8012, protocol: TCP}   # queue-proxy
+        - {port: 8013, protocol: TCP}   # queue-proxy (h2c)
+        - {port: 8080, protocol: TCP}   # scoring
+    # Prometheus scrapes /metrics.
+    - from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: monitoring}}
+      ports:
+        - {port: 8080, protocol: TCP}
+        - {port: 9090, protocol: TCP}   # queue-proxy metrics
+  egress:
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+      ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: model-serving}}
+      ports:
+        - {port: 8001, protocol: TCP}   # Triton gRPC
+        - {port: 9000, protocol: TCP}   # serving MinIO: bundles and the Feast registry
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: feature-registry}}
+          podSelector: {matchLabels: {app: feast-redis}}
+      ports:
+        - {port: 6379, protocol: TCP}
+    # queue-proxy reports to the autoscaler and activator.
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: knative-serving}}

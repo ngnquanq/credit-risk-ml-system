@@ -1,0 +1,98 @@
+# One Knative Service for every model version: the model is data (Triton + a bundle), not an image.
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: scoring
+  namespace: kserve
+  labels:
+    app: scoring
+spec:
+  template:
+    metadata:
+      labels:
+        app: scoring
+      annotations:
+        autoscaling.knative.dev/class: kpa.autoscaling.knative.dev
+        autoscaling.knative.dev/min-scale: "2"
+        autoscaling.knative.dev/max-scale: "10"
+        autoscaling.knative.dev/metric: concurrency
+        # Soft target below the hard limit, so a replica is added before requests queue.
+        autoscaling.knative.dev/target: "10"
+        autoscaling.knative.dev/scale-down-delay: "60s"
+    spec:
+      # The handler is async and waits on Redis and Triton, so one replica serves many requests at once.
+      containerConcurrency: 20
+      timeoutSeconds: 30
+      enableServiceLinks: false
+      containers:
+        - name: scoring
+          image: crs/scoring   # tag from platform/config/images
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http1
+              containerPort: 8080
+          env:
+            - name: LOG_LEVEL
+              value: INFO
+            - name: FEAST_REDIS_HOST
+              valueFrom: {configMapKeyRef: {name: shared-endpoints, key: FEAST_REDIS_HOST}}
+            - name: SERVING_MINIO_URL
+              valueFrom: {configMapKeyRef: {name: shared-endpoints, key: SERVING_MINIO_URL}}
+            # Triton (gRPC) and the routing file. Defaults in config.py match these; they are here to be visible.
+            - name: SCORING_TRITON_URL
+              value: triton.model-serving.svc.cluster.local:8001
+            - name: SCORING_TRITON_TIMEOUT_MS
+              value: "300"
+            - name: SCORING_SHADOW_TIMEOUT_MS
+              value: "300"
+            - name: SCORING_ROUTING_PATH
+              value: /etc/scoring/routing/routing.json
+            # Model bundles: read-only credentials on bucket model-bundles only.
+            - name: SCORING_BUNDLE_ENDPOINT_URL
+              value: $(SERVING_MINIO_URL)
+            - name: SCORING_BUNDLE_ACCESS_KEY_ID
+              valueFrom: {secretKeyRef: {name: model-bundles-reader, key: AWS_ACCESS_KEY_ID}}
+            - name: SCORING_BUNDLE_SECRET_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: model-bundles-reader, key: AWS_SECRET_ACCESS_KEY}}
+            # Feast online features: the registry is read from object storage, values from Redis.
+            - name: SCORING_FEAST_PROJECT
+              value: hc
+            - name: SCORING_FEAST_REGISTRY_URI
+              value: s3://feast-registry/feature_repo/registry.db
+            - name: SCORING_FEAST_REDIS_URL
+              value: $(FEAST_REDIS_HOST):6379
+            - name: FEAST_S3_ENDPOINT_URL
+              value: $(SERVING_MINIO_URL)
+            - name: AWS_DEFAULT_REGION
+              value: us-east-1
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom: {secretKeyRef: {name: model-serving-minio-credentials, key: AWS_ACCESS_KEY_ID}}
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: model-serving-minio-credentials, key: AWS_SECRET_ACCESS_KEY}}
+          resources:
+            requests: {cpu: 250m, memory: 512Mi}
+            limits: {cpu: "2", memory: 1Gi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: routing, mountPath: /etc/scoring/routing, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+          readinessProbe:
+            httpGet: {path: /healthz}
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet: {path: /healthz}
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 5
+      volumes:
+        - name: routing
+          configMap:
+            name: scoring-routing
+            optional: true
+        - name: tmp
+          emptyDir: {}
