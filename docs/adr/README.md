@@ -30,12 +30,12 @@ Sections follow Richards and Ford (*Fundamentals of Software Architecture*, the 
 | [0001](0001-use-clickhouse-as-data-warehouse.md) | ClickHouse as Data Warehouse | Accepted |
 | [0002](0002-event-driven-architecture-with-kafka.md) | Event-Driven Architecture with Kafka | Accepted |
 | [0003](0003-feast-as-feature-store.md) | Feast as Feature Store | Accepted |
-| [0004](0004-kserve-and-bentoml-for-model-serving.md) | KServe + BentoML for Model Serving | Accepted |
+| [0004](0004-kserve-and-bentoml-for-model-serving.md) | KServe + BentoML for Model Serving | Superseded by 0018 |
 | [0005](0005-migrate-to-kubernetes.md) | Migrate to Kubernetes | Accepted |
 | 0006 | Clean Architecture (never written; see [history](../history/clean-architecture-migration-guide.md)) | Accepted |
 | [0007](0007-flink-for-stream-processing.md) | Flink for Stream Processing | Accepted |
 | [0008](0008-load-test-pipeline-bottleneck-fixes.md) | Load Test Pipeline Bottleneck Fixes | Accepted |
-| [0009](0009-model-training-and-promotion-pipeline.md) | Automated Model Training and Promotion Pipeline | Accepted |
+| [0009](0009-model-training-and-promotion-pipeline.md) | Automated Model Training and Promotion Pipeline | Partly superseded by 0018 |
 | [0010](0010-knative-sequence-scoring-pipeline.md) | Knative Sequence for Scoring Pipeline Reply Routing | Accepted |
 | [0011](0011-monorepo-layout-for-portals-contracts-and-environments.md) | Monorepo layout for portals, contracts and environments | Accepted |
 | [0012](0012-keycloak-realms-and-bff-portals.md) | Keycloak with two realms, and backend-for-frontend portals | Accepted |
@@ -44,6 +44,7 @@ Sections follow Richards and Ford (*Fundamentals of Software Architecture*, the 
 | [0015](0015-services-layout-high-cohesion-low-coupling.md) | One folder per deployable service; services share only contracts | Accepted |
 | [0016](0016-training-data-lineage-and-reproducible-models.md) | Every model run records where its data came from; the data is kept only for models that serve | Proposed |
 | [0017](0017-platform-foundation-layout.md) | `platform/foundation` holds what everything else runs on; service deployment config sits with the service | Accepted |
+| [0018](0018-serve-the-model-with-triton.md) | Serve the model with Triton; the model is data, not an image | Accepted |
 
 ## By epic (pilot)
 
@@ -52,7 +53,7 @@ The identity and access flow is the first slice written this way. The other epic
 | Epic | Decisions |
 |---|---|
 | [E11 Identity and access](../02-product/epics.md#e11-identity-and-access) | [0012](0012-keycloak-realms-and-bff-portals.md) Keycloak, two realms, portals as backends-for-frontend · [0013](0013-role-based-data-and-explanation-visibility.md) who sees which data · [0014](0014-applicant-personal-data-and-opaque-ids.md) personal data and opaque ids |
-| [E7 Model promotion](../02-product/epics.md#e7-automated-traceable-model-promotion) | [0009](0009-model-training-and-promotion-pipeline.md) the promotion pipeline · [0016](0016-training-data-lineage-and-reproducible-models.md) data lineage and frozen data for serving models (Proposed) |
+| [E7 Model promotion](../02-product/epics.md#e7-automated-traceable-model-promotion) | [0009](0009-model-training-and-promotion-pipeline.md) the promotion pipeline · [0016](0016-training-data-lineage-and-reproducible-models.md) data lineage and frozen data for serving models (Proposed) · [0018](0018-serve-the-model-with-triton.md) Triton serving, shadow scoring, promotion by alias |
 
 ## Creating a New ADR
 

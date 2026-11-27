@@ -35,10 +35,15 @@ def missing_gate(tags: dict, metrics: dict, thresholds: dict) -> tuple[bool, lis
 def default_gate() -> Gate:
     """The credit-risk validation gate (services/model-lifecycle/validation/gate.py), or a gate that refuses every champion."""
     try:
-        from validation.gate import champion_ready
+        from validation.gate import Thresholds, champion_ready
     except ImportError:
         return missing_gate
-    return champion_ready
+
+    def gate(tags: dict, metrics: dict, thresholds: dict) -> tuple[bool, list[str]]:
+        # VALIDATION_THRESHOLDS arrives as a plain mapping; unknown keys raise instead of being ignored.
+        return champion_ready(tags, metrics, Thresholds.from_mapping(thresholds or {}))
+
+    return gate
 
 
 def log_event(event: str, **fields) -> None:

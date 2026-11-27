@@ -65,8 +65,11 @@ All are created by `make` targets from environment variables (`.env`, not commit
 | `api-secrets` | api-gateway | `OPS_DB_PASSWORD`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `APP_PII_KEKS`, `APP_PII_HMAC_KEY` | Loan API, decision recorder | `k8s-secrets` |
 | `audit-secrets` | api-gateway | `verifier-dsn` | audit verification job | |
 | `cdc-db-secrets` | data-services | `CDC_DB_PASSWORD` | Debezium | `k8s-cdc` |
-| `model-serving-minio-credentials` | model-serving | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | serving watcher, Feast, scoring | `k8s-model-serving` |
-| `dockerhub-creds` | model-serving | `username`, `password` | serving watcher (image push) | `k8s-model-serving` |
+| `model-serving-minio-credentials` | model-serving | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | serving MinIO root, and Feast in `kserve` (see gap below) | `k8s-model-serving` |
+| `triton-models-reader` | model-serving | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Triton, read-only on `triton-models` | `k8s-model-buckets` |
+| `promoter-storage-writer` | model-serving | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | promoter, read and write on `triton-models` and `model-bundles` only | `k8s-model-buckets` |
+| `model-bundles-reader` | kserve | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | scoring and the monitoring job, read-only on `model-bundles` | `k8s-model-buckets` |
+| `monitoring-clickhouse-reader` | kserve | `CLICKHOUSE_USER`, `CLICKHOUSE_PASSWORD` | monitoring job, read-only on `application_mart` | not created yet |
 | `keycloak-admin`, `keycloak-db-credentials`, `keycloak-clients` | identity | admin password, DB password, client secrets | Keycloak | `k8s-identity-secrets` |
 | `portal-secrets` | portals | `staff-portal`, `applicant-portal` | the two portals | `k8s-portals` |
 
@@ -74,7 +77,7 @@ All are created by `make` targets from environment variables (`.env`, not commit
 
 These work, but a secret ends up in a ConfigMap or a rendered file. They are the first things to fix when a real secret manager arrives.
 
-1. **`services/model-lifecycle/mlflow-watcher/builder-configmap.yaml`** has `<set-via-MINIO_ACCESS_KEY>` and `<set-via-MINIO_SECRET_KEY>` in a ConfigMap that the poller reads to build the bundle Job. The Job should read the keys from a Secret with `secretKeyRef`.
+1. **Feast in `kserve` reuses the serving MinIO root credentials** (`model-serving-minio-credentials`) for its registry. This is a least-privilege gap. It should get its own user limited to the registry bucket. The old bento builder ConfigMap and the `dockerhub-creds` Secret are gone with the Docker-based serving flow.
 2. **`platform/storage/operational-db/05-pgbouncer-config.yaml.template`** is rendered with the database password and its md5 hash into a ConfigMap. PgBouncer's `userlist` belongs in a Secret.
 3. **MinIO and MLflow `values.internal.yaml`** carry `<set-via-MINIO_*>` for Helm. Helm stores release values in a Secret, which is acceptable, but the keys should come from an existing Secret (`auth.existingSecret`).
 

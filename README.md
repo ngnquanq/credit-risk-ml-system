@@ -246,8 +246,10 @@ make k8s-training-data-storage       # MinIO for training snapshots (~1s)
 make k8s-export-training-snapshot    # Export data from ClickHouse (~30s)
 make k8s-model-registry              # MLflow + Postgres + MinIO (~1s)
 make k8s-knative-complete            # KServe + Knative + watchers (~4 min)
-make k8s-model-serving               # Bundle storage + serving watcher (~1s)
-make k8s-mlflow-watcher              # Auto-trigger Bento builds on model promotion (~10s)
+make k8s-model-serving               # Serving MinIO (~1s)
+make k8s-model-buckets               # Model buckets, users and Secrets (needs key env vars)
+make k8s-triton k8s-promoter         # Triton and the promoter (TRITON_DEVICE=gpu|cpu)
+make k8s-scoring k8s-model-monitoring      # Scoring service and the daily monitoring job
 make k8s-feature-registry            # Feast + Redis online store (~2 min)
 ```
 
@@ -262,12 +264,12 @@ kubectl get pods -n feature-registry
 kubectl get pods -n model-registry
 # mlflow-...           1/1     Running
 # mlflow-postgresql-0  1/1     Running
-# mlflow-watcher-...   1/1     Running
 
 kubectl get pods -n model-serving
 # serving-minio-...           1/1     Running
 # serving-minio-console-...   1/1     Running
-# serving-watcher-...         2/2     Running
+# triton-...                  1/1     Running
+# promoter-...                1/1     Running
 
 kubectl get pods -n kserve
 # kserve-controller-manager-...   2/2     Running
@@ -406,8 +408,8 @@ The application flows through: **API → PostgreSQL → Debezium CDC → Kafka �
 │   ├── loan-api/                 #   API, decision recorder, consumers; src/, schema/, deploy/   (images: credit-risk-api / -consumers)
 │   ├── stream-features/          #   PyFlink CDC and bureau jobs, Kafka topic and connector scripts (image: flink-pyflink)
 │   ├── feature-store/            #   Feast definitions + stream materialiser, Redis online store     (image: feast-repo)
-│   ├── scoring/                  #   BentoML scoring service and its Knative wiring                  (Bento -> KServe)
-│   └── model-lifecycle/          #   Training, KFP pipeline, MLflow/serving watchers, bento builder
+│   ├── scoring/                  #   FastAPI scoring service (asks Triton) and its Knative wiring
+│   └── model-lifecycle/          #   Training, KFP pipeline, validation, promoter, monitoring
 ├── contracts/                    # What services share: OpenAPI, reason map, feature_catalog/
 ├── portals/                      # Next.js applicant and staff portals (and their manifests)
 ├── ml_data_mart/                 # dbt project for the ClickHouse marts                              (image: dbt-clickhouse)
@@ -479,7 +481,7 @@ make k8s-up
 
 - **Restart after Minikube IP change**: `minikube -p mlops stop && make k8s-up`
 - **Clean start**: `minikube delete -p mlops` then `make k8s-up`
-- **Rebuild serving after model promotion**: Ensure mlflow-watcher and serving-watcher are running
+- **Promote a model**: review the run's `validation.json`, tag the model version `validation.approved=true`, then set the MLflow alias `champion`. The promoter does the rest (see `docs/architecture/model-serving.md`)
 - **Feature backfill**: Check Feast repo for materialization job definitions
 
 ## Dataset

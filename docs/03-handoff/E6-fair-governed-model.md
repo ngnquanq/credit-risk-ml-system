@@ -29,6 +29,8 @@
 
 ## 3. Today
 
+**Update 2026-11-27 ([ADR-0018](../adr/0018-serve-the-model-with-triton.md)).** Promotion is two human steps. A reviewer reads `validation/validation.json` of the run and tags the model version `validation.approved=true`. Then the human sets MLflow alias `champion`. The promoter refuses a champion without the tag, without validation metrics, with `val_auc` below 0.70 or with a calibration gap above 0.02 (starting values, configurable, not from a source). Out-of-time validation is not available because the training table has no application date. Rollback is moving the alias back, and this now works because the promoter keeps the previous version loaded. Not built: vintage and override monitoring, which need loan outcome data. A `challenger` alias is shadow scored only. Steps in [model serving](../architecture/model-serving.md).
+
 As-built views: [`L2-5-Model-Lifecycle`](../architecture/c4/docs/images/L2-5-Model-Lifecycle.svg), [`D6-Train-and-Register`](../architecture/c4/docs/images/D6-Train-and-Register.svg) and [`L3-Training-Pipeline`](../architecture/c4/docs/images/L3-Training-Pipeline.svg).
 
 ```mermaid

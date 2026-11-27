@@ -37,6 +37,8 @@ Wilson (*ML Engineering in Action*, §15.4 "Model interpretability") makes the c
 
 ## 3. Today
 
+**Update 2026-11-27 ([ADR-0018](../adr/0018-serve-the-model-with-triton.md)).** SHAP values now come from Triton FIL `treeshap_output`. `reason_map.json` ships in every serving bundle, which fixes the bug where reason codes were empty. Scoring checks that the SHAP row adds up to the model margin (tolerance 1e-3). If it does not, the decision stands and no reason codes are given. Whether SHAP-based codes are acceptable as adverse action reasons is a compliance decision, not settled here. The paragraph below describes the state before this change.
+
 The scoring service returns `{probability, prediction, threshold}`. No explanation exists anywhere. The decision is not stored ([E5 Decision delivery](../02-product/epics.md#e5-decision-delivery-and-status-tracking)).
 
 ## 4. Target design

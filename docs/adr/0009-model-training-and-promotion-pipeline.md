@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Partly superseded by [ADR-0018](0018-serve-the-model-with-triton.md). Training and registration still apply. Bento packaging, image building and per-version deployment are replaced. The body below is kept as history.
 
 ## Date
 

@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Superseded by [ADR-0018](0018-serve-the-model-with-triton.md). The body below is kept as history: BentoML images and per-version InferenceServices are no longer used.
 
 ## Date
 

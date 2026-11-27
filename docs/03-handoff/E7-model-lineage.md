@@ -31,6 +31,8 @@ Keeping a full copy per run would answer it, but it is costly and multiplies cop
 
 ## 3. Today
 
+**Update 2026-11-27 ([ADR-0018](../adr/0018-serve-the-model-with-triton.md)).** Each run now writes `serving/manifest.json` with the sha256 of every bundle file, `feature_set_sha256` and the preprocessing params digest. The run also carries `validation.report_sha256`. The promoter verifies the files and logs the manifest hash in `model.promotion`. The "Promotion" row below is out of date: promotion is the `champion` alias read by the promoter, and no Bento is built. The freeze and digest design in section 4 is still Proposed.
+
 | What | State (read from the code) |
 |---|---|
 | Tags `git_commit`, `data_snapshot_id` | Promised by E7.1; **no code sets them** |
