@@ -1,0 +1,10 @@
+# Daily model monitoring job. Namespace kserve: it mounts the scoring-routing ConfigMap and uses model-bundles-reader.
+# Needs Secret monitoring-clickhouse-reader (read-only ClickHouse user on application_mart); never committed.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: kserve
+resources:
+  - cronjob.yaml
+components:
+  - ../../../../platform/config/endpoints
+  - ../../../../contracts/topics

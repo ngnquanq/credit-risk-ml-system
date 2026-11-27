@@ -507,8 +507,15 @@ k8s-promoter: ## Deploy the promoter; it writes the scoring routing ConfigMap in
 	kubectl kustomize services/model-lifecycle/promoter/deploy/ | sed 's#<set-via-TRITON_DEVICE>#$(TRITON_DEVICE)#' | kubectl apply -f -
 	kubectl -n model-serving rollout status deploy/promoter --timeout=300s
 
-k8s-scoring: ## Deploy the scoring service (filled in by the scoring change)
+k8s-scoring: ## Deploy the scoring service (one Knative Service; the Sequence points at it)
 	kubectl apply -k services/scoring/deploy/
+
+build-monitoring: ## Build the model monitoring job image into the Minikube daemon
+	@eval $$(minikube -p $(MINIKUBE_PROFILE) docker-env) && \
+	docker build -f services/model-lifecycle/monitoring/Dockerfile -t crs/model-monitoring:$(GIT_SHA) -t crs/model-monitoring:$(IMAGE_TAG) .
+
+k8s-monitoring: ## Deploy the daily model monitoring CronJob (PSI, CSI, shadow comparison, decision mix)
+	kubectl apply -k services/model-lifecycle/monitoring/deploy/
 
 k8s-feature-registry: build-feast-repo ## Deploy Feast feature registry + Redis online store
 	@echo "Deploying Feast feature registry..."

@@ -128,7 +128,7 @@ root_packages = [
     # loan-api
     "audit", "authz", "core", "decisions", "domain", "entrypoints", "identity", "infrastructure", "workflows",
     # other services
-    "scoring", "training", "promoter", "flink", "feast_repo",
+    "scoring", "training", "promoter", "validation", "monitoring", "flink", "feast_repo",
     # shared contract
     "feature_catalog",
     # shared library
@@ -184,3 +184,15 @@ name = "the promoter depends on shared libraries only"
 type = "forbidden"
 source_modules = ["promoter"]
 forbidden_modules = ["audit", "authz", "core", "decisions", "domain", "entrypoints", "identity", "infrastructure", "workflows", "scoring", "training", "flink", "feast_repo", "feature_catalog"]
+
+[[tool.importlinter.contracts]]
+name = "the validation library depends on no service"
+type = "forbidden"
+source_modules = ["validation"]
+forbidden_modules = ["audit", "authz", "core", "decisions", "domain", "entrypoints", "identity", "infrastructure", "workflows", "scoring", "training", "promoter", "monitoring", "flink", "feast_repo"]
+
+[[tool.importlinter.contracts]]
+name = "monitoring depends on validation and shared libraries only"
+type = "forbidden"
+source_modules = ["monitoring"]
+forbidden_modules = ["audit", "authz", "core", "decisions", "domain", "entrypoints", "identity", "infrastructure", "workflows", "scoring", "training", "promoter", "flink", "feast_repo"]

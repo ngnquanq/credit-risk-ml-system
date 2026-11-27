@@ -12,7 +12,7 @@ from training.serving_export import SkewError, export_serving_artifacts, verify_
 import preprocessing
 
 FILES = {"xgboost.ubj", "preprocess.json", "feature_order.json", "reason_map.json",
-         "feast_metadata.yaml", "golden.parquet"}
+         "feast_metadata.yaml", "golden.parquet", "score_bins.json", "feature_bins.json"}
 
 
 def _synthetic(n=600, seed=0):
@@ -144,3 +144,36 @@ def test_export_rejects_non_xgboost_pipelines(tmp_path):
     pipe = Pipeline([("pre", build_preprocessor(feature_set=feature_set)), ("clf", LogisticRegression(max_iter=500))]).fit(X, y)
     with pytest.raises(TypeError):
         export_serving_artifacts(pipe, X, tmp_path / "o", feature_set_sha256="x", feast_metadata_path=tmp_path)
+
+
+def test_bundle_carries_score_and_feature_bins(exported):
+    pipe, X, out, manifest, feature_set = exported
+    score = json.loads((out / "score_bins.json").read_text())
+    assert score["kind"] == "score_bins" and score["sample_size"] == len(X)
+    assert len(score["edges"]) == score["n_bins"] - 1 == len(score["expected_share"]) - 1
+    assert score["edges"] == sorted(set(score["edges"]))
+    assert abs(sum(score["expected_share"]) - 1) < 1e-9
+    assert all(abs(share - 0.1) < 0.02 for share in score["expected_share"])  # 600 rows, deciles
+
+    features = json.loads((out / "feature_bins.json").read_text())["features"]
+    assert sorted(features) == sorted(feature_set.columns)
+    cats = set(feature_set.group("cat"))
+    for name, spec in features.items():
+        assert spec["type"] == ("categorical" if name in cats else "numeric")
+        assert abs(sum(spec["expected_share"]) - 1) < 1e-9
+    assert manifest["files"]["score_bins.json"] == hashlib.sha256((out / "score_bins.json").read_bytes()).hexdigest()
+
+
+def test_feature_bins_use_the_reference_frame_when_given(tmp_path):
+    feature_set, X, y = _synthetic()
+    pipe = Pipeline([
+        ("pre", build_preprocessor(feature_set=feature_set)),
+        ("clf", XGBClassifier(n_estimators=5, max_depth=2, random_state=0, n_jobs=1)),
+    ]).fit(X, y)
+    feast = tmp_path / "f.yaml"
+    feast.write_text("a: 1\n")
+    export_serving_artifacts(pipe, X.iloc[:100], tmp_path / "o", feature_set_sha256="x",
+                             feast_metadata_path=feast, reference_frame=X)
+    bins = json.loads((tmp_path / "o" / "feature_bins.json").read_text())
+    assert bins["sample_size"] == len(X) and bins["sample"].startswith("training frame")
+    verify_serving_artifacts(tmp_path / "o")

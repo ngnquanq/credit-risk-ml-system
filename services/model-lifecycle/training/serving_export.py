@@ -12,6 +12,8 @@ Bundle layout (``out_dir``):
     reason_map.json      feature -> reason code, explainable features only
     feast_metadata.yaml  copy of the training run's Feast contract
     golden.parquet       raw inputs, float32 matrix, probability and margin from the pipeline
+    score_bins.json      equal-population bins of P(default) on the holdout sample: the PSI baseline
+    feature_bins.json    bins per raw model input on the reference (training) sample: the CSI baseline
     manifest.json        sha256 of every file above, feature_set_sha256, params digest, versions
 
 ``golden.parquet`` holds model inputs only. Direct identifiers (names, phones, SK_ID_CURR) are never
@@ -32,12 +34,13 @@ import pandas as pd
 import xgboost
 
 import preprocessing
+from validation import bins as _bins
 from feature_catalog.catalog import Catalog
 from feature_catalog.export import reason_map
 
 BUNDLE_SCHEMA_VERSION = 1
 PROBA_TOLERANCE = 1e-6
-_MODEL, _PARAMS, _ORDER, _REASONS, _FEAST, _GOLDEN, _MANIFEST = (
+_MODEL, _PARAMS, _ORDER, _REASONS, _FEAST, _GOLDEN, _MANIFEST, _SCORE_BINS, _FEATURE_BINS = (
     "xgboost.ubj",
     "preprocess.json",
     "feature_order.json",
@@ -45,8 +48,10 @@ _MODEL, _PARAMS, _ORDER, _REASONS, _FEAST, _GOLDEN, _MANIFEST = (
     "feast_metadata.yaml",
     "golden.parquet",
     "manifest.json",
+    "score_bins.json",
+    "feature_bins.json",
 )
-_HASHED = (_MODEL, _PARAMS, _ORDER, _REASONS, _FEAST, _GOLDEN)
+_HASHED = (_MODEL, _PARAMS, _ORDER, _REASONS, _FEAST, _GOLDEN, _SCORE_BINS, _FEATURE_BINS)
 _MATRIX_PREFIX = "x__"
 
 
@@ -86,11 +91,15 @@ def export_serving_artifacts(
     feast_metadata_path: str | Path,
     golden_rows: int = 1000,
     random_state: int = 42,
+    reference_frame: pd.DataFrame | None = None,
 ) -> dict:
     """Write the serving bundle to ``out_dir`` and return its manifest.
 
     Raises :class:`SkewError` when the bundle, reloaded from disk, does not reproduce
     ``pipe.predict_proba`` on the golden rows to within 1e-6.
+
+    ``X_raw_sample`` (the holdout) is scored in full to build ``score_bins.json``. ``reference_frame`` (the training
+    frame, raw values) builds ``feature_bins.json``; it defaults to ``X_raw_sample``.
     """
     pre, clf = _steps(pipe)
     params = pre.params_
@@ -104,6 +113,7 @@ def export_serving_artifacts(
     if len(X_raw_sample) == 0:
         raise ValueError("Sample is empty")
     raw = X_raw_sample[inputs]
+    full_sample = raw
     if len(raw) > golden_rows:
         raw = raw.sample(n=golden_rows, random_state=random_state)
     raw = raw.reset_index(drop=True)
@@ -122,6 +132,22 @@ def export_serving_artifacts(
     golden["proba"] = pipe.predict_proba(raw)[:, 1].astype(np.float64)
     golden["margin"] = booster.inplace_predict(matrix, predict_type="margin").astype(np.float64)
     golden.to_parquet(out / _GOLDEN, index=False)
+
+    holdout_scores = pipe.predict_proba(full_sample)[:, 1]
+    _write_json(
+        out / _SCORE_BINS,
+        _bins.score_bins(holdout_scores, sample=f"holdout, {len(full_sample)} rows"),
+    )
+    reference = full_sample if reference_frame is None else reference_frame[inputs]
+    _write_json(
+        out / _FEATURE_BINS,
+        _bins.feature_bins(
+            reference,
+            inputs,
+            categorical=list(params.get("categorical", {})),
+            sample=("training frame" if reference_frame is not None else "holdout") + f", {len(reference)} rows",
+        ),
+    )
 
     verify_serving_artifacts(out)
 
@@ -157,6 +183,11 @@ def verify_serving_artifacts(bundle_dir: str | Path) -> None:
     order = params["feature_order"]
     if order != json.loads((bundle / _ORDER).read_text(encoding="utf-8")):
         raise SkewError("feature_order.json disagrees with preprocess.json")
+    feature_bins_path = bundle / _FEATURE_BINS
+    if feature_bins_path.exists():
+        binned = json.loads(feature_bins_path.read_text(encoding="utf-8"))["features"]
+        if sorted(binned) != sorted(order):
+            raise SkewError("feature_bins.json does not cover exactly the model inputs")
     golden = pd.read_parquet(bundle / _GOLDEN)
     raw = golden[order]
     matrix = preprocessing.transform(params, raw)

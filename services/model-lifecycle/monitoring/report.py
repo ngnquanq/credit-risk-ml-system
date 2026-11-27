@@ -1,0 +1,204 @@
+"""Monitoring report for one batch of decision events against the routed version's baseline bins.
+
+Definitions
+  champion events   events whose ``model_version`` equals the version being monitored (others are counted, not scored)
+  scored            champion events that carry a probability
+  unavailable       champion events without a probability (no score produced; routed to manual review)
+  approval rate     band APPROVE / champion events;  reject rate: band REJECT;  manual review rate: status manual_review
+                    or band UNDER_REVIEW (includes unavailable, which is also reported alone)
+  score PSI         scored probabilities against ``score_bins.expected_share`` (stability.psi, thresholds 0.10 / 0.25)
+  CSI               per model input, raw values of the scored applications against ``feature_bins``
+  shadow PSI        shadow probabilities against champion probabilities on the same events, binned with the champion's
+                    score_bins edges
+  missing rate      share of null cells per input, from the same rows as CSI
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from datetime import datetime, timezone
+import math
+from typing import Any, Mapping, Optional, Sequence
+
+import pandas as pd
+
+from monitoring.events import DecisionEvent
+from monitoring.inputs import InputReader
+from validation import bins, stability
+
+SCHEMA_VERSION = 1
+MIN_EVENTS = 100
+_RANK = {stability.STABLE: 0, stability.INVESTIGATE: 1, stability.SHIFT: 2}
+INSUFFICIENT = "insufficient_data"
+
+
+def _rate(count: int, total: int) -> Optional[float]:
+    return count / total if total else None
+
+
+def _worst(statuses: Sequence[str]) -> str:
+    known = [s for s in statuses if s in _RANK]
+    return max(known, key=_RANK.__getitem__) if known else INSUFFICIENT
+
+
+def _decision_mix(champion: Sequence[DecisionEvent]) -> dict:
+    total = len(champion)
+    scored = [e.probability for e in champion if e.probability is not None]
+    return {
+        "events": total,
+        "scored": len(scored),
+        "approval_rate": _rate(sum(e.band == "APPROVE" for e in champion), total),
+        "reject_rate": _rate(sum(e.band == "REJECT" for e in champion), total),
+        "manual_review_rate": _rate(sum(e.status == "manual_review" or e.band == "UNDER_REVIEW" for e in champion), total),
+        "unavailable_rate": _rate(total - len(scored), total),
+        "mean_probability": (sum(scored) / len(scored)) if scored else None,
+        "unavailable_reasons": dict(Counter(r for e in champion if e.probability is None for r in e.reasons)),
+    }
+
+
+def _score_section(score_spec: Mapping[str, Any], champion: Sequence[DecisionEvent], min_events: int) -> dict:
+    probabilities = [e.probability for e in champion if e.probability is not None]
+    if len(probabilities) < min_events:
+        return {"status": INSUFFICIENT, "n": len(probabilities), "min_events": min_events}
+    actual = bins.score_shares(score_spec, probabilities)
+    value = stability.psi(score_spec["expected_share"], actual)
+    return {
+        "psi": value,
+        "status": stability.status(value),
+        "n": len(probabilities),
+        "expected_share": list(score_spec["expected_share"]),
+        "actual_share": actual,
+    }
+
+
+def _shadow_section(score_spec: Mapping[str, Any], champion: Sequence[DecisionEvent], min_events: int) -> dict:
+    with_shadow = [e for e in champion if e.shadow is not None]
+    pairs = [
+        (e.probability, e.shadow.probability)
+        for e in with_shadow
+        if e.probability is not None and e.shadow.probability is not None
+    ]
+    section: dict = {
+        "events": len(with_shadow),
+        "compared": len(pairs),
+        "versions": sorted({e.shadow.version for e in with_shadow if e.shadow.version}),
+        "error_rate": _rate(sum(e.shadow.error is not None for e in with_shadow), len(with_shadow)),
+    }
+    if not with_shadow:
+        return {**section, "status": "no_shadow"}
+    if len(pairs) < min_events:
+        return {**section, "status": INSUFFICIENT, "min_events": min_events}
+    expected = bins.score_shares(score_spec, [p[0] for p in pairs])
+    actual = bins.score_shares(score_spec, [p[1] for p in pairs])
+    value = stability.psi(expected, actual)
+    both_band = [(e.band, e.shadow.band) for e in with_shadow if e.shadow.band is not None]
+    return {
+        **section,
+        "psi": value,
+        "status": stability.status(value),
+        "mean_abs_difference": sum(abs(a - b) for a, b in pairs) / len(pairs),
+        "band_agreement_rate": _rate(sum(a == b for a, b in both_band), len(both_band)),
+    }
+
+
+def _expected_missing(spec: Mapping[str, Any]) -> float:
+    if spec["type"] == "numeric":
+        return float(spec["expected_share"][-1])  # shares are [numeric bins..., missing]
+    if bins.MISSING in spec["categories"]:
+        return float(spec["expected_share"][spec["categories"].index(bins.MISSING)])
+    return 0.0
+
+
+def _csi_section(
+    feature_spec: Mapping[str, Any],
+    champion: Sequence[DecisionEvent],
+    reader: Optional[InputReader],
+    min_events: int,
+) -> dict:
+    features: Mapping[str, Any] = feature_spec["features"]
+    ids = sorted({e.sk_id_curr for e in champion if e.probability is not None and e.sk_id_curr})
+    if reader is None:
+        return {"status": "no_reader", "unavailable_features": sorted(features)}
+    frame = reader.read(ids, list(features)) if ids else pd.DataFrame()
+    if len(frame) < min_events:
+        return {
+            "status": INSUFFICIENT,
+            "rows": int(len(frame)),
+            "min_events": min_events,
+            "unavailable_features": sorted(set(features) - set(frame.columns)),
+        }
+    ranked = []
+    for name, spec in features.items():
+        if name not in frame.columns:
+            continue
+        value = stability.psi(spec["expected_share"], bins.actual_shares(spec, frame[name]))
+        ranked.append(
+            {
+                "feature": name,
+                "csi": value,
+                "status": stability.status(value),
+                "missing_rate": float(frame[name].isna().mean()),
+                "expected_missing_rate": _expected_missing(spec),
+            }
+        )
+    ranked.sort(key=lambda row: row["csi"], reverse=True)
+    return {
+        "status": _worst([r["status"] for r in ranked]),
+        "rows": int(len(frame)),
+        "ranked": ranked,
+        "unavailable_features": sorted(set(features) - set(frame.columns)),
+        "mean_missing_rate": (sum(r["missing_rate"] for r in ranked) / len(ranked)) if ranked else None,
+    }
+
+
+def _json_safe(value: Any) -> Any:
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    if isinstance(value, Mapping):
+        return {str(k): _json_safe(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(v) for v in value]
+    return value
+
+
+def build_report(
+    events: Sequence[DecisionEvent],
+    *,
+    model_version: str,
+    score_spec: Mapping[str, Any],
+    feature_spec: Optional[Mapping[str, Any]],
+    reader: Optional[InputReader] = None,
+    window: Optional["tuple[datetime, datetime]"] = None,
+    duplicates_dropped: int = 0,
+    min_events: int = MIN_EVENTS,
+    now: Optional[datetime] = None,
+) -> dict:
+    champion = [e for e in events if e.model_version == model_version]
+    others = Counter(e.model_version or "none" for e in events if e.model_version != model_version)
+    score = _score_section(score_spec, champion, min_events)
+    shadow = _shadow_section(score_spec, champion, min_events)
+    csi = _csi_section(feature_spec, champion, reader, min_events) if feature_spec else {"status": "no_baseline"}
+    return _json_safe(
+        {
+            "schema_version": SCHEMA_VERSION,
+            "generated_at": (now or datetime.now(timezone.utc)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "model_version": model_version,
+            "window": {"from": window[0].isoformat(), "to": window[1].isoformat()} if window else None,
+            "events": {
+                "total": len(events),
+                "champion": len(champion),
+                "other_versions": dict(others),
+                "duplicates_dropped": duplicates_dropped,
+            },
+            "decisions": _decision_mix(champion),
+            "score_psi": score,
+            "shadow": shadow,
+            "csi": csi,
+            "psi_thresholds": {
+                "stable_below": stability.STABLE_BELOW,
+                "shift_above": stability.SHIFT_ABOVE,
+                "epsilon": stability.EPSILON,
+            },
+            "overall_status": _worst([score["status"], csi["status"], shadow["status"]]),
+        }
+    )

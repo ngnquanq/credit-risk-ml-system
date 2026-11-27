@@ -364,6 +364,10 @@ def train_and_register(
             mlflow.log_metric(f"{metric_name}_ci_lower", stats["lower"])
             mlflow.log_metric(f"{metric_name}_ci_upper", stats["upper"])
 
+        # Validation report; the model version tag validation.approved stays a human step.
+        from validation import report as validation_report
+        validation_report.log_to_mlflow(mlflow, validation_report.build_report(y_test.to_numpy(), proba))
+
         input_example = X_train.iloc[:1]
         mlflow.sklearn.log_model(
             sk_model=pipe,
@@ -403,6 +407,7 @@ def train_and_register(
                 pipe, X_test, bundle,
                 feature_set_sha256=feature_set.digest,
                 feast_metadata_path="feast_metadata.yaml",
+                reference_frame=X_train,
             )
             mlflow.log_artifacts(bundle, artifact_path="serving")
         print(f"Logged serving bundle ({manifest['n_features']} features, {manifest['golden_rows']} golden rows)")

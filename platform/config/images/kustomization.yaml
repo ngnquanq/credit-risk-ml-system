@@ -12,3 +12,4 @@ images:
   - {name: crs/promoter, newTag: dev}
   - {name: crs/tritonserver-fil, newTag: "26.10"}
   - {name: crs/scoring, newTag: dev}
+  - {name: crs/model-monitoring, newTag: dev}

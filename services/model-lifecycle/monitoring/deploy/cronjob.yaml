@@ -1,0 +1,72 @@
+# Daily model monitoring: PSI of the champion's scores, CSI per input, shadow vs champion, decision mix.
+# Runs in `kserve` next to the ConfigMap scoring-routing (mounted read-only) and the Secret model-bundles-reader.
+# Results: JSON report and Prometheus text under /tmp/monitoring (emptyDir), and one `model.monitoring` log line.
+# A CronJob cannot be scraped; set PUSHGATEWAY_URL to push the text, or collect the log event.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: model-monitoring
+  labels: {app: model-monitoring}
+spec:
+  schedule: "15 2 * * *"   # 02:15 UTC daily
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 1800
+      template:
+        metadata:
+          labels: {app: model-monitoring}
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: monitoring
+              image: crs/model-monitoring:<set-image-tag>   # placeholder; platform/config/images pins the tag
+              imagePullPolicy: IfNotPresent
+              args:
+                - --window-hours=24
+                - --routing-file=/etc/scoring-routing/routing.json
+                - --clickhouse
+              env:
+                - name: SCORING_TOPIC
+                  valueFrom: {configMapKeyRef: {name: shared-topics, key: TOPIC_SCORING}}
+                - name: KAFKA_BOOTSTRAP_SERVERS
+                  valueFrom: {configMapKeyRef: {name: shared-endpoints, key: KAFKA_BOOTSTRAP_SERVERS}}
+                - name: SERVING_MINIO_URL
+                  valueFrom: {configMapKeyRef: {name: shared-endpoints, key: SERVING_MINIO_URL}}
+                - name: CLICKHOUSE_HOST
+                  valueFrom: {configMapKeyRef: {name: shared-endpoints, key: CLICKHOUSE_HOST}}
+                - name: CLICKHOUSE_USER
+                  valueFrom: {secretKeyRef: {name: monitoring-clickhouse-reader, key: CLICKHOUSE_USER}}
+                - name: CLICKHOUSE_PASSWORD
+                  valueFrom: {secretKeyRef: {name: monitoring-clickhouse-reader, key: CLICKHOUSE_PASSWORD}}
+                - name: AWS_ACCESS_KEY_ID
+                  valueFrom: {secretKeyRef: {name: model-bundles-reader, key: AWS_ACCESS_KEY_ID}}
+                - name: AWS_SECRET_ACCESS_KEY
+                  valueFrom: {secretKeyRef: {name: model-bundles-reader, key: AWS_SECRET_ACCESS_KEY}}
+                - name: AWS_DEFAULT_REGION
+                  value: us-east-1
+              resources:
+                requests: {cpu: 100m, memory: 256Mi}
+                limits: {cpu: "1", memory: 1Gi}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: [ALL]}
+              volumeMounts:
+                - {name: routing, mountPath: /etc/scoring-routing, readOnly: true}
+                - {name: tmp, mountPath: /tmp}
+          volumes:
+            - name: routing
+              configMap: {name: scoring-routing}
+            - name: tmp
+              emptyDir: {sizeLimit: 128Mi}

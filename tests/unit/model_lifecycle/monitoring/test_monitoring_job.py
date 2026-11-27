@@ -1,0 +1,186 @@
+import io
+import json
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from monitoring import bundles, events, inputs, main as job, prometheus, report as rep
+from validation import bins
+
+rng = np.random.default_rng(7)
+N_REF = 20_000
+REF = pd.DataFrame({
+    "AMT": rng.lognormal(10, 0.5, N_REF),
+    "AGE": rng.normal(40, 10, N_REF),
+    "KIND": rng.choice(["a", "b", "c"], N_REF, p=[0.6, 0.3, 0.1]),
+})
+REF.loc[rng.choice(N_REF, 1000, replace=False), "AGE"] = np.nan
+REF_SCORES = rng.beta(2, 20, N_REF)
+SCORE_SPEC = bins.score_bins(REF_SCORES)
+FEATURE_SPEC = bins.feature_bins(REF, ["AMT", "AGE", "KIND"], categorical=["KIND"])
+
+
+def make_events(scores, version="7", shadow_scores=None, unavailable=0):
+    out = []
+    for i, p in enumerate(scores):
+        band = "APPROVE" if p < 0.25 else ("REJECT" if p > 0.35 else "UNDER_REVIEW")
+        e = {"event_id": f"e{version}-{i}", "sk_id_curr": str(i), "band": band, "probability": float(p), "model_version": version,
+             "status": {"APPROVE": "approved", "REJECT": "rejected", "UNDER_REVIEW": "manual_review"}[band], "reasons": ["score_band"]}
+        if shadow_scores is not None:
+            e["shadow"] = {"version": "8", "probability": float(shadow_scores[i]), "band": band}
+        out.append(e)
+    for j in range(unavailable):
+        out.append({"event_id": f"u{j}", "sk_id_curr": f"u{j}", "band": "UNDER_REVIEW", "status": "manual_review",
+                    "reasons": ["feature_data_unavailable"], "model_version": version})
+    return out
+
+
+def run_report(raw, reader=None, feature_spec=FEATURE_SPEC, **kw):
+    parsed, dups = events.dedupe(events.parse_event(r) for r in raw)
+    return rep.build_report(parsed, model_version="7", score_spec=SCORE_SPEC, feature_spec=feature_spec,
+                            reader=reader, duplicates_dropped=dups, **kw)
+
+
+def test_same_distribution_is_stable_and_decision_mix_is_reported():
+    scores = rng.beta(2, 20, 5000)
+    r = run_report(make_events(scores, unavailable=50))
+    assert r["score_psi"]["status"] == "stable" and r["score_psi"]["psi"] < 0.05
+    d = r["decisions"]
+    assert d["events"] == 5050 and d["scored"] == 5000
+    assert d["unavailable_rate"] == pytest.approx(50 / 5050)
+    assert d["approval_rate"] + d["reject_rate"] + d["manual_review_rate"] == pytest.approx(1.0)
+    assert d["unavailable_reasons"] == {"feature_data_unavailable": 50}
+    assert d["mean_probability"] == pytest.approx(scores.mean())
+
+
+def test_shifted_scores_are_flagged_and_other_versions_are_not_scored():
+    r = run_report(make_events(rng.beta(4, 12, 4000)) + make_events(rng.beta(2, 20, 30), version="6"))
+    assert r["score_psi"]["status"] == "shift"
+    assert r["events"]["other_versions"] == {"6": 30} and r["events"]["champion"] == 4000
+
+
+def test_duplicates_are_dropped_and_small_samples_are_not_judged():
+    raw = make_events(rng.beta(2, 20, 20))
+    r = run_report(raw + raw)
+    assert r["events"]["duplicates_dropped"] == 20 and r["events"]["champion"] == 20
+    assert r["score_psi"]["status"] == "insufficient_data" and r["overall_status"] == "insufficient_data"
+
+
+def test_shadow_psi_and_agreement():
+    scores = rng.beta(2, 20, 3000)
+    same = run_report(make_events(scores, shadow_scores=scores))
+    assert same["shadow"]["psi"] == 0.0 and same["shadow"]["band_agreement_rate"] == 1.0
+    worse = run_report(make_events(scores, shadow_scores=np.clip(scores * 2, 0, 1)))
+    assert worse["shadow"]["status"] == "shift" and worse["shadow"]["versions"] == ["8"]
+    assert run_report(make_events(scores))["shadow"]["status"] == "no_shadow"
+
+
+def live_inputs(n, shift_amt=1.0, missing_age=0.05):
+    frame = pd.DataFrame({
+        "SK_ID_CURR": [str(i) for i in range(n)],
+        "AMT": rng.lognormal(10, 0.5, n) * shift_amt,
+        "AGE": rng.normal(40, 10, n),
+        "KIND": rng.choice(["a", "b", "c"], n, p=[0.6, 0.3, 0.1]),
+    })
+    frame.loc[rng.random(n) < missing_age, "AGE"] = np.nan
+    return frame
+
+
+def test_csi_ranks_the_drifted_input_first_and_reports_missing_rates():
+    n = 4000
+    raw = make_events(rng.beta(2, 20, n))
+    r = run_report(raw, reader=inputs.InMemoryInputReader(live_inputs(n, shift_amt=1.6)))
+    ranked = r["csi"]["ranked"]
+    assert ranked[0]["feature"] == "AMT" and ranked[0]["status"] == "shift"
+    assert [x["status"] for x in ranked[1:]] == ["stable", "stable"]
+    assert r["overall_status"] == "shift"
+    assert r["csi"]["mean_missing_rate"] == pytest.approx(0.05 / 3, abs=0.01)
+
+
+def test_csi_sees_a_jump_in_missing_values():
+    n = 4000
+    r = run_report(make_events(rng.beta(2, 20, n)), reader=inputs.InMemoryInputReader(live_inputs(n, missing_age=0.5)))
+    top = r["csi"]["ranked"][0]
+    assert top["feature"] == "AGE" and top["status"] == "shift"
+    assert top["missing_rate"] == pytest.approx(0.5, abs=0.03) and top["expected_missing_rate"] == pytest.approx(0.05)
+
+
+def test_csi_lists_inputs_the_reader_cannot_supply():
+    n = 500
+    reader = inputs.InMemoryInputReader(live_inputs(n).drop(columns=["AGE"]))
+    r = run_report(make_events(rng.beta(2, 20, n)), reader=reader)
+    assert r["csi"]["unavailable_features"] == ["AGE"] and len(r["csi"]["ranked"]) == 2
+    assert run_report(make_events(rng.beta(2, 20, n)), reader=None)["csi"]["status"] == "no_reader"
+    assert run_report(make_events(rng.beta(2, 20, n)), feature_spec=None)["csi"]["status"] == "no_baseline"
+
+
+def test_jsonl_source_skips_bad_lines():
+    src = events.JsonlEventSource(io.StringIO('{"a": 1}\n\nnot json\n[1]\n{"b": 2}\n'))
+    assert list(src.read()) == [{"a": 1}, {"b": 2}] and src.skipped == 2
+
+
+def test_event_without_valid_probability_has_no_score_and_score_falls_back():
+    assert events.parse_event({"probability": 1.7}).probability is None
+    assert events.parse_event({"score": 0.3}).probability == 0.3
+    assert events.parse_event({"shadow": {"version": 8, "error": "shadow_error"}}).shadow.error == "shadow_error"
+
+
+def test_prometheus_text_has_gauges_with_labels():
+    n = 2000
+    r = run_report(make_events(rng.beta(2, 20, n)), reader=inputs.InMemoryInputReader(live_inputs(n)))
+    text = prometheus.render(r)
+    assert '# TYPE model_monitoring_score_psi gauge' in text
+    assert 'model_monitoring_csi{model_version="7",feature="AMT"}' in text
+    assert 'model_monitoring_status{model_version="7",kind="overall"}' in text
+    assert "nan" not in text.lower()
+
+
+class FakeClickHouse:
+    def __init__(self):
+        self.queries = []
+
+    def query_df(self, sql, parameters=None):
+        self.queries.append((sql, parameters))
+        if "system.columns" in sql:
+            return pd.DataFrame({"table": ["mart_application", "mart_application", "mart_bureau_features"],
+                                 "name": ["SK_ID_CURR", "amt", "SK_ID_CURR"]})
+        return pd.DataFrame({"SK_ID_CURR": [1, 2], "amt": [10.0, 20.0]})
+
+
+def test_clickhouse_reader_selects_only_known_columns_with_bound_ids():
+    client = FakeClickHouse()
+    out = inputs.ClickHouseInputReader(client).read(["1", "2", "x"], ["AMT", "AGE"])
+    assert list(out.columns) == ["AMT"] and len(out) == 2
+    sql, params = client.queries[-1]
+    assert "application_mart" in sql and params == {"ids": [1, 2]} and "1, 2" not in sql
+
+
+def test_job_end_to_end_with_fakes_writes_report_prom_and_log(tmp_path, capsys):
+    n = 1000
+    for version in ("7",):
+        d = tmp_path / "bundles" / version
+        d.mkdir(parents=True)
+        (d / "score_bins.json").write_text(json.dumps(SCORE_SPEC))
+        (d / "feature_bins.json").write_text(json.dumps(FEATURE_SPEC))
+    routing = tmp_path / "routing.json"
+    routing.write_text(json.dumps({"champion": "7", "challenger": None}))
+    args = job.build_parser().parse_args([
+        "--events-file", "-", "--routing-file", str(routing), "--bundle-dir", str(tmp_path / "bundles"),
+        "--report-out", str(tmp_path / "out" / "r.json"), "--prom-file", str(tmp_path / "out" / "m.prom"),
+    ])
+    from observability import configure_logging
+    configure_logging(service="model-monitoring", component="monitoring")
+    result = job.run(args, reader=inputs.InMemoryInputReader(live_inputs(n)), raw_events=iter(make_events(rng.beta(2, 20, n))))
+    assert result["overall_status"] == "stable"
+    assert json.loads((tmp_path / "out" / "r.json").read_text())["model_version"] == "7"
+    assert "model_monitoring_score_psi" in (tmp_path / "out" / "m.prom").read_text()
+    logged = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.startswith("{")]
+    event = next(x for x in logged if x["event"] == "model.monitoring")
+    assert event["model_version"] == "7" and event["fields"]["overall_status"] == "stable"
+
+
+def test_dir_bundle_store_reads_version_folder(tmp_path):
+    (tmp_path / "3").mkdir()
+    (tmp_path / "3" / "x.json").write_text('{"k": 1}')
+    assert bundles.DirBundleStore(str(tmp_path)).get_json("3", "x.json") == {"k": 1}

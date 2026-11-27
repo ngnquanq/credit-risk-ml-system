@@ -48,6 +48,7 @@ from loguru import logger
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "contracts"))
     sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "libs"))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # services/model-lifecycle: the validation package
     from feature_catalog.catalog import Catalog, load_set_status
     from feature_preprocessing import build_preprocessor, ece_score, load_feature_set, select_training_data
     from serving_export import export_serving_artifacts
@@ -233,6 +234,11 @@ def main() -> int:
         mlflow.log_metric("f1",        float(f1))
         mlflow.log_metric("accuracy",  float(acc))
 
+        # Validation report: discrimination, calibration, out-of-time (not available: no application date).
+        # Approval (model version tag validation.approved) is a human step and is not set here.
+        from validation import report as validation_report
+        validation_report.log_to_mlflow(mlflow, validation_report.build_report(y_np, proba))
+
         # Input example for signature
         input_example = X_train.iloc[:1]
         model_info = mlflow.sklearn.log_model(
@@ -284,6 +290,7 @@ def main() -> int:
                     pipe, X_test, bundle,
                     feature_set_sha256=feature_set.digest,
                     feast_metadata_path=feast_metadata_path,
+                    reference_frame=X_train,
                 )
                 mlflow.log_artifacts(str(bundle), artifact_path="serving")
                 logger.info(f"   Logged serving bundle ({manifest['n_features']} features, "
