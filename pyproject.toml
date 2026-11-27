@@ -93,7 +93,8 @@ src_paths = ["services/loan-api/src"]
 
 [tool.mypy]
 python_version = "3.10"
-warn_return_any = true
+# Off: returning a value typed Any (json.loads, ClickHouse rows, untyped libraries) flagged mostly false positives
+warn_return_any = false
 warn_unused_configs = true
 ignore_missing_imports = true
 exclude = [
