@@ -285,23 +285,103 @@ Limits: the mart holds the current value, not the value at decision time, so a r
 
 ## Benchmark
 
-Measured 2026-11-27 on the lab host (RTX 3060 12 GB, 24 cores, Minikube, one Triton replica, model `credit_risk` v1: 723 trees, depth 4, 23 features, FIL with `treeshap_output`). Client: a Python gRPC load generator (`tritonclient`) in a pod in `kserve`, 12 s per row after warm-up, random inputs, both outputs requested. `perf_analyzer` was not used because its image is large. A Python client limits the throughput at high concurrency, so the throughput is a lower bound for the server. The CPU variant has the limits of `platform/ml/k8s/triton/cpu` (4 cores) and Triton batches dynamically (`max_queue_delay_microseconds: 200`).
+Measured 2026-11-27 on the lab host, one Minikube node (profile `mlops`), nothing else under load.
 
-| Instance | Rows per request | Concurrency | p50 (ms) | p99 (ms) | Requests/s | Rows/s |
+| Item | Value |
+|---|---|
+| Host | 24 cores, GPU NVIDIA GeForce RTX 3060 12 GB, driver 580.178.04 |
+| Server | Triton from `crs/tritonserver-fil:26.10` (FIL backend), one replica, namespace `model-serving` |
+| Model | `credit_risk` version 1 (champion): 723 trees, depth 4, 23 features. Version 2 (challenger) is loaded too, idle |
+| Config written by the promoter | `max_batch_size: 1024`, `instance_group [{count: 1, kind: KIND_GPU, gpus: [0]}]` (`KIND_CPU` for the CPU run), `dynamic_batching {max_queue_delay_microseconds: 200}` (Triton reports `preferred_batch_size: [1024]`), `output__0` is `[2]`, `treeshap_output` is `[24]` |
+| Pod resources | GPU variant: requests 1 CPU / 2 Gi, limits 4 CPU / 4 Gi / 1 GPU. CPU variant (`platform/ml/k8s/triton/cpu`): requests 2 CPU, limits 4 CPU. The 4-core limit is a CFS quota, not a pinning |
+| Client | `scripts/bench/triton_bench.py`: Python `tritonclient` over gRPC, threads in one process, in a pod in namespace `kserve` (scoring image) on the same node, through the `triton` Service. Latency is measured per request on the client, so it includes serialisation, the Service hop and the network stack |
+| Inputs | 1000 real rows: the `x__*` columns of `credit_risk/1/golden.parquet` in `model-bundles` (float32, no NaN). Each worker walks through different slices. A batch of 1024 repeats 24 of those rows |
+| Run | 15 s per scenario after 10 warm-up requests (30 s for batch 1, concurrency 1). No request failed in any scenario |
+
+"No SHAP" requests only `output__0`. "SHAP" requests `output__0` and `treeshap_output`.
+
+### Single request, batch 1, concurrency 1 (30 s, 7300 requests per row on GPU)
+
+| Device | Outputs | mean (ms) | p50 | p95 | p99 | req/s |
 |---|---|---|---|---|---|---|
-| KIND_GPU | 1 | 1 | 4.07 | 4.44 | 241 | 241 |
-| KIND_GPU | 1 | 4 | 7.43 | 7.99 | 588 | 588 |
-| KIND_GPU | 1 | 16 | 11.27 | 12.07 | 1471 | 1471 |
-| KIND_GPU | 32 | 1 | 4.15 | 4.53 | 238 | 7616 |
-| KIND_GPU | 32 | 4 | 7.73 | 8.18 | 512 | 16374 |
-| KIND_GPU | 32 | 16 | 12.33 | 13.13 | 1344 | 42996 |
-| KIND_CPU | 1 | 1 | 2.92 | 92.83 | 53 | 53 |
-| KIND_CPU | 1 | 4 | 6.78 | 187.92 | 85 | 85 |
-| KIND_CPU | 1 | 16 | 92.97 | 279.71 | 183 | 183 |
-| KIND_CPU | 32 | 1 | 2.00 | 103.02 | 45 | 1446 |
-| KIND_CPU | 32 | 4 | 10.56 | 194.56 | 79 | 2517 |
-| KIND_CPU | 32 | 16 | 96.98 | 216.87 | 139 | 4451 |
+| GPU | no SHAP | 4.10 | 4.08 | 4.22 | 4.46 | 243.6 |
+| GPU | SHAP | 4.11 | 4.09 | 4.23 | 4.46 | 243.0 |
+| CPU (4 cores) | no SHAP | 17.29 | 2.41 | 88.38 | 93.13 | 57.8 |
+| CPU (4 cores) | SHAP | 16.02 | 2.16 | 86.54 | 92.48 | 62.4 |
 
-End to end, `/v1/score-by-id` through a port-forward to one scoring pod (Feast lookup, transform, Triton for champion and shadow, policy) took p50 13.4 ms and p99 14.5 ms over 280 requests.
+Asking for `treeshap_output` costs nothing this test can see at batch 1 and at 1024 rows: p50 differs by 0.01 ms (batch 1) and 0.1 ms (1024), rows/s by 1.5% or less, and GPU utilisation is identical. At 64 rows with concurrency 8 it did cost throughput, and repeatably: 810, 845 and 830 req/s without SHAP against 782, 782 and 762 with it in three runs (about 7 to 8%). The timing cannot show whether FIL skips SHAP when the output is not requested or always computes it. The scoring service always asks for both outputs, and the cost for one row is zero.
 
-Reading: the CPU variant has a good median at low load but a p99 of 90 to 280 ms (CPU throttling at the 4-core limit with 723 trees), against 4 to 13 ms flat on the GPU. The GPU is the default (`TRITON_DEVICE=gpu`). A single GPU is still a single point of failure: the scoring fallback sends applications to manual review when Triton is down, and the CPU overlay is the documented way to run on without the GPU at a much worse p99. FIL `transfer_threshold` was not tuned.
+### Throughput by batch size
+
+Rows per request is the batch. `rows/s` is `req/s` times the batch. GPU util is `nvidia-smi` utilisation sampled every 500 ms over the same window (30 samples per row), mean and max.
+
+| Device | SHAP | Batch | Conc | mean (ms) | p50 | p95 | p99 | req/s | rows/s | GPU util mean / max (%) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| GPU | no | 1 | 1 | 4.10 | 4.08 | 4.22 | 4.46 | 243.6 | 244 | 66 / 68 |
+| GPU | no | 64 | 1 | 4.25 | 4.23 | 4.36 | 4.59 | 235.4 | 15065 | 68 / 69 |
+| GPU | no | 1024 | 1 | 5.84 | 5.81 | 5.95 | 6.23 | 171.3 | 175414 | 80 / 81 |
+| GPU | no | 1 | 8 | 8.96 | 7.60 | 11.29 | 11.59 | 893.0 | 893 | 74 / 80 |
+| GPU | no | 64 | 8 | 9.63 | 8.54 | 12.45 | 12.82 | 830.1 | 53124 | 76 / 77 |
+| GPU | no | 1024 | 8 | 45.40 | 45.34 | 46.26 | 46.80 | 176.0 | 180191 | 83 / 83 |
+| GPU | yes | 1 | 1 | 4.11 | 4.09 | 4.23 | 4.46 | 243.0 | 243 | 67 / 68 |
+| GPU | yes | 64 | 1 | 4.26 | 4.24 | 4.36 | 4.62 | 234.9 | 15034 | 68 / 69 |
+| GPU | yes | 1024 | 1 | 5.91 | 5.90 | 6.04 | 6.28 | 169.1 | 173170 | 79 / 80 |
+| GPU | yes | 1 | 8 | 9.09 | 7.64 | 11.33 | 11.66 | 880.1 | 880 | 74 / 80 |
+| GPU | yes | 64 | 8 | 10.49 | 12.30 | 12.53 | 12.72 | 762.1 | 48772 | 76 / 76 |
+| GPU | yes | 1024 | 8 | 45.59 | 45.50 | 46.09 | 47.33 | 175.2 | 179427 | 83 / 83 |
+| CPU | no | 1 | 1 | 17.16 | 2.37 | 87.89 | 93.54 | 58.3 | 58 | |
+| CPU | no | 64 | 1 | 29.52 | 3.95 | 99.81 | 104.15 | 33.9 | 2168 | |
+| CPU | no | 1024 | 1 | 96.59 | 97.70 | 190.17 | 193.61 | 10.4 | 10601 | |
+| CPU | no | 1 | 8 | 56.62 | 79.02 | 127.09 | 199.48 | 141.3 | 141 | |
+| CPU | no | 64 | 8 | 90.23 | 96.87 | 187.80 | 203.85 | 88.7 | 5674 | |
+| CPU | no | 1024 | 8 | 627.58 | 605.75 | 777.73 | 884.37 | 12.4 | 12742 | |
+| CPU | yes | 1 | 1 | 16.84 | 2.15 | 88.11 | 93.07 | 59.4 | 59 | |
+| CPU | yes | 64 | 1 | 23.93 | 3.00 | 96.95 | 101.91 | 41.8 | 2675 | |
+| CPU | yes | 1024 | 1 | 97.12 | 97.77 | 186.15 | 192.59 | 10.3 | 10544 | |
+| CPU | yes | 1 | 8 | 57.13 | 78.38 | 177.49 | 193.65 | 140.0 | 140 | |
+| CPU | yes | 64 | 8 | 89.12 | 96.21 | 195.52 | 204.39 | 89.8 | 5745 | |
+| CPU | yes | 1024 | 8 | 620.77 | 604.06 | 785.05 | 897.78 | 12.5 | 12774 | |
+
+`max_batch_size` is 1024, so the largest batch tested is the largest the server accepts in one request. Dynamic batching does not merge requests that already fill the maximum: the batch 1024 rows at concurrency 8 take 45 ms because the requests queue behind one instance (one model instance executes one batch at a time), and the 180k rows/s ceiling is the same at concurrency 1 and 8. The Python client with threads is not the limit there (a request is a few large calls), but at batch 1 and concurrency 8 it may be, so the batch 1 throughput of 880 to 890 req/s is a lower bound for the server. A second instance (`count: 2`) was not tried.
+
+GPU memory used by Triton: 205 MiB at idle with both versions loaded (the CUDA context and the two models, `nvidia-smi`), 209 to 211 MiB under every load shown above. GPU utilisation at idle is 0%. FIL on the GPU is nowhere near the 12 GB: memory is not the constraint for this model, and a model this small leaves the GPU free for a second instance or other models.
+
+The CPU rows have a bimodal latency. At concurrency 1 and batch 1 the median is 2.2 to 2.4 ms and p95 is 87 to 88 ms. The tail is the CFS quota: Triton runs many FIL and gRPC threads inside a 4-core limit, and a closed loop at full speed uses the quota in the first part of each 100 ms period and then waits for the next one. It is a property of this limit and this load shape, not of the model. The quota is why the CPU p99 exceeds 90 ms in a tight loop but not in the scoring runs below, where requests arrive more slowly.
+
+### Scoring service, end to end
+
+`POST /v1/score-by-id` of one scoring pod through `kubectl port-forward` from the lab host (20 s, the same two applications, shadow on: version 2 is scored next to version 1, Feast lookup, transform, policy). The port-forward adds some milliseconds and has its own connection limits. In the first GPU run at concurrency 8 ten of 4220 requests failed on the client with no error in the scoring or queue-proxy logs. The repeat had none, so the cause is most likely the port-forward, not proven.
+
+| Triton device | Concurrency | requests | mean (ms) | p50 | p95 | p99 | req/s |
+|---|---|---|---|---|---|---|---|
+| GPU | 1 | 1476 | 13.52 | 13.48 | 14.39 | 15.07 | 73.8 |
+| GPU | 8 | 5432 | 29.45 | 28.93 | 36.56 | 40.70 | 271.4 |
+| CPU | 1 | 3316 | 6.01 | 5.84 | 6.97 | 9.70 | 165.8 |
+| CPU | 8 | 6714 | 23.81 | 24.22 | 31.66 | 37.08 | 335.6 |
+
+### Application, submit to decision
+
+20 self-service applications through the Loan API (`scripts/bench/submit_applications.py`, three seconds apart, Triton on the GPU, version 1 champion), against the decision rows in `application_status_log`. The time is from the response of `POST /api/v1/applications` to the `created_at` of the decision-recorder row. The stage times are the Kafka record timestamps of `hc.applications.public.loan_applications` (Debezium), `hc.feature_ready` and `hc.scoring`.
+
+One application can produce up to three `feature_ready` events (`application`, `dwh`, `external`), each followed by a scoring and a decision row. These new applications had one event in 10 of 20 cases, two in 8 and three in 2 within the 25 s wait (two of the two-event cases were `external` twice with no `application` event), because the DWH and bureau data exist only for known customers (assumed, not checked). The first decision is the one made on the application features. The last decision is the one after the final `feature_ready` of that application.
+
+| Stage | p50 (s) | p95 (s) | max (s) |
+|---|---|---|---|
+| Submit response (API, ms) | 0.009 | 0.010 | 0.019 |
+| Submit response to CDC record (Debezium) | -0.001 | -0.001 | 0.000 |
+| CDC record to first `feature_ready` (Flink) | 1.599 | 1.964 | 2.218 |
+| First `feature_ready` to scoring event | 0.019 | 0.117 | 0.171 |
+| Scoring event to decision row (recorder insert) | 0.005 | 0.009 | 0.044 |
+| Submit to first decision | 1.625 | 2.107 | 2.242 |
+| Submit to last decision | 2.302 | 3.469 | 3.566 |
+
+The CDC record carries a timestamp 1 ms before the API response, so the commit and Debezium are not a measurable stage. Nearly all the time to the first decision (1.6 s of 1.625 s at p50) is the Flink feature job between the CDC record and the first `feature_ready` event. Scoring itself, from the event to the decision row, is about 24 ms at p50 and about 0.2 s at the maximum. Late `external` events arrive 1.4 to 3.5 s after the CDC record, and they add the later decisions. The per-application listing showed the Flink delay between 0.4 and 2.0 s for the first event.
+
+### Reading
+
+- Latency at low load: the GPU costs a fixed 4.1 ms per request even at batch 1 (a fixed cost per call, since 64 rows cost 4.2 ms, probably launch and synchronisation, not profiled), with a p99 within 0.4 ms of the median. The CPU is faster at the median (2.2 to 2.4 ms for batch 1, 3 to 4 ms for 64 rows) and in the scoring path (p50 5.8 ms against 13.5 ms, because the scoring request makes two Triton calls, champion and shadow), but its p95 and p99 depend on the CPU quota and reach 90 ms in a tight loop.
+- Throughput: the GPU wins from about 64 rows per request: 15k against 2k rows/s at concurrency 1, 53k against 5.7k at concurrency 8, and 175k to 180k against 10.6k to 12.8k at 1024 rows, which is 14 to 17 times. At batch 1 and concurrency 8 the GPU gives 880 to 890 req/s against 140 req/s.
+- The online path of this system scores one application at a time (batch 1, a few requests a second). For that the CPU variant has the better median, and the GPU has the better and flatter tail under load. Neither matters for the decision latency: the Flink job takes 1.6 s, and scoring is a few milliseconds of it. The GPU becomes the right choice for batch rescoring and any use with more than about a few hundred rows per second. The GPU stays the default (`TRITON_DEVICE=gpu`): a flat p99 under concurrency and headroom for batch and shadow load. A single GPU is still a single point of failure: scoring sends applications to manual review when Triton is down, and `TRITON_DEVICE=cpu` is the documented way to keep running without the GPU. Switching device took about 45 s each way (rollout of Triton and the promoter, which rewrote `config.pbtxt` to `KIND_CPU`/`KIND_GPU` and reloaded both versions) and routing kept the same champion and challenger.
+- Not tested: more than one instance, a CPU limit above 4 cores (the host has 24), FIL `transfer_threshold`, and a client in another namespace behind the NetworkPolicy (the Triton metrics port 8002 is not reachable from `kserve`, so GPU numbers came from `nvidia-smi` on the host).
+
+Reproduce: `scripts/bench/triton_bench.py` (run in a pod, rows as `.npy`), `scripts/bench/gpu_window.py` (cut `nvidia-smi` samples by scenario window), `scripts/bench/score_bench.py`, `scripts/bench/submit_applications.py` with `scripts/bench/e2e_collect.sh` and `e2e_breakdown.py`.
