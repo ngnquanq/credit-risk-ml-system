@@ -5,7 +5,7 @@ This prototype pipeline snapshots training data from MinIO, tunes hyperparameter
 Components
 - fetch_minio_snapshot: downloads a CSV from MinIO/S3 to the pipeline workspace (auditable snapshot).
 - ray_tune_hyperparams: distributed/parallel hyperparameter tuning using Ray Tune (connect to an external Ray cluster or run locally in‑pod).
-- train_and_register: trains with best params and registers/logs to MLflow; optionally transitions stage.
+- train_and_register: trains with best params and registers/logs to MLflow; logs the serving bundle under serving/ and optionally sets the champion or challenger alias.
 
 Notes
 - This is a quick-iteration skeleton; swap `ray_tune_hyperparams` with Katib or a validated production pipeline before making production training claims.
@@ -46,7 +46,7 @@ Quick Start
    - aws_access_key_id / aws_secret_access_key: MinIO creds (consider K8s secrets + KFP params)
    - experiment: credit-risk
    - register_name: credit_risk_model
-   - stage: leave empty during validation so the candidate stays unpromoted
+   - alias: leave empty during validation so the candidate stays unpromoted
    - ray_address: leave empty for the first trial. For remote Ray, every worker must use
      the recipe module, the same dependency versions as the tuning task, and access to the snapshot path.
    - ray_num_samples: 12 (number of HPO trials)

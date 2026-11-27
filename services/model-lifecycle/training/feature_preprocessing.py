@@ -12,10 +12,9 @@ import re
 import numpy as np
 import pandas as pd
 from sklearn.base import BaseEstimator, TransformerMixin
-from sklearn.compose import ColumnTransformer
-from sklearn.impute import SimpleImputer
-from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import OrdinalEncoder
+from sklearn.utils.validation import check_is_fitted
+
+import preprocessing
 
 
 _GROUPS = ("num_other", "num_prev_ratio", "num_prev_other", "cat")
@@ -89,70 +88,39 @@ def load_feature_set(version: str | None = None) -> FeatureSet:
     return FeatureSet(version, tuple(entries), digest)
 
 
-class ClipQuantiles(BaseEstimator, TransformerMixin):
-    """Clip numeric inputs to quantiles fitted on the training partition."""
+class CatalogPreprocessor(BaseEstimator, TransformerMixin):
+    """scikit-learn wrapper around ``preprocessing``, the library the scoring service also runs.
 
-    def __init__(self, qlow: float = 0.001, qhigh: float = 0.999):
-        self.qlow = qlow
-        self.qhigh = qhigh
+    ``fit`` freezes the statistics on the training partition; ``transform`` applies them. All logic
+    lives in ``preprocessing`` so that training and serving execute one implementation. Output is a
+    float32 matrix with columns in ``params_["feature_order"]``.
+    """
+
+    def __init__(self, spec: dict[str, list[str]]):
+        self.spec = spec
 
     def fit(self, X, y=None):
-        frame = pd.DataFrame(X)
-        self.lower_ = frame.quantile(self.qlow, interpolation="nearest")
-        self.upper_ = frame.quantile(self.qhigh, interpolation="nearest")
+        self.params_ = preprocessing.fit(pd.DataFrame(X), self.spec)
         return self
 
     def transform(self, X):
-        return pd.DataFrame(X).clip(self.lower_, self.upper_, axis=1).values
+        check_is_fitted(self, "params_")
+        return preprocessing.transform(self.params_, pd.DataFrame(X))
+
+    def get_feature_names_out(self, input_features=None):
+        check_is_fitted(self, "params_")
+        return np.asarray(self.params_["feature_order"], dtype=object)
 
 
-def build_preprocessor(clip_quantiles: type = ClipQuantiles, *, feature_set: FeatureSet | None = None) -> ColumnTransformer:
+def build_preprocessor(*, feature_set: FeatureSet | None = None) -> CatalogPreprocessor:
     """
     Build a fresh preprocessor for the ordered training features.
 
     Call this function fresh for every CV fold and Optuna trial to prevent
-    leakage — the ColumnTransformer must be refit on each training partition.
+    leakage: the preprocessor must be refit on each training partition.
     """
     feature_set = feature_set if feature_set is not None else load_feature_set()
-    other_num_cols = feature_set.group("num_other")
-    prev_ratio_cols = feature_set.group("num_prev_ratio")
-    prev_other_cols = feature_set.group("num_prev_other")
-    categorical_cols = feature_set.group("cat")
-
-    transformers = []
-    if other_num_cols:
-        transformers.append((
-            "num_other",
-            Pipeline([("clip", clip_quantiles()), ("impute", SimpleImputer(strategy="median"))]),
-            other_num_cols,
-        ))
-    if prev_ratio_cols:
-        # PREV_* ratio/rate columns: median fill (missing = no previous loan at all)
-        transformers.append((
-            "num_prev_ratio",
-            Pipeline([("clip", clip_quantiles()), ("impute", SimpleImputer(strategy="median"))]),
-            prev_ratio_cols,
-        ))
-    if prev_other_cols:
-        # PREV_* count/amount columns: zero fill (absence is a meaningful signal)
-        transformers.append((
-            "num_prev_other",
-            Pipeline([
-                ("clip", clip_quantiles()),
-                ("impute", SimpleImputer(strategy="constant", fill_value=0)),
-            ]),
-            prev_other_cols,
-        ))
-    if categorical_cols:
-        transformers.append((
-            "cat",
-            Pipeline([
-                ("impute", SimpleImputer(strategy="most_frequent")),
-                ("ord", OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1)),
-            ]),
-            categorical_cols,
-        ))
-    return ColumnTransformer(transformers, remainder="drop")
+    return CatalogPreprocessor({group: feature_set.group(group) for group in _GROUPS})
 
 
 def ece_score(y_true: np.ndarray, y_prob: np.ndarray, n_bins: int = 10) -> float:

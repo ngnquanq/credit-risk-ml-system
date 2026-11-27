@@ -134,6 +134,7 @@ root_packages = [
     "feature_catalog",
     # shared library
     "observability",
+    "preprocessing",
 ]
 include_external_packages = false
 
@@ -175,3 +176,9 @@ name = "the shared logging library does not depend on any service"
 type = "forbidden"
 source_modules = ["observability"]
 forbidden_modules = ["audit", "authz", "core", "decisions", "domain", "entrypoints", "identity", "infrastructure", "workflows", "scoring", "training", "flink", "feast_repo", "feature_catalog"]
+
+[[tool.importlinter.contracts]]
+name = "the shared preprocessing library does not depend on any service"
+type = "forbidden"
+source_modules = ["preprocessing"]
+forbidden_modules = ["audit", "authz", "core", "decisions", "domain", "entrypoints", "identity", "infrastructure", "workflows", "scoring", "training", "flink", "feast_repo", "feature_catalog", "observability"]

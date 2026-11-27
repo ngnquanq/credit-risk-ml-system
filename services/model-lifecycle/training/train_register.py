@@ -16,7 +16,7 @@ Usage (with MLflow stack up):
     --data data/complete_feature_dataset.csv \
     --register-name credit_risk_model \
     --experiment credit-risk \
-    --stage Production
+    --alias champion
 """
 
 from __future__ import annotations
@@ -27,10 +27,10 @@ from pathlib import Path
 from typing import Optional
 
 import json
+import tempfile
 from datetime import datetime, timezone
 
 import pandas as pd
-from sklearn.base import BaseEstimator, TransformerMixin
 from sklearn.calibration import CalibratedClassifierCV
 from sklearn.metrics import (
     average_precision_score,
@@ -47,11 +47,14 @@ from loguru import logger
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "contracts"))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "libs"))
     from feature_catalog.catalog import Catalog, load_set_status
     from feature_preprocessing import build_preprocessor, ece_score, load_feature_set, select_training_data
+    from serving_export import export_serving_artifacts
 else:
     from feature_catalog.catalog import Catalog, load_set_status
     from .feature_preprocessing import build_preprocessor, ece_score, load_feature_set, select_training_data
+    from .serving_export import export_serving_artifacts
 
 
 try:
@@ -71,7 +74,8 @@ def build_parser() -> argparse.ArgumentParser:
                         "When provided, overrides hardcoded hyperparameters.")
     p.add_argument("--experiment", default="credit-risk", help="MLflow experiment name")
     p.add_argument("--register-name", default="credit_risk_model", help="MLflow registered model name")
-    p.add_argument("--stage", default=None, help="Optional stage to transition (e.g., Production)")
+    p.add_argument("--alias", choices=("champion", "challenger"), default=None,
+                   help="Optional registered-model alias to point at the new version")
     p.add_argument("--test-size", type=float, default=0.2)
     p.add_argument("--random-state", type=int, default=42)
     return p
@@ -142,21 +146,8 @@ def main() -> int:
     )
     logger.info(f"   Train: {X_train.shape}, Test: {X_test.shape}\n")
 
-    class ClipQuantiles(BaseEstimator, TransformerMixin):
-        def __init__(self, qlow=0.001, qhigh=0.999):
-            self.qlow = qlow
-            self.qhigh = qhigh
-        def fit(self, X, y=None):
-            Xdf = pd.DataFrame(X)
-            self.lower_ = Xdf.quantile(self.qlow, interpolation="nearest")
-            self.upper_ = Xdf.quantile(self.qhigh, interpolation="nearest")
-            return self
-        def transform(self, X):
-            Xdf = pd.DataFrame(X).clip(self.lower_, self.upper_, axis=1)
-            return Xdf.values
-
-    logger.info("🧹 Building preprocessing pipelines (clip + impute + encode)")
-    pre = build_preprocessor(ClipQuantiles, feature_set=feature_set)
+    logger.info("🧹 Building the preprocessor (clip + impute + encode)")
+    pre = build_preprocessor(feature_set=feature_set)
 
     # ── Construct classifier ─────────────────────────────────────────────────
     if MODEL_TYPE == "catboost":
@@ -280,37 +271,47 @@ def main() -> int:
             # startup by querying the live Feast registry — no hardcoding needed here.
             "feature_mapping": {f.lower(): f for f in features},
         }
-        feast_metadata_path = "/tmp/feast_metadata.yaml"
         import yaml
-        with open(feast_metadata_path, "w") as f:
-            yaml.dump(feast_metadata, f, default_flow_style=False, sort_keys=False)
-        mlflow.log_artifact(feast_metadata_path, artifact_path="model")
-        logger.info(f"   Logged feast_metadata.yaml ({len(features)} features)\n")
+        with tempfile.TemporaryDirectory() as workdir:
+            feast_metadata_path = Path(workdir) / "feast_metadata.yaml"
+            with open(feast_metadata_path, "w") as f:
+                yaml.dump(feast_metadata, f, default_flow_style=False, sort_keys=False)
+            if isinstance(pipe, Pipeline) and isinstance(pipe.named_steps["clf"], XGBClassifier):
+                # The bundle (booster, frozen preprocessing, reason map, feast_metadata, golden rows) is
+                # what Triton and the scoring service load. Exporting also proves it reproduces `pipe`.
+                bundle = Path(workdir) / "serving"
+                manifest = export_serving_artifacts(
+                    pipe, X_test, bundle,
+                    feature_set_sha256=feature_set.digest,
+                    feast_metadata_path=feast_metadata_path,
+                )
+                mlflow.log_artifacts(str(bundle), artifact_path="serving")
+                logger.info(f"   Logged serving bundle ({manifest['n_features']} features, "
+                            f"{manifest['golden_rows']} golden rows)\n")
+            else:
+                logger.warning(
+                    "Serving bundle not exported: only Pipeline(pre, XGBClassifier) is supported "
+                    "(calibrated and CatBoost models would not match a raw booster).\n"
+                )
+                mlflow.log_artifact(str(feast_metadata_path), artifact_path="serving")
 
         # Log the config JSON for full reproducibility traceability
         if args.config and Path(args.config).exists():
             mlflow.log_artifact(args.config, artifact_path="model")
             logger.info(f"   Logged config artifact: {args.config}\n")
 
-        # Optionally transition to stage
-        if args.stage:
+        if args.alias:
             client = mlflow.tracking.MlflowClient()
-            # Find the version registered for this run id
-            version = None
-            for v in client.search_model_versions(f"name='{args.register_name}'"):
-                if v.run_id == run.info.run_id:
-                    version = v.version
-                    break
+            version = next(
+                (v.version for v in client.search_model_versions(f"name='{args.register_name}'")
+                 if v.run_id == run.info.run_id),
+                None,
+            )
             if version is None:
-                logger.warning("Could not resolve model version for this run; skipping stage transition")
+                logger.warning("Could not resolve model version for this run; alias not set")
             else:
-                logger.info(f"🔁 Transitioning model '{args.register_name}' version {version} -> {args.stage}")
-                client.transition_model_version_stage(
-                    name=args.register_name,
-                    version=str(version),
-                    stage=args.stage,
-                    archive_existing_versions=False,
-                )
+                client.set_registered_model_alias(args.register_name, args.alias, str(version))
+                logger.info(f"   Alias '{args.alias}' -> version {version}\n")
 
     logger.info(f"🏁 Run complete. AUC={auc:.4f}, Accuracy@0.3={acc:.4f}. Registered under '{args.register_name}'.\n")
     return 0

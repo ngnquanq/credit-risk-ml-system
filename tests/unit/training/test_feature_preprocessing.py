@@ -48,7 +48,7 @@ def test_alternative_feature_set_controls_selection_and_preprocessing(tmp_path, 
     X, _ = select_training_data(frame, original)
     assert list(X.columns) == ["CATEGORY", "NUMERIC"]
     preprocessor = build_preprocessor(feature_set=original)
-    assert [group for group, _, _ in preprocessor.transformers] == ["num_prev_other", "cat"]
+    assert preprocessor.fit(X).get_feature_names_out().tolist() == ["NUMERIC", "CATEGORY"]
     path.write_text(json.dumps(config, indent=4))
     assert load_feature_set("challenger-v1").digest == original.digest
     config["features"].reverse()

@@ -50,9 +50,7 @@ import numpy as np
 import pandas as pd
 from loguru import logger
 
-from sklearn.base import BaseEstimator, TransformerMixin
 from sklearn.calibration import CalibratedClassifierCV, calibration_curve
-from sklearn.compose import ColumnTransformer
 from sklearn.metrics import (
     ConfusionMatrixDisplay,
     average_precision_score,
@@ -79,8 +77,10 @@ except ImportError:
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # services/model-lifecycle
     sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "contracts"))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "libs"))
 
 from training.feature_preprocessing import (
+    CatalogPreprocessor,
     build_preprocessor as _build_preprocessor,
     ece_score,
     load_feature_set,
@@ -104,25 +104,8 @@ THRESHOLD: float = 0.3
 # Shared preprocessing helpers
 # ---------------------------------------------------------------------------
 
-class ClipQuantiles(BaseEstimator, TransformerMixin):
-    """Clip numeric features at [qlow, qhigh] quantiles to suppress outliers."""
-
-    def __init__(self, qlow: float = 0.001, qhigh: float = 0.999) -> None:
-        self.qlow = qlow
-        self.qhigh = qhigh
-
-    def fit(self, X, y=None):
-        Xdf = pd.DataFrame(X)
-        self.lower_ = Xdf.quantile(self.qlow, interpolation="nearest")
-        self.upper_ = Xdf.quantile(self.qhigh, interpolation="nearest")
-        return self
-
-    def transform(self, X):
-        return pd.DataFrame(X).clip(self.lower_, self.upper_, axis=1).values
-
-
-def build_preprocessor() -> ColumnTransformer:
-    return _build_preprocessor(ClipQuantiles, feature_set=FEATURE_SET)
+def build_preprocessor() -> CatalogPreprocessor:
+    return _build_preprocessor(feature_set=FEATURE_SET)
 
 
 def _metrics_dict(
@@ -651,12 +634,7 @@ def run_final_evaluation(
         clf_step = base.named_steps.get("clf")
         importances = getattr(clf_step, "feature_importances_", None)
         if importances is not None:
-            clean_names = [
-                column
-                for name, _, columns in base.named_steps["pre"].transformers_
-                if name != "remainder"
-                for column in columns
-            ]
+            clean_names = list(base.named_steps["pre"].get_feature_names_out())
             fi_df = (
                 pd.DataFrame({"feature": clean_names, "importance": importances})
                 .sort_values("importance", ascending=True)

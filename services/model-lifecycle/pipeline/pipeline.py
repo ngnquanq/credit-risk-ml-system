@@ -203,6 +203,7 @@ def ray_tune_hyperparams(
         "setuptools==80.9.0",  # MLflow 2.14 imports pkg_resources.
         "boto3==1.40.26",
         "pyyaml==6.0.1",
+        "pyarrow==15.0.2",
     ],
 )
 def train_and_register(
@@ -210,7 +211,7 @@ def train_and_register(
     best_params_json: str,
     experiment: str,
     register_name: str,
-    stage: str,
+    alias: str,
     mlflow_tracking_uri: str,
     mlflow_s3_endpoint_url: str,
     aws_access_key_id: str,
@@ -224,10 +225,13 @@ def train_and_register(
     """
     Train with provided params and register to MLflow.
     Evaluates metrics using bootstrap resampling to produce confidence intervals.
-    Logs simplified feast_metadata.yaml (serving discovers feature views dynamically).
+    Logs the sklearn model, feast_metadata.yaml, and the serving bundle under ``serving/``
+    (booster, frozen preprocessing, reason map, golden rows; see training/serving_export.py).
+    ``alias`` is ``champion``, ``challenger`` or empty (register only).
     """
     import os
     import json
+    import tempfile
     import yaml
     import numpy as np
     import pandas as pd
@@ -238,7 +242,9 @@ def train_and_register(
     import mlflow
     import mlflow.sklearn
     import feature_preprocessing
+    import preprocessing
     from feature_preprocessing import build_preprocessor, load_feature_set, select_training_data
+    from serving_export import export_serving_artifacts
 
     def bootstrap_evaluate(y_true, y_proba, n_bootstrap, ci_level, threshold):
         """Compute metrics with bootstrap confidence intervals.
@@ -367,6 +373,7 @@ def train_and_register(
             code_paths=[
                 feature_preprocessing.__file__,
                 os.path.join(os.path.dirname(feature_preprocessing.__file__), "feature_catalog"),
+                os.path.dirname(preprocessing.__file__),
             ],
             registered_model_name=register_name,
         )
@@ -385,10 +392,20 @@ def train_and_register(
             },
             "training_date": pd.Timestamp.now().isoformat(),
         }
-        # Log as YAML artifact
+        # Run-root copy is what the current scoring service and Bento builder read; the copy under
+        # serving/ travels with the bundle that replaces them.
         with open("feast_metadata.yaml", "w") as f:
             yaml.dump(feast_metadata, f, default_flow_style=False)
         mlflow.log_artifact("feast_metadata.yaml")
+        with tempfile.TemporaryDirectory() as workdir:
+            bundle = os.path.join(workdir, "serving")
+            manifest = export_serving_artifacts(
+                pipe, X_test, bundle,
+                feature_set_sha256=feature_set.digest,
+                feast_metadata_path="feast_metadata.yaml",
+            )
+            mlflow.log_artifacts(bundle, artifact_path="serving")
+        print(f"Logged serving bundle ({manifest['n_features']} features, {manifest['golden_rows']} golden rows)")
 
         # Log bootstrap summary as artifact for detailed review
         boot_summary = {
@@ -404,28 +421,19 @@ def train_and_register(
         print(f"Logged feast_metadata.yaml with {len(features)} features")
         print(f"Logged bootstrap_metrics.yaml ({n_bootstrap} iterations, {ci_level*100:.0f}% CI)")
 
-        # Promote to stage via tag (MLflow 3.x compatible)
-        # Setting tag stage=Production triggers the MLflow Watcher → Bento build → KServe deploy
-        if stage:
+        if alias:
             client = mlflow.tracking.MlflowClient()
-            version = None
-            for v in client.search_model_versions(f"name='{register_name}'"):
-                if v.run_id == run.info.run_id:
-                    version = v.version
-                    break
-            if version is not None:
-                client.set_model_version_tag(register_name, version, "stage", stage)
-                print(f"Promoted version {version} to stage={stage} (MLflow Watcher will trigger)")
-                try:
-                    client.set_registered_model_alias(register_name, "champion", version)
-                    print(f"Set alias 'champion' -> version {version}")
-                except Exception as e:
-                    print(f"Warning: could not set alias: {e}")
-            else:
-                print(f"Warning: could not find registered version for run {run.info.run_id}")
+            version = next(
+                (v.version for v in client.search_model_versions(f"name='{register_name}'")
+                 if v.run_id == run.info.run_id),
+                None,
+            )
+            if version is None:
+                raise RuntimeError(f"No registered version found for run {run.info.run_id}")
+            client.set_registered_model_alias(register_name, alias, version)
+            print(f"Set alias '{alias}' -> version {version}")
         else:
-            print("Stage not set — model registered but NOT promoted (MLflow Watcher will not trigger)")
-            print("To promote later, run: python promote_model.py --version <N>")
+            print("No alias set: model registered but not promoted")
         return run.info.run_id
 
 
@@ -451,7 +459,7 @@ def training_pipeline(
     aws_secret_access_key: str = "",
     experiment: str = "credit-risk",
     register_name: str = "credit_risk_model",
-    stage: str = "",  # Set to "Production" to auto-promote and trigger MLflow Watcher; leave empty to register only
+    alias: str = "",  # "champion" or "challenger" points that registered-model alias at the new version; empty registers only
     # Ray tuning parameters (exposed in UI)
     ray_address: str = "",  # run locally by default for faster POC
     ray_num_samples: int = 1,  # Reduced from 4 for faster training
@@ -485,7 +493,7 @@ def training_pipeline(
         config_json=config_json,
         experiment=experiment,
         register_name=register_name,
-        stage=stage,
+        alias=alias,
         mlflow_tracking_uri=mlflow_tracking_uri,
         mlflow_s3_endpoint_url=mlflow_s3_endpoint_url,
         aws_access_key_id=aws_access_key_id,
