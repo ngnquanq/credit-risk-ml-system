@@ -1,0 +1,9 @@
+# Target eks-oss, promoter: the object-store keys of shared-endpoints come from the rendered Component (S3 endpoint).
+# The base is the service's own deploy kustomization. test/ adds the AWS Emulator CA; prod/ adds the IRSA annotation and ECR images.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: model-serving
+resources:
+  - ../../../../../services/model-lifecycle/promoter/deploy
+components:
+  - ../../rendered/shared-endpoints

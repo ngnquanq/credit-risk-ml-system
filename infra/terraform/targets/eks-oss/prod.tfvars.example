@@ -1,0 +1,7 @@
+# Copy to prod.tfvars (not committed) and fill in. Real AWS: never apply from a laptop without the release checklist.
+region             = "us-east-1"
+azs                = ["us-east-1a", "us-east-1b"]
+bucket_prefix      = "<organisation>-crs"   # S3 names are global
+fixed_bucket_names = false
+enable_eks_addons  = true
+# endpoint_public_access = false   # reach the API server through a VPN or bastion

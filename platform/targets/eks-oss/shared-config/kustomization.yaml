@@ -1,0 +1,9 @@
+# Every namespace's shared-endpoints ConfigMap (platform/config/namespaces) with the object-store keys pointing at S3.
+# rendered/shared-endpoints is produced by `make target-eks-oss-render` from the Terraform outputs.
+# Pods read the ConfigMap at start: restart the S3 users after applying (the Makefile target does).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../../config/namespaces
+components:
+  - ../rendered/shared-endpoints

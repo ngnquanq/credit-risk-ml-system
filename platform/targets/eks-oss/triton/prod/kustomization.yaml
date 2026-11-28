@@ -1,0 +1,23 @@
+# Prod: IRSA annotation for the triton ServiceAccount, and no static AWS keys in the pod.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../base
+components:
+  - ../../rendered/irsa
+patches:
+  - target: {kind: Deployment, name: triton}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: triton}
+      spec:
+        template:
+          spec:
+            containers:
+              - name: triton
+                env:
+                  - name: AWS_ACCESS_KEY_ID
+                    $patch: delete
+                  - name: AWS_SECRET_ACCESS_KEY
+                    $patch: delete

@@ -1,0 +1,28 @@
+# Test: minio-py and boto3 trust the emulator CA (AWS_CA_BUNDLE; DocumentStore builds its HTTP client from it) and boto3 gets the
+# emulator's key pair for KMS from the Secret aws-emulator-credentials (scripts/emulator-prepare.sh). Documents use api-secrets
+# (MINIO_ACCESS_KEY and MINIO_SECRET_KEY), which hold the same pair after put_secrets.py --emulator-credentials.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../base
+patches:
+  - target: {kind: Deployment, name: api-service}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: api-service}
+      spec:
+        template:
+          spec:
+            volumes:
+              - {name: emulator-ca, configMap: {name: emulator-ca}}
+            containers:
+              - name: api
+                env:
+                  - {name: AWS_CA_BUNDLE, value: /etc/emulator-ca/ca.crt}
+                  - name: AWS_ACCESS_KEY_ID
+                    valueFrom: {secretKeyRef: {name: aws-emulator-credentials, key: AWS_ACCESS_KEY_ID}}
+                  - name: AWS_SECRET_ACCESS_KEY
+                    valueFrom: {secretKeyRef: {name: aws-emulator-credentials, key: AWS_SECRET_ACCESS_KEY}}
+                volumeMounts:
+                  - {name: emulator-ca, mountPath: /etc/emulator-ca, readOnly: true}

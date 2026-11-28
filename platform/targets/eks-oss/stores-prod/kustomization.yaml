@@ -1,0 +1,13 @@
+# Prod ClusterSecretStore: web identity of the controller ServiceAccount (IRSA) instead of a static key pair.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../../foundation/external-secrets/stores
+patches:
+  - target: {kind: ClusterSecretStore, name: aws-secretsmanager}
+    patch: |-
+      - op: replace
+        path: /spec/provider/aws/auth
+        value:
+          jwt:
+            serviceAccountRef: {name: external-secrets, namespace: external-secrets}

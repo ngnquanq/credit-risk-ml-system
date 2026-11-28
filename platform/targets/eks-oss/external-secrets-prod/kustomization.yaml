@@ -1,0 +1,8 @@
+# Prod: the controller's ServiceAccount carries the IRSA role from the rendered irsa Component (make target-eks-oss-render
+# ENV=prod). The ClusterSecretStore in stores-prod uses web identity instead of the key pair.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../../foundation/external-secrets
+components:
+  - ../rendered/irsa

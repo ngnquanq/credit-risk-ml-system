@@ -1,4 +1,4 @@
-.PHONY: help build-triton build-promoter build-scoring k8s-triton k8s-promoter k8s-scoring k8s-model-buckets k8s-restart cleanup-load-test cleanup-load-test-soft k8s-secrets k8s-cnpg-operator k8s-identity-secrets k8s-identity contracts check k8s-decision-recorder k8s-portals k8s-kafka-ha k8s-ops-db-ha chaos-drill restore-drill
+.PHONY: k8s-target-eks-oss-eso target-eks-oss-render target-eks-oss-put-secrets k8s-target-eks-oss help build-triton build-promoter build-scoring k8s-triton k8s-promoter k8s-scoring k8s-model-buckets k8s-restart cleanup-load-test cleanup-load-test-soft k8s-secrets k8s-cnpg-operator k8s-identity-secrets k8s-identity contracts check k8s-decision-recorder k8s-portals k8s-kafka-ha k8s-ops-db-ha chaos-drill restore-drill
 
 # Load environment variables from root .env file
 ifneq (,$(wildcard .env))
@@ -20,6 +20,10 @@ PYTHON ?= $(shell command -v python 2>/dev/null || command -v python3 2>/dev/nul
 IMAGE_TAG ?= dev
 GIT_SHA ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
 TRITON_DEVICE ?= gpu
+# Where `make k8s-export-training-snapshot` writes (ClickHouse s3() target). Target eks-oss sets it to the S3 endpoint and bucket.
+TRAINING_EXPORT_URL ?= http://training-minio.training-data.svc.cluster.local:9000/training-data
+TRAINING_EXPORT_ACCESS_KEY ?= $(MINIO_ACCESS_KEY)
+TRAINING_EXPORT_SECRET_KEY ?= $(MINIO_SECRET_KEY)
 TRITON_IMAGE ?= crs/tritonserver-fil:26.10
 ROLLOUT_SLOW ?= 600s  # first deploy on a cold node pulls large images; used for Kafka and ClickHouse
 endpoint = $(shell sed -n 's/^$(1)=//p' platform/config/endpoints/endpoints.env)
@@ -306,8 +310,8 @@ k8s-export-training-snapshot: ## Export training data from ClickHouse (k8s) to t
 	kubectl exec -n data-services clickhouse-server-0 -- clickhouse-client -q "\
 SET s3_truncate_on_insert=1; \
 INSERT INTO FUNCTION s3(\
-'http://training-minio.training-data.svc.cluster.local:9000/training-data/snapshots/ds=2025-09-19/loan_applications.csv',\
-'$(MINIO_ACCESS_KEY)','$(MINIO_SECRET_KEY)','CSVWithNames') \
+'$(TRAINING_EXPORT_URL)/snapshots/ds=2025-09-19/loan_applications.csv',\
+'$(TRAINING_EXPORT_ACCESS_KEY)','$(TRAINING_EXPORT_SECRET_KEY)','CSVWithNames') \
 SELECT a.*, t.TARGET \
 FROM application_mart.mart_application AS a \
 INNER JOIN application_mart.mart_application_train AS t \
@@ -596,3 +600,58 @@ k8s-transport-ca: ## Publish the internal CA certificate as the kafka-ca and red
 	for pair in data-services:kafka-ca api-gateway:kafka-ca feature-registry:kafka-ca feature-registry:redis-ca; do \
 		kubectl create configmap $${pair##*:} -n $${pair%%:*} --from-literal=ca.crt="$$ca" --dry-run=client -o yaml | kubectl apply -f - ; \
 	done
+
+# ---- Target eks-oss (platform/targets/eks-oss, infra/terraform/targets/eks-oss) ----
+# ENV=test: Minikube plus the AWS Emulator (state in EMULATOR_STATE_DIR on the lab). ENV=prod: real AWS (not run from here yet).
+ENV ?= test
+EKS_OSS := platform/targets/eks-oss
+EKS_OSS_TF := infra/terraform/targets/eks-oss
+EMULATOR_STATE_DIR ?= $(HOME)/crs-logs/p0/emulator-home/9297
+# The CPU variant of Triton: the same patch as platform/ml/k8s/triton/cpu (no GPU limit), as a variable because of its commas.
+TRITON_CPU_PATCH := [{"op":"remove","path":"/spec/template/spec/containers/0/resources/limits/nvidia.com~1gpu"}]
+# KEY=VALUE files that put_secrets.py reads (the process environment fills the rest).
+EKS_OSS_ENV_FILES ?= $(wildcard $(HOME)/crs-lab.env $(HOME)/crs-serving.env)
+
+target-eks-oss-render: ## Terraform outputs of target eks-oss -> kustomize inputs in platform/targets/eks-oss/rendered (ENV=test|prod)
+	cd $(EKS_OSS_TF) && terraform output -json | $(PYTHON) render_outputs.py --env $(ENV) --out-dir $(CURDIR)/$(EKS_OSS)/rendered
+
+target-eks-oss-put-secrets: ## Write the Secrets Manager values from the env files (dry run unless APPLY=1; test uses the emulator key pair)
+	AWS_ENDPOINT_URL="$${AWS_ENDPOINT_URL:-https://192.168.49.50:9297}" AWS_CA_BUNDLE="$${AWS_CA_BUNDLE:-$(EMULATOR_STATE_DIR)/ca.pem}" \
+	AWS_SHARED_CREDENTIALS_FILE="$${AWS_SHARED_CREDENTIALS_FILE:-$(EMULATOR_STATE_DIR)/emulator_credentials}" \
+	$(PYTHON) $(EKS_OSS_TF)/put_secrets.py $(foreach f,$(EKS_OSS_ENV_FILES),--env-file $(f)) \
+	$(if $(filter test,$(ENV)),--emulator-credentials $(EMULATOR_STATE_DIR)/emulator_credentials) $(if $(APPLY),--apply)
+
+k8s-target-eks-oss-eso: ## External Secrets Operator, the store and the ExternalSecrets for target eks-oss (needs Kubernetes 1.30 or newer for the v2.15.0 CRDs)
+	@echo "-- External Secrets Operator, stores, mappings"
+	kubectl kustomize $(EKS_OSS)/external-secrets-$(ENV) | kubectl apply --server-side --force-conflicts -f -
+	kubectl wait --for=condition=established --timeout=120s crd/clustersecretstores.external-secrets.io crd/externalsecrets.external-secrets.io
+	kubectl rollout status deployment/external-secrets -n external-secrets --timeout=180s
+	kubectl rollout status deployment/external-secrets-webhook -n external-secrets --timeout=180s
+	for ns in data-services api-gateway feature-registry model-serving kserve portals identity; do kubectl create ns $$ns --dry-run=client -o yaml | kubectl apply -f - ; done
+	kubectl apply -k $(if $(filter prod,$(ENV)),$(EKS_OSS)/stores-prod,platform/foundation/external-secrets/stores)
+	kubectl apply -k $(if $(filter prod,$(ENV)),$(EKS_OSS)/secret-mappings-prod,platform/foundation/external-secrets/secret-mappings)
+
+k8s-target-eks-oss: ## Apply target eks-oss on top of the running stack (ENV=test|prod; run target-eks-oss-render and put-secrets first; SKIP_ESO=1 skips the operator)
+	@test -f $(EKS_OSS)/rendered/target-config.env || (echo "run: make target-eks-oss-render ENV=$(ENV)" >&2 && exit 2)
+	@test "$(TRITON_DEVICE)" = gpu -o "$(TRITON_DEVICE)" = cpu || (echo "TRITON_DEVICE must be gpu or cpu" >&2 && exit 2)
+	$(if $(filter test,$(ENV)),EMULATOR_STATE_DIR=$(EMULATOR_STATE_DIR) bash $(EKS_OSS)/scripts/emulator-prepare.sh)
+	$(if $(SKIP_ESO),@echo "-- External Secrets Operator skipped (SKIP_ESO set)",$(MAKE) k8s-target-eks-oss-eso ENV=$(ENV))
+	@echo "-- S3 endpoints and egress"
+	kubectl kustomize $(EKS_OSS)/shared-config | kubectl apply -f -
+	kubectl apply -k $(EKS_OSS)/egress-$(ENV)
+	@echo "-- services"
+	kubectl kustomize $(EKS_OSS)/triton/$(ENV) | kubectl apply -f -
+	$(if $(filter cpu,$(TRITON_DEVICE)),kubectl -n model-serving patch deploy triton --type=json -p '$(TRITON_CPU_PATCH)')
+	kubectl kustomize $(EKS_OSS)/promoter/$(ENV) | sed 's#<set-via-TRITON_DEVICE>#$(TRITON_DEVICE)#' | kubectl apply -f -
+	kubectl kustomize $(EKS_OSS)/scoring/$(ENV) | kubectl apply -f -
+	kubectl kustomize $(EKS_OSS)/monitoring/$(ENV) | kubectl apply -f -
+	kubectl kustomize $(EKS_OSS)/feast/$(ENV) | kubectl apply -f -
+	kubectl kustomize $(EKS_OSS)/api/$(ENV) | kubectl apply -f -
+	$(if $(filter prod,$(ENV)),kubectl apply -k $(EKS_OSS)/gp3-default && kubectl apply -k $(EKS_OSS)/ingress-nlb && kubectl kustomize $(EKS_OSS)/flink | kubectl apply -f -)
+	@echo "-- restart the pods that read the endpoints at start"
+	kubectl -n model-serving rollout restart deploy/triton deploy/promoter
+	kubectl -n feature-registry rollout restart deploy/feast-stream
+	kubectl -n api-gateway rollout restart deploy/api-service
+	kubectl -n model-serving rollout status deploy/triton --timeout=600s
+	kubectl -n model-serving rollout status deploy/promoter --timeout=300s
+	kubectl -n api-gateway rollout status deploy/api-service --timeout=300s

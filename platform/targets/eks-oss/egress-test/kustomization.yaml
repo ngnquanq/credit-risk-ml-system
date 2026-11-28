@@ -1,0 +1,8 @@
+# Test: the AWS Emulator is a container on the Minikube network, outside the cluster. S3, KMS, Secrets Manager and STS share its one endpoint.
+# Only the pods that already have an egress NetworkPolicy (promoter, triton, scoring) need it: NetworkPolicies add up, but a pod
+# that no egress policy selects is unrestricted, and selecting it here would cut its DNS and everything else. Namespaces without
+# egress policies (api-gateway, feature-registry, external-secrets) get nothing.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - networkpolicies.yaml

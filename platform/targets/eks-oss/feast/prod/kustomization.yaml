@@ -1,0 +1,40 @@
+# Prod: IRSA annotation and ECR image names from the rendered Components (make target-eks-oss-render ENV=prod), and no static
+# AWS keys: the env entries that read key pairs from Secrets are removed, the pod uses the web identity of its ServiceAccount.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../base
+components:
+  - ../../rendered/irsa
+  - ../../rendered/ecr-images
+patches:
+  - target: {kind: Job, name: feast-apply}
+    patch: |-
+      apiVersion: batch/v1
+      kind: Job
+      metadata: {name: feast-apply}
+      spec:
+        template:
+          spec:
+            containers:
+              - name: feast-apply
+                env:
+                  - name: AWS_ACCESS_KEY_ID
+                    $patch: delete
+                  - name: AWS_SECRET_ACCESS_KEY
+                    $patch: delete
+  - target: {kind: Deployment, name: feast-stream}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: feast-stream}
+      spec:
+        template:
+          spec:
+            containers:
+              - name: feast-stream
+                env:
+                  - name: AWS_ACCESS_KEY_ID
+                    $patch: delete
+                  - name: AWS_SECRET_ACCESS_KEY
+                    $patch: delete

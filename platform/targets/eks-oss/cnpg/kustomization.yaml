@@ -1,0 +1,18 @@
+# Prod: CloudNativePG backups and WAL archive go to the pg-backups S3 bucket with the pod's IRSA role (no key pair, no endpoint).
+# The ServiceAccount ops-db is created by the operator; the rendered irsa Component annotates it through the Cluster.
+# Build with kubectl kustomize --load-restrictor LoadRestrictionsNone (the manifest is a single file outside this folder).
+# Test: not used (the lab ops database runs without the HA overlay).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../../storage/operational-db/ha/ops-db-cnpg.yaml
+components:
+  - ../rendered/irsa
+patches:
+  - target: {group: postgresql.cnpg.io, kind: Cluster, name: ops-db}
+    patch: |-
+      - op: remove
+        path: /spec/backup/barmanObjectStore/endpointURL
+      - op: replace
+        path: /spec/backup/barmanObjectStore/s3Credentials
+        value: {inheritFromIAMRole: true}

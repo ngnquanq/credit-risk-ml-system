@@ -18,12 +18,13 @@ import os
 from pyflink.table import EnvironmentSettings, TableEnvironment
 from bureau_aggregation_udfs import aggregate_bureau_features
 from kafka_security import flink_kafka_properties
-from startup_mode import scan_startup_mode
+from startup_mode import offset_reset_option, scan_startup_mode
 
 
 def main():
     bootstrap = os.getenv("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092")
     startup_mode = scan_startup_mode()
+    offset_reset = offset_reset_option()
     kafka_security = flink_kafka_properties()
     source_topic = os.getenv("RAW_TOPIC_EXT", "hc.application_ext_raw")
     sink_topic = os.getenv("SINK_TOPIC_EXT", "hc.application_ext")
@@ -61,7 +62,7 @@ def main():
             'properties.bootstrap.servers' = '{bootstrap}',
 {kafka_security}            'properties.group.id' = 'flink-bureau-aggregation',
             'scan.startup.mode' = '{startup_mode}',
-            'format' = 'raw',
+{offset_reset}            'format' = 'raw',
             'raw.charset' = 'UTF-8'
         )
         """

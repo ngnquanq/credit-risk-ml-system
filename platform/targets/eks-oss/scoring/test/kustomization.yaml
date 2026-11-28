@@ -1,0 +1,17 @@
+# Test: trust the AWS Emulator CA. The Knative Service is a custom resource, so it takes JSON patches (container 0).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../base
+patches:
+  - target: {group: serving.knative.dev, kind: Service, name: scoring}
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: AWS_CA_BUNDLE, value: /etc/emulator-ca/ca.crt}
+      - op: add
+        path: /spec/template/spec/containers/0/volumeMounts/-
+        value: {name: emulator-ca, mountPath: /etc/emulator-ca, readOnly: true}
+      - op: add
+        path: /spec/template/spec/volumes/-
+        value: {name: emulator-ca, configMap: {name: emulator-ca}}

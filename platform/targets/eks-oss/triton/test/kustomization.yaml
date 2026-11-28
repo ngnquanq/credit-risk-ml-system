@@ -1,0 +1,7 @@
+# Test: aws-sdk-cpp ignores AWS_CA_BUNDLE, so an init container builds a bundle with the emulator CA (ConfigMap extra-ca, key ca.pem).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../base
+components:
+  - ../../../../ml/k8s/triton/components/extra-ca

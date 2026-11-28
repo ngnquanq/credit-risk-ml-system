@@ -1,0 +1,6 @@
+# Prod only: the ingress-nginx controller Service as a Network Load Balancer (internet-facing, TLS terminates in the controller).
+# Applied on top of the controller installed by its chart; the selector is the chart's.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - service.yaml

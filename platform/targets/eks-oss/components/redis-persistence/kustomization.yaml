@@ -1,0 +1,42 @@
+# Feast online store (Redis) keeps an append-only file on a PVC, so a restart does not empty the store. Works with the plain
+# Redis Deployment of services/feature-store/deploy. It does not combine with the redis-secure component, which replaces the command.
+# Every write is fsynced once per second: at most one second of writes is lost on a crash.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - pvc.yaml
+patches:
+  - target: {kind: Deployment, name: feast-redis}
+    patch: |-
+      - op: replace
+        path: /spec/strategy
+        value: {type: Recreate}   # one ReadWriteOnce volume: the new pod cannot start while the old one holds it
+      - op: add
+        path: /spec/template/spec/securityContext/fsGroup
+        value: 1000
+      - op: add
+        path: /spec/template/spec/containers/0/command/-
+        value: --appendonly
+      - op: add
+        path: /spec/template/spec/containers/0/command/-
+        value: "yes"
+      - op: add
+        path: /spec/template/spec/containers/0/command/-
+        value: --appendfsync
+      - op: add
+        path: /spec/template/spec/containers/0/command/-
+        value: everysec
+      - op: add
+        path: /spec/template/spec/containers/0/command/-
+        value: --dir
+      - op: add
+        path: /spec/template/spec/containers/0/command/-
+        value: /data
+      - op: add
+        path: /spec/template/spec/containers/0/volumeMounts
+        value:
+          - {name: data, mountPath: /data}
+      - op: add
+        path: /spec/template/spec/volumes
+        value:
+          - {name: data, persistentVolumeClaim: {claimName: feast-redis-data}}

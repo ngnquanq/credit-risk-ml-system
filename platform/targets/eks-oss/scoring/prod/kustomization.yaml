@@ -1,0 +1,21 @@
+# Prod: IRSA annotation and ECR image names from the rendered Components (make target-eks-oss-render ENV=prod), and no static
+# AWS keys: the env entries that read key pairs from Secrets are removed, the pod uses the web identity of its ServiceAccount.
+# Scoring is a Knative Service (custom resource): its entries go by index in the env list; tests/unit/infra/test_eks_oss_target.py checks the indices.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../base
+components:
+  - ../../rendered/irsa
+  - ../../rendered/ecr-images
+patches:
+  - target: {group: serving.knative.dev, kind: Service, name: scoring}
+    patch: |-
+      - op: remove
+        path: /spec/template/spec/containers/0/env/16
+      - op: remove
+        path: /spec/template/spec/containers/0/env/15
+      - op: remove
+        path: /spec/template/spec/containers/0/env/9
+      - op: remove
+        path: /spec/template/spec/containers/0/env/8

@@ -68,3 +68,28 @@ def test_region_comes_from_argument_then_environment(monkeypatch):
 def test_endpoint_unset_means_real_aws(monkeypatch):
     monkeypatch.delenv("AWS_ENDPOINT_URL", raising=False)
     assert s3_client().meta.endpoint_url.endswith("amazonaws.com")
+
+
+def test_document_store_builds_an_http_client_from_aws_ca_bundle(monkeypatch, tmp_path):
+    from infrastructure.storage.documents import DocumentStore
+
+    monkeypatch.delenv("AWS_CA_BUNDLE", raising=False)
+    assert DocumentStore._http_client() is None
+    ca = tmp_path / "ca.pem"
+    ca.write_text("")
+    monkeypatch.setenv("AWS_CA_BUNDLE", str(ca))
+    client = DocumentStore._http_client()
+    assert client.connection_pool_kw["ca_certs"] == str(ca)
+    assert client.connection_pool_kw["cert_reqs"] == "CERT_REQUIRED"
+
+
+def test_document_store_uses_web_identity_only_without_static_keys(monkeypatch):
+    from types import SimpleNamespace
+
+    from infrastructure.storage.documents import DocumentStore
+
+    monkeypatch.delenv("AWS_WEB_IDENTITY_TOKEN_FILE", raising=False)
+    assert DocumentStore._credentials(SimpleNamespace(minio_access_key=None)) is None
+    monkeypatch.setenv("AWS_WEB_IDENTITY_TOKEN_FILE", "/var/run/secrets/eks.amazonaws.com/serviceaccount/token")
+    assert DocumentStore._credentials(SimpleNamespace(minio_access_key="key")) is None
+    assert DocumentStore._credentials(SimpleNamespace(minio_access_key=None)) is not None

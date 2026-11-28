@@ -1,0 +1,17 @@
+# Prod: the ExternalSecrets minus every static S3 key pair (IRSA replaces them), and api-secrets without MINIO_ACCESS_KEY and
+# MINIO_SECRET_KEY. The MinIO root secret goes too: prod has no MinIO.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../../foundation/external-secrets/secret-mappings
+patches:
+  - target: {kind: ExternalSecret, name: "minio-root-credentials|model-serving-minio-credentials|triton-models-reader|promoter-storage-writer|feast-registry-reader|model-bundles-reader|feast-registry-writer"}
+    patch: |-
+      $patch: delete
+      apiVersion: external-secrets.io/v1
+      kind: ExternalSecret
+      metadata: {name: ignored}
+  - target: {kind: ExternalSecret, name: api-secrets}
+    patch: |-
+      - {op: remove, path: /spec/data/2}
+      - {op: remove, path: /spec/data/1}

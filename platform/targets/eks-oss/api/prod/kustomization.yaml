@@ -1,0 +1,9 @@
+# Prod: IRSA annotation and ECR image names. The API reads no key pair: secret-mappings-prod leaves MINIO_ACCESS_KEY and
+# MINIO_SECRET_KEY out of api-secrets, so DocumentStore uses the web identity (AWS_WEB_IDENTITY_TOKEN_FILE) and boto3 the same for KMS.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../base
+components:
+  - ../../rendered/irsa
+  - ../../rendered/ecr-images

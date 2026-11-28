@@ -1,0 +1,10 @@
+output "region" { value = var.region }
+output "cluster_name" { value = module.eks.cluster_name }
+output "bucket_names" { value = module.storage.bucket_names }
+output "kms_aliases" { value = module.kms.aliases }
+output "kms_key_ids" { value = module.kms.key_ids }
+output "irsa_role_arns" { value = module.iam.role_arns }
+output "irsa_service_accounts" { value = module.iam.service_accounts }
+output "ecr_repository_urls" { value = module.ecr.repository_urls }
+output "secret_names" { value = module.secrets.secret_names }
+output "emulator_endpoint" { value = var.emulator_endpoint }

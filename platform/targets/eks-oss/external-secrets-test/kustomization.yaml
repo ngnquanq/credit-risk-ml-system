@@ -1,0 +1,9 @@
+# Test: External Secrets Operator pointed at the AWS Emulator. The ClusterSecretStore has no endpoint or CA field, so the
+# controller gets them from its environment (component emulator-endpoint; compatibility doc section 6).
+# Needs, from scripts/emulator-prepare.sh: Secret external-secrets/aws-credentials, ConfigMaps eso-aws-endpoints and emulator-ca.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../../foundation/external-secrets
+components:
+  - ../../../foundation/external-secrets/components/emulator-endpoint

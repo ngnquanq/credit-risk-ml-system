@@ -1,0 +1,10 @@
+# Target eks-oss, API: documents in S3 and personal-data keys in KMS. api-config comes from the rendered Component
+# (APP_PII_KEY_PROVIDER=kms, APP_PII_KMS_KEYS, APP_MINIO_SECURE, public URL, region).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: api-gateway
+resources:
+  - ../../../../../services/loan-api/deploy/api
+components:
+  - ../../rendered/shared-endpoints
+  - ../../rendered/api-config

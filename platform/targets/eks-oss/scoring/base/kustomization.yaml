@@ -1,0 +1,8 @@
+# Target eks-oss, scoring: object-store keys of shared-endpoints from the rendered Component.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: kserve
+resources:
+  - ../../../../../services/scoring/deploy
+components:
+  - ../../rendered/shared-endpoints

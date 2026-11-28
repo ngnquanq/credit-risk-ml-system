@@ -1,0 +1,6 @@
+# Prod only: gp3 volumes encrypted with the ebs key become the default StorageClass. The rendered kms_key_ids output has the key;
+# put it in storageclass.yaml (kmsKeyId) or leave it out to use the account's default EBS key.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - storageclass.yaml

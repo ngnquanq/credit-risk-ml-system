@@ -1,0 +1,22 @@
+# Test: trust the AWS Emulator CA (ConfigMap emulator-ca, key ca.crt, from scripts/emulator-prepare.sh).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../base
+patches:
+  - target: {kind: Deployment, name: promoter}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: promoter}
+      spec:
+        template:
+          spec:
+            volumes:
+              - {name: emulator-ca, configMap: {name: emulator-ca}}
+            containers:
+              - name: promoter
+                env:
+                  - {name: AWS_CA_BUNDLE, value: /etc/emulator-ca/ca.crt}
+                volumeMounts:
+                  - {name: emulator-ca, mountPath: /etc/emulator-ca, readOnly: true}

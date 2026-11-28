@@ -1,0 +1,161 @@
+# One IRSA role per Kubernetes ServiceAccount that talks to AWS. Policies are derived from
+# platform/ml/k8s/model-serving/provision-buckets.sh (reader and writer per bucket) and the bucket list in the storage module.
+variable "name_prefix" { type = string }
+variable "oidc_provider_arn" { type = string }
+variable "oidc_host" { type = string }
+variable "bucket_arns" {
+  type        = map(string)
+  description = "purpose -> bucket ARN"
+}
+variable "kms_key_arns" {
+  type        = map(string)
+  description = "purpose -> KMS key ARN (needs pii-kek, s3, secrets)"
+}
+variable "secrets_path_arn" {
+  type        = string
+  description = "ARN pattern of the Secrets Manager entries, arn:aws:secretsmanager:<region>:<account>:secret:crs/*"
+}
+
+locals {
+  # access: read = get and list, rw = read + put and delete (never bucket deletion)
+  s3_access = {
+    api-service  = { namespace = "api-gateway", sa = "api-service", buckets = { "loan-documents" = "rw" } }
+    promoter     = { namespace = "model-serving", sa = "promoter", buckets = { "triton-models" = "rw", "model-bundles" = "rw" } }
+    triton       = { namespace = "model-serving", sa = "triton", buckets = { "triton-models" = "read" } }
+    scoring      = { namespace = "kserve", sa = "scoring", buckets = { "model-bundles" = "read", "feast-registry" = "read" } }
+    monitoring   = { namespace = "kserve", sa = "monitoring", buckets = { "model-bundles" = "read" } }
+    feast-apply  = { namespace = "feature-registry", sa = "feast-apply", buckets = { "feast-registry" = "rw" } }
+    feast-stream = { namespace = "feature-registry", sa = "feast-stream", buckets = { "feast-registry" = "read" } }
+    flink        = { namespace = "data-services", sa = "flink", buckets = { "flink-state" = "rw" } }
+    mlflow       = { namespace = "model-registry", sa = "mlflow", buckets = { "mlflow" = "rw" } }
+    training     = { namespace = "training-data", sa = "training", buckets = { "training-data" = "rw" } }
+    clickhouse   = { namespace = "data-services", sa = "clickhouse", buckets = { "training-data" = "rw" } }
+    ops-db       = { namespace = "data-services", sa = "ops-db", buckets = { "pg-backups" = "rw" } }
+  }
+  s3_actions = {
+    read = ["s3:GetObject", "s3:GetObjectVersion"]
+    rw   = ["s3:GetObject", "s3:GetObjectVersion", "s3:PutObject", "s3:DeleteObject", "s3:AbortMultipartUpload", "s3:ListMultipartUploadParts"]
+  }
+  roles = merge(
+    local.s3_access,
+    { external-secrets = { namespace = "external-secrets", sa = "external-secrets", buckets = {} } },
+  )
+}
+
+data "aws_iam_policy_document" "trust" {
+  for_each = local.roles
+  statement {
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+    principals {
+      type        = "Federated"
+      identifiers = [var.oidc_provider_arn]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "${var.oidc_host}:sub"
+      values   = ["system:serviceaccount:${each.value.namespace}:${each.value.sa}"]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "${var.oidc_host}:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+  }
+}
+
+data "aws_iam_policy_document" "access" {
+  for_each = local.roles
+
+  dynamic "statement" {
+    for_each = each.value.buckets
+    content {
+      sid       = "Objects${replace(title(replace(statement.key, "-", " ")), " ", "")}"
+      actions   = local.s3_actions[statement.value]
+      resources = ["${var.bucket_arns[statement.key]}/*"]
+    }
+  }
+
+  dynamic "statement" {
+    for_each = each.value.buckets
+    content {
+      sid       = "List${replace(title(replace(statement.key, "-", " ")), " ", "")}"
+      actions   = ["s3:ListBucket", "s3:GetBucketLocation"]
+      resources = [var.bucket_arns[statement.key]]
+    }
+  }
+
+  # Objects are encrypted with the s3 key: readers need Decrypt, writers also GenerateDataKey.
+  dynamic "statement" {
+    for_each = length(each.value.buckets) == 0 ? [] : [1]
+    content {
+      sid       = "BucketKey"
+      actions   = contains(values(each.value.buckets), "rw") ? ["kms:Decrypt", "kms:GenerateDataKey"] : ["kms:Decrypt"]
+      resources = [var.kms_key_arns["s3"]]
+    }
+  }
+
+  # Personal data keys: the API wraps and unwraps data keys, only with an encryption context that names a field.
+  dynamic "statement" {
+    for_each = each.key == "api-service" ? [1] : []
+    content {
+      sid       = "PiiKek"
+      actions   = ["kms:Encrypt", "kms:Decrypt"]
+      resources = [var.kms_key_arns["pii-kek"]]
+      condition {
+        test     = "Null"
+        variable = "kms:EncryptionContext:field"
+        values   = ["false"]
+      }
+      condition {
+        test     = "ForAllValues:StringEquals"
+        variable = "kms:EncryptionContextKeys"
+        values   = ["field"]
+      }
+    }
+  }
+
+  dynamic "statement" {
+    for_each = each.key == "external-secrets" ? [1] : []
+    content {
+      sid       = "ReadPlatformSecrets"
+      actions   = ["secretsmanager:GetSecretValue", "secretsmanager:DescribeSecret"]
+      resources = [var.secrets_path_arn]
+    }
+  }
+
+  dynamic "statement" {
+    for_each = each.key == "external-secrets" ? [1] : []
+    content {
+      sid       = "DecryptPlatformSecrets"
+      actions   = ["kms:Decrypt"]
+      resources = [var.kms_key_arns["secrets"]]
+    }
+  }
+}
+
+resource "aws_iam_role" "this" {
+  for_each           = local.roles
+  name               = "${var.name_prefix}-${each.key}"
+  assume_role_policy = data.aws_iam_policy_document.trust[each.key].json
+}
+
+resource "aws_iam_policy" "this" {
+  for_each = local.roles
+  name     = "${var.name_prefix}-${each.key}"
+  policy   = data.aws_iam_policy_document.access[each.key].json
+}
+
+resource "aws_iam_role_policy_attachment" "this" {
+  for_each   = local.roles
+  role       = aws_iam_role.this[each.key].name
+  policy_arn = aws_iam_policy.this[each.key].arn
+}
+
+output "role_arns" {
+  value = { for k, v in aws_iam_role.this : k => v.arn }
+}
+
+output "service_accounts" {
+  description = "role key -> namespace/serviceaccount, for the kustomize annotation patch"
+  value       = { for k, v in local.roles : k => "${v.namespace}/${v.sa}" }
+}
