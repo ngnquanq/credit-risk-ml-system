@@ -1,0 +1,45 @@
+# Short-lived Triton (CPU) reading its model repository from the emulator S3. Separate from the running Triton.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: triton-probe
+  namespace: aws-probe
+spec:
+  restartPolicy: Never
+  initContainers:
+    # aws-sdk-cpp inside Triton ignores AWS_CA_BUNDLE; append the emulator CA to the system bundle instead.
+    - name: ca-bundle
+      image: crs/tritonserver-fil:26.10
+      imagePullPolicy: Never
+      command: ["sh", "-c", "cat /etc/ssl/certs/ca-certificates.crt /emu/ca.pem > /out/ca-certificates.crt"]
+      volumeMounts:
+        - {name: ca, mountPath: /emu, readOnly: true}
+        - {name: bundle, mountPath: /out}
+  containers:
+    - name: triton
+      image: crs/tritonserver-fil:26.10
+      imagePullPolicy: Never
+      command: ["/opt/tritonserver/bin/tritonserver"]
+      args:
+        - --model-repository=s3://https://192.168.49.50:9297/triton-models
+        - --model-control-mode=explicit
+        - --load-model=credit_risk
+        - --log-verbose=1
+      envFrom:
+        - secretRef: {name: emulator-env}
+      env:
+        - {name: AWS_DEFAULT_REGION, value: us-east-1}
+        - {name: AWS_CA_BUNDLE, value: /emu/ca.pem}
+        - {name: SSL_CERT_FILE, value: /emu/ca.pem}
+        - {name: CURL_CA_BUNDLE, value: /emu/ca.pem}
+      resources:
+        requests: {cpu: 250m, memory: 512Mi}
+        limits: {memory: 2Gi}
+      volumeMounts:
+        - {name: ca, mountPath: /emu, readOnly: true}
+        - {name: bundle, mountPath: /etc/ssl/certs/ca-certificates.crt, subPath: ca-certificates.crt, readOnly: true}
+  volumes:
+    - name: bundle
+      emptyDir: {}
+    - name: ca
+      configMap: {name: emulator-ca}

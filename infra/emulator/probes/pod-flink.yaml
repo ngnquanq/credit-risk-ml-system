@@ -1,0 +1,16 @@
+# PyFlink mini-cluster probe using the repo's flink-pyflink image (already in the Minikube daemon).
+apiVersion: v1
+kind: Pod
+metadata:
+  name: flink-probe
+  namespace: aws-probe
+spec:
+  restartPolicy: Never
+  containers:
+    - name: flink
+      image: flink-pyflink:dev
+      imagePullPolicy: Never
+      command: ["sleep", "1800"]
+      resources:
+        requests: {cpu: 250m, memory: 512Mi}
+        limits: {memory: 2Gi}

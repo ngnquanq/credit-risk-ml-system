@@ -1,0 +1,6 @@
+boto3==1.35.99
+minio==7.2.0
+confluent-kafka==2.5.3
+kafka-python==2.0.2
+redis==5.2.1
+psycopg2-binary==2.9.10

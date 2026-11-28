@@ -1,0 +1,4 @@
+# Throwaway spike scripts: keep only the correctness rules.
+[lint]
+select = ["F"]
+ignore = ["F841"]

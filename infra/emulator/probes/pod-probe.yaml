@@ -1,0 +1,32 @@
+# In-cluster probe pod. Namespace aws-probe is created and deleted by the spike; credentials and CA are
+# injected from a Secret and a ConfigMap built from the emulator's own files (no values in this repo).
+apiVersion: v1
+kind: Pod
+metadata:
+  name: probe
+  namespace: aws-probe
+spec:
+  restartPolicy: Never
+  containers:
+    - name: probe
+      image: python:3.12.7-slim
+      command: ["sleep", "3600"]
+      env:
+        - {name: AWS_ENDPOINT_URL, value: "https://192.168.49.50:9297"}
+        - {name: AWS_CA_BUNDLE, value: /emu/ca.pem}
+        - {name: AWS_SHARED_CREDENTIALS_FILE, value: /creds/credentials}
+        - {name: AWS_DEFAULT_REGION, value: us-east-1}
+      resources:
+        requests: {cpu: 100m, memory: 128Mi}
+        limits: {memory: 512Mi}
+      volumeMounts:
+        - {name: ca, mountPath: /emu, readOnly: true}
+        - {name: creds, mountPath: /creds, readOnly: true}
+        - {name: probes, mountPath: /probes, readOnly: true}
+  volumes:
+    - name: ca
+      configMap: {name: emulator-ca}
+    - name: creds
+      secret: {secretName: emulator-creds}
+    - name: probes
+      configMap: {name: probe-scripts}
