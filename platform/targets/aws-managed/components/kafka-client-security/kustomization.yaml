@@ -1,0 +1,13 @@
+# Kafka clients (consumers, recorder, Feast, Flink submit jobs, topic bootstrap, monitoring) speak SASL/SCRAM-SHA-512 over TLS to MSK.
+# The pods read this ConfigMap with an optional envFrom (libs/transport_security/kafka_security.py); the credentials come from the
+# Secret kafka-client-credentials that External Secrets makes. MSK's certificate is signed by a public CA, so no CA path is set
+# (test adds the emulator CA with ../kafka-emulator-ca). Include it from an overlay that sets `namespace:`.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+generatorOptions:
+  disableNameSuffixHash: true
+configMapGenerator:
+  - name: kafka-client-security
+    literals:
+      - KAFKA_SECURITY_PROTOCOL=SASL_SSL
+      - KAFKA_SASL_MECHANISM=SCRAM-SHA-512

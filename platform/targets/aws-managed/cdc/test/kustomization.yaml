@@ -1,0 +1,10 @@
+# Test: Debezium Connect on the emulator MSK (SASL/SCRAM over TLS) and the in-cluster PostgreSQL (replication mode alter-role).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: data-services
+resources:
+  - ../../../../foundation/integration/cdc
+components:
+  - ../../rendered/managed-endpoints
+  - ../../rendered/cdc-config
+  - ../../../../foundation/integration/cdc/components/kafka-auth

@@ -1,0 +1,8 @@
+# Every namespace's shared-endpoints ConfigMap: target eks-oss's object-store keys (S3) plus the managed services
+# (rendered/managed-endpoints: MSK in test). Pods read the ConfigMap at start: restart them after applying.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../../eks-oss/shared-config
+components:
+  - ../../rendered/managed-endpoints

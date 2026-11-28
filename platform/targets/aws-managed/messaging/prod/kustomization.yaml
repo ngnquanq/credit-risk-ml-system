@@ -1,0 +1,12 @@
+# The topic bootstrap Job (AdminClient; MSK has auto-creation off) with SASL/SCRAM over TLS and the replication factor of the
+# cluster. Only this Job is taken from the message-broker folder: the Kafka brokers, Schema Registry and Kafka UI are not deployed here.
+# Build with kubectl kustomize --load-restrictor LoadRestrictionsNone (the manifest is a single file outside this folder).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: data-services
+resources:
+  - ../../../../foundation/integration/message-broker/04-kafka-init.yaml
+components:
+  - ../../rendered/managed-endpoints
+  - ../../rendered/kafka-topics
+  - ../../components/kafka-client-security

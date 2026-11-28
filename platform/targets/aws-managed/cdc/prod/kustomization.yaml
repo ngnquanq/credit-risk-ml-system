@@ -1,0 +1,12 @@
+# Prod: Debezium Connect (still a Deployment on EKS) on MSK (SASL/SCRAM over TLS) and RDS (CDC_REPLICATION_MODE=rds, so the CDC
+# role gets GRANT rds_replication). ops-postgres is an ExternalName Service to the RDS address, for the CDC role Job that connects by that name.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: data-services
+resources:
+  - ../../../../foundation/integration/cdc
+components:
+  - ../../rendered/managed-endpoints
+  - ../../rendered/cdc-config
+  - ../../rendered/ops-postgres
+  - ../../../../foundation/integration/cdc/components/kafka-auth

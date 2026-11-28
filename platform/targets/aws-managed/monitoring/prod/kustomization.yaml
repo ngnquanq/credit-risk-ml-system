@@ -1,0 +1,10 @@
+# Prod: target eks-oss's monitoring overlay with Kafka on MSK (SASL/SCRAM over TLS).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: kserve
+resources:
+  - ../../../eks-oss/monitoring/prod
+components:
+  - ../../rendered/managed-endpoints
+  - ../../components/kafka-client-security
+  - ../../components/kserve-kafka-credentials

@@ -1,0 +1,11 @@
+# Test only: the brokers of the AWS Emulator MSK present the emulator CA. The pods mount ConfigMap kafka-ca (key ca.crt) at
+# /etc/kafka-ca; `make k8s-target-aws-managed ENV=test` fills it with the emulator CA. Prod uses the system store.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+generatorOptions:
+  disableNameSuffixHash: true
+configMapGenerator:
+  - name: kafka-client-security
+    behavior: merge
+    literals:
+      - KAFKA_SSL_CA_LOCATION=/etc/kafka-ca/ca.crt

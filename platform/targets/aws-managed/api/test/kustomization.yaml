@@ -1,0 +1,9 @@
+# Test: target eks-oss's API overlay (S3, KMS, emulator CA). The database stays the in-cluster PostgreSQL (the emulator's RDS
+# cannot run the schema), so there is no TLS setting here.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: api-gateway
+resources:
+  - ../../../eks-oss/api/test
+components:
+  - ../../rendered/managed-endpoints

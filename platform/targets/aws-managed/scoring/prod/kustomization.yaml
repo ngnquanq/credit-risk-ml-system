@@ -1,0 +1,11 @@
+# Prod: target eks-oss's scoring overlay with Kafka on MSK and Redis on ElastiCache (TLS, AUTH).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: kserve
+resources:
+  - ../../../eks-oss/scoring/prod
+components:
+  - ../../rendered/managed-endpoints
+  - ../../../../ml/k8s/knative/components/kafka-auth
+  - ../../components/redis-tls-scoring
+  - ../../components/kserve-redis-auth

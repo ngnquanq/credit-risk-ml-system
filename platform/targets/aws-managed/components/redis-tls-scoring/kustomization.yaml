@@ -1,0 +1,11 @@
+# Prod: scoring talks TLS and AUTH to ElastiCache. The pod reads ConfigMap feast-redis-client (FEAST_REDIS_SSL, FEAST_REDIS_CA_CERTS)
+# and Secret feast-redis-auth (see ../kserve-redis-auth); the host is FEAST_REDIS_HOST of shared-endpoints. System CA store.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+generatorOptions:
+  disableNameSuffixHash: true
+configMapGenerator:
+  - name: feast-redis-client
+    literals:
+      - FEAST_REDIS_SSL=true
+      - FEAST_REDIS_CA_CERTS=

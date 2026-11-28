@@ -1,0 +1,25 @@
+# Copy to prod.tfvars (not committed) and fill in. Real AWS: never apply from a laptop without the release checklist.
+# Export TF_VAR_rds_master_password first (the same value as OPS_DB_PASSWORD for put_secrets.py).
+region             = "us-east-1"
+azs                = ["us-east-1a", "us-east-1b", "us-east-1c"]
+bucket_prefix      = "<organisation>-crs" # S3 names are global
+fixed_bucket_names = false
+enable_eks_addons  = true
+# endpoint_public_access = false   # reach the API server through a VPN or bastion
+
+# RDS for PostgreSQL 15, Multi-AZ, deletion protection, final snapshot on destroy.
+rds_instance_class        = "db.m6g.large"
+rds_allocated_storage     = 100
+rds_multi_az              = true
+rds_backup_retention_days = 14
+rds_deletion_protection   = true
+rds_skip_final_snapshot   = false
+
+# MSK: three brokers in three zones (replication factor 3, min.insync.replicas 2).
+msk_broker_count  = 3
+msk_instance_type = "kafka.m5.large"
+msk_volume_gb     = 200
+
+# ElastiCache: primary plus one replica in another zone, automatic failover.
+redis_node_type          = "cache.r6g.large"
+redis_num_cache_clusters = 2

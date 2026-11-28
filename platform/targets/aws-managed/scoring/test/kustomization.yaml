@@ -1,0 +1,10 @@
+# Test: target eks-oss's scoring overlay with the Knative KafkaSource and KafkaSinks on MSK (SASL/SCRAM over TLS; the CA is in
+# Secret knative-kafka-auth, key ca.crt). Redis stays the in-cluster one.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: kserve
+resources:
+  - ../../../eks-oss/scoring/test
+components:
+  - ../../rendered/managed-endpoints
+  - ../../../../ml/k8s/knative/components/kafka-auth

@@ -1,0 +1,35 @@
+# Prod: Feast talks TLS and AUTH to ElastiCache. FEAST_REDIS_PASSWORD comes from the Secret feast-redis-auth (External Secrets,
+# crs/feature-registry/feast-redis-auth, written by Terraform). ElastiCache's certificate is signed by a public CA, so
+# FEAST_REDIS_CA_CERTS stays empty (system store). The host and port are in feast-store-config (rendered managed-endpoints) and
+# FEAST_REDIS_HOST of shared-endpoints. Database 0 (online store) and 1 (readiness coordination) both exist on non-cluster Redis.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - target: {kind: ConfigMap, name: feast-config}
+    patch: |-
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: feast-config
+      data:
+        FEAST_REDIS_SSL: "true"
+        FEAST_REDIS_CA_CERTS: ""
+  # No in-cluster Redis: the Deployment, its Service and the volume of target A are not part of this target.
+  - target: {kind: Deployment, name: feast-redis}
+    patch: |-
+      $patch: delete
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: feast-redis}
+  - target: {kind: Service, name: feast-redis}
+    patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: Service
+      metadata: {name: feast-redis}
+  - target: {kind: PersistentVolumeClaim, name: feast-redis-data}
+    patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: PersistentVolumeClaim
+      metadata: {name: feast-redis-data}

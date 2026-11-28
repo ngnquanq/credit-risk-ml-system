@@ -32,10 +32,15 @@ spec:
             - name: CDC_REPLICATION_MODE
               valueFrom:
                 configMapKeyRef: {name: cdc-config, key: CDC_REPLICATION_MODE, optional: true}
+            # disable (in-cluster) or require / verify-full (RDS with rds.force_ssl=1)
+            - name: CDC_DB_SSLMODE
+              valueFrom:
+                configMapKeyRef: {name: cdc-config, key: CDC_DB_SSLMODE, optional: true}
           command:
             - sh
             - -ec
             - |
+              export PGSSLMODE="${CDC_DB_SSLMODE:-prefer}"
               case "${CDC_REPLICATION_MODE:-alter-role}" in
                 alter-role) export CDC_ROLE_ATTRS="LOGIN REPLICATION" CDC_REPLICATION_SQL="SELECT 1" ;;
                 rds) export CDC_ROLE_ATTRS="LOGIN" CDC_REPLICATION_SQL="GRANT rds_replication TO debezium_cdc" ;;

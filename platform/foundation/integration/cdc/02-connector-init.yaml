@@ -33,6 +33,7 @@ data:
         \"slot.name\": \"${CDC_SLOT_NAME}\",
         \"table.include.list\": \"public.loan_applications\",
         \"snapshot.mode\": \"${CDC_SNAPSHOT_MODE}\",
+        \"database.sslmode\": \"${CDC_DB_SSLMODE:-disable}\",
         \"decimal.handling.mode\": \"double\"
       }"
 

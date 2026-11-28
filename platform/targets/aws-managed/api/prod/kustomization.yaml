@@ -1,0 +1,17 @@
+# Prod: target eks-oss's API overlay (S3, KMS, IRSA, ECR images) with RDS: OPS_DB_HOST from shared-endpoints is the RDS address,
+# TLS is required (rds.force_ssl=1). verify-full needs the RDS CA bundle in APP_OPS_DB_SSLROOTCERT: open item in the README.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: api-gateway
+resources:
+  - ../../../eks-oss/api/prod
+components:
+  - ../../rendered/managed-endpoints
+patches:
+  - target: {kind: ConfigMap, name: api-config}
+    patch: |-
+      apiVersion: v1
+      kind: ConfigMap
+      metadata: {name: api-config}
+      data:
+        APP_OPS_DB_SSLMODE: "require"

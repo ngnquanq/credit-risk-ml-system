@@ -1,0 +1,11 @@
+# Test: the Flink deployment and the two submit jobs of the repository (state stays on the pod volume) with Kafka on MSK.
+# Not applied on the lab: the running jobs are not resubmitted.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: data-services
+resources:
+  - ../../../../../services/stream-features/deploy
+components:
+  - ../../rendered/managed-endpoints
+  - ../../components/kafka-client-security
+  - ../../components/kafka-emulator-ca

@@ -1,0 +1,9 @@
+# Prod: query-service consumers (bureau and feature) with Kafka on MSK (SASL/SCRAM over TLS).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: data-services
+resources:
+  - ../../../../../services/loan-api/deploy/consumers
+components:
+  - ../../rendered/managed-endpoints
+  - ../../components/kafka-client-security

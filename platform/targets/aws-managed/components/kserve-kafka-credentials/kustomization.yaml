@@ -1,0 +1,7 @@
+# The monitoring CronJob in kserve reads the Secret kafka-client-credentials; the shared mappings make it in data-services,
+# api-gateway and feature-registry only. This one reads the credentials of the kserve SCRAM user that Terraform stores in
+# crs/kserve/knative-kafka-auth (the same user the Knative KafkaSource and KafkaSinks use).
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - external-secret.yaml

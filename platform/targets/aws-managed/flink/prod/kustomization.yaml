@@ -1,0 +1,10 @@
+# Prod: target eks-oss's Flink overlay (S3 checkpoints, IRSA, start from the group offsets) with Kafka on MSK.
+# The jobs read the group offsets because the topic offsets of the in-cluster Kafka mean nothing on MSK: a first start reads from earliest.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: data-services
+resources:
+  - ../../../eks-oss/flink
+components:
+  - ../../rendered/managed-endpoints
+  - ../../components/kafka-client-security

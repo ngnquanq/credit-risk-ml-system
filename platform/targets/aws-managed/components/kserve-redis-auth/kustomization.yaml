@@ -1,0 +1,5 @@
+# Prod: the Redis token for scoring in kserve (the shared mapping makes it in feature-registry only).
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - external-secret.yaml
