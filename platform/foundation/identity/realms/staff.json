@@ -25,7 +25,7 @@
   "attributes": {
     "acr.loa.map": "{\"mfa\":2}"
   },
-  "passwordPolicy": "length(12) and notUsername and passwordHistory(5)",
+  "passwordPolicy": "length(12) and maxLength(64) and notUsername and passwordHistory(5) and passwordBlacklist(common-passwords.txt)",
   "roles": {
     "realm": [
       {

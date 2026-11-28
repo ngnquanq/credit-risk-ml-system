@@ -16,6 +16,7 @@ services:
     volumes:
       - ./.generated/realms:/opt/keycloak/data/import:ro
       - ../../platform/foundation/identity/themes/crs-lending:/opt/keycloak/themes/crs-lending:ro
+      - ../../platform/foundation/identity/password-blocklist:/opt/keycloak/data/password-blacklists:ro
 
   postgres:
     image: postgres:16.4

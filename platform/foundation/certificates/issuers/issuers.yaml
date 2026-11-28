@@ -1,0 +1,40 @@
+# Internal certificate authority (W1, ADR-0022). Three steps, all ECDSA P-256:
+#   1. crs-selfsigned-bootstrap  a self-signed issuer that only signs the root CA certificate below
+#   2. crs-internal-ca-root      the root CA certificate (2 years, renewed 60 days before it expires)
+#   3. crs-internal-ca           the issuer every service certificate uses
+# Lab and dev only: the root key lives in a Secret (cert-manager/crs-internal-ca-root). On a cloud the issuer is replaced
+# by ACME for public names and a managed private CA for internal ones (docs/security/key-management.md).
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: crs-selfsigned-bootstrap
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: crs-internal-ca-root
+  namespace: cert-manager
+spec:
+  isCA: true
+  commonName: crs-internal-ca
+  secretName: crs-internal-ca-root
+  duration: 17520h      # 2 years (SP 800-57 Table 1 allows 1 to 3 years for a signing key)
+  renewBefore: 1440h    # 60 days
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  issuerRef:
+    name: crs-selfsigned-bootstrap
+    kind: ClusterIssuer
+    group: cert-manager.io
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: crs-internal-ca
+spec:
+  ca:
+    secretName: crs-internal-ca-root

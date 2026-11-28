@@ -90,6 +90,7 @@ spec:
           volumeMounts:
             - {name: realms, mountPath: /opt/keycloak/data/import, readOnly: true}
             - {name: login-theme, mountPath: /opt/keycloak/themes/crs-lending, readOnly: true}
+            - {name: password-blocklist, mountPath: /opt/keycloak/data/password-blacklists, readOnly: true}
       volumes:
         - name: login-theme
           configMap:
@@ -102,6 +103,9 @@ spec:
               - {key: be-vietnam-pro-vietnamese-600-normal.woff2, path: login/resources/be-vietnam-pro-vietnamese-600-normal.woff2}
               - {key: crs-login.css, path: login/resources/crs-login.css}
               - {key: crs-mark.svg, path: login/resources/crs-mark.svg}
+        - name: password-blocklist
+          configMap:
+            name: keycloak-password-blocklist   # make k8s-identity creates it from password-blocklist/common-passwords.txt
         - name: realms
           configMap:
             name: keycloak-realms   # make k8s-identity creates it from realms/*.json
@@ -125,6 +129,9 @@ metadata:
     nginx.ingress.kubernetes.io/limit-rps: "10"
 spec:
   ingressClassName: nginx
+  tls:
+    - hosts: [replaced-by-kustomize-from-AUTH_HOST]   # filled from AUTH_HOST, like the rule host below
+      secretName: auth-tls                           # issued by cert-manager (03-certificate.yaml)
   rules:
     - host: auth.credit.local
       http:

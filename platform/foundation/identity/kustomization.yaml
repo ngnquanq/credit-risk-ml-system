@@ -1,0 +1,17 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# What `make k8s-identity` applies for Keycloak itself (the realm and theme ConfigMaps are made by the target).
+# The login host comes from AUTH_HOST in the public-hosts ConfigMap: the Ingress host, its tls host and the certificate name.
+resources:
+  - 00-namespace.yaml
+  - 01-keycloak-db.yaml
+  - 02-keycloak.yaml
+  - 03-certificate.yaml
+  - ../../config/namespaces/identity
+replacements:
+  - source: {kind: ConfigMap, name: public-hosts, namespace: identity, fieldPath: data.AUTH_HOST}
+    targets:
+      - select: {kind: Ingress, name: keycloak}
+        fieldPaths: [spec.rules.0.host, spec.tls.0.hosts.0]
+      - select: {kind: Certificate, name: auth-tls}
+        fieldPaths: [spec.dnsNames.0]

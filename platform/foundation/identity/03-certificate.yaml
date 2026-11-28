@@ -1,0 +1,23 @@
+# TLS certificate for the login host, issued by the internal CA (W1, ADR-0022). The ingress serves it from Secret auth-tls.
+# dnsNames holds a placeholder: kustomize fills it from AUTH_HOST in the public-hosts ConfigMap (same as the Ingress host),
+# so apply this through a kustomization (platform/foundation/identity, or an environment overlay), never with kubectl -f.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: auth-tls
+  namespace: identity
+spec:
+  secretName: auth-tls
+  duration: 2160h      # 90 days
+  renewBefore: 720h    # 30 days
+  dnsNames:
+    - replaced-by-kustomize-from-AUTH_HOST
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  usages: [digital signature, server auth]
+  issuerRef:
+    name: crs-internal-ca
+    kind: ClusterIssuer
+    group: cert-manager.io

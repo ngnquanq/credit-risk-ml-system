@@ -6,6 +6,7 @@ resources:
   - ../../foundation/identity/00-namespace.yaml
   - ../../foundation/identity/01-keycloak-db.yaml
   - ../../foundation/identity/02-keycloak.yaml
+  - ../../foundation/identity/03-certificate.yaml
   - ../../../portals/deploy
   - ../../config/namespaces/identity
   - ../../../services/loan-api/deploy/decision-recorder
@@ -33,4 +34,6 @@ replacements:
   - source: {kind: ConfigMap, name: public-hosts, namespace: portals, fieldPath: data.STAFF_HOST}
     targets: [{select: {kind: Ingress, name: staff-portal}, fieldPaths: [spec.rules.0.host]}]
   - source: {kind: ConfigMap, name: public-hosts, namespace: identity, fieldPath: data.AUTH_HOST}
-    targets: [{select: {kind: Ingress, name: keycloak}, fieldPaths: [spec.rules.0.host]}]
+    targets:
+      - {select: {kind: Ingress, name: keycloak}, fieldPaths: [spec.rules.0.host, spec.tls.0.hosts.0]}
+      - {select: {kind: Certificate, name: auth-tls}, fieldPaths: [spec.dnsNames.0]}

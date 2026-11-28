@@ -183,11 +183,12 @@ k8s-identity-secrets: ## Create Keycloak secrets from environment variables (nev
 	@kubectl create secret generic keycloak-db-credentials -n identity --type=kubernetes.io/basic-auth --from-literal=username=keycloak --from-literal=password="$(KEYCLOAK_DB_PASSWORD)" --dry-run=client -o yaml | kubectl apply -f -
 	@kubectl create secret generic keycloak-clients -n identity --from-literal=staff-portal="$(STAFF_PORTAL_CLIENT_SECRET)" --from-literal=applicant-portal="$(APPLICANT_PORTAL_CLIENT_SECRET)" --from-literal=decision-recorder="$(DECISION_RECORDER_CLIENT_SECRET)" --dry-run=client -o yaml | kubectl apply -f -
 
-k8s-identity: k8s-identity-secrets ## Deploy Keycloak with the staff and customers realms (E11)
+k8s-identity: k8s-identity-secrets k8s-certificates ## Deploy Keycloak with the staff and customers realms (E11)
 	kubectl apply -f platform/foundation/identity/01-keycloak-db.yaml
 	kubectl create configmap keycloak-realms -n identity --from-file=platform/foundation/identity/realms/ --dry-run=client -o yaml | kubectl apply -f -
+	kubectl create configmap keycloak-password-blocklist -n identity --from-file=common-passwords.txt=platform/foundation/identity/password-blocklist/common-passwords.txt --dry-run=client -o yaml | kubectl apply -f -
 	kubectl create configmap keycloak-login-theme -n identity --from-file=platform/foundation/identity/themes/crs-lending/login/theme.properties --from-file=platform/foundation/identity/themes/crs-lending/login/resources/ --dry-run=client -o yaml | kubectl apply -f -
-	kubectl apply -f platform/foundation/identity/02-keycloak.yaml
+	kubectl apply -k platform/foundation/identity/
 	kubectl rollout status statefulset/keycloak -n identity --timeout=300s
 
 .PHONY: k8s-cdc
@@ -426,6 +427,12 @@ k8s-cert-manager: ## Install the shared cert-manager controller and CRDs
 	kubectl apply -f platform/foundation/certificates/cert-manager.yaml
 	kubectl wait --for=condition=established --timeout=120s crd/certificates.cert-manager.io crd/issuers.cert-manager.io crd/clusterissuers.cert-manager.io
 	kubectl rollout status --timeout=600s deployment/cert-manager-webhook -n cert-manager
+
+.PHONY: k8s-certificates
+k8s-certificates: k8s-cert-manager ## Create the internal CA (root certificate and the crs-internal-ca issuer)
+	kubectl apply -k platform/foundation/certificates/issuers/
+	kubectl wait --for=condition=Ready --timeout=120s certificate/crs-internal-ca-root -n cert-manager
+	kubectl wait --for=condition=Ready --timeout=120s clusterissuer/crs-internal-ca
 
 k8s-kserve: k8s-cert-manager ## Deploy KServe for model serving infrastructure
 	@echo "Deploying KServe (CRDs + main components)..."

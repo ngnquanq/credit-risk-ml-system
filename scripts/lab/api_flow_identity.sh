@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 # LAB ONLY. Prepare a lab cluster so scripts/e2e/api_flow.py can call the Loan API as an applicant.
-#   up    self-signed certificate for the auth host, the API trusts it and resolves the host, a test applicant,
+#   up    the API trusts the internal CA that signed the auth host's certificate and resolves the host, a test applicant,
 #         password grant on the portal client, and an access token written to $TOKEN_FILE (mode 600)
 #   down  password grant off again, token file removed
-# Needs kubectl, openssl, python3 and these in the environment: APPLICANT_PORTAL_CLIENT_SECRET.
+# down keeps the API's CA trust and host alias on purpose: the API needs them to fetch the signing keys from the auth host
+# for every token, not only for this test, so removing them would break token validation in the lab.
+# The certificate is made by cert-manager (Certificate identity/auth-tls, ADR-0022); this script no longer creates keys.
+# Needs kubectl, openssl (to decode base64), python3 and these in the environment: APPLICANT_PORTAL_CLIENT_SECRET.
 # The applicant's password is generated into ~/crs-lab-user.env the first time. Nothing secret is printed.
 set -euo pipefail
 
@@ -21,16 +24,17 @@ up() {
   [ -f "$USER_ENV" ] || python3 -c "import secrets; print('export LAB_APPLICANT_PASSWORD=' + secrets.token_urlsafe(18))" > "$USER_ENV"
   set -a; . "$USER_ENV"; set +a
 
-  # 1. TLS for the auth host: the API fetches signing keys from https://$AUTH_HOST/...
-  dir="$(mktemp -d)"; trap 'rm -rf "$dir"' RETURN
-  if ! kubectl get secret auth-tls -n identity -o jsonpath='{.data.tls\.crt}' | openssl base64 -d -A > "$dir/crt" ||
-     ! openssl x509 -in "$dir/crt" -noout -checkend 86400 >/dev/null 2>&1 ||
-     ! openssl verify -CAfile "$dir/crt" -verify_hostname "$AUTH_HOST" "$dir/crt" >/dev/null 2>&1; then
-    openssl req -x509 -newkey rsa:2048 -nodes -days 30 -keyout "$dir/key" -out "$dir/crt" -subj "/CN=$AUTH_HOST" -addext "subjectAltName=DNS:$AUTH_HOST" 2>/dev/null
-    kubectl create secret tls auth-tls -n identity --cert="$dir/crt" --key="$dir/key" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  # 1. TLS for the auth host: cert-manager issues Certificate identity/auth-tls from the internal CA (make k8s-certificates,
+  #    make k8s-identity); the Ingress already points at Secret auth-tls. The API trusts the CA (ca.crt), not the leaf,
+  #    so a renewed leaf needs no change here.
+  if ! kubectl wait --for=condition=Ready --timeout=180s certificate/auth-tls -n identity >/dev/null 2>&1; then
+    echo "Certificate identity/auth-tls is not Ready. Run: make k8s-identity (it creates the internal CA first)" >&2
+    return 1
   fi
-  kubectl create secret generic auth-ca -n api-gateway --from-file=ca.crt="$dir/crt" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-  kubectl patch ingress keycloak -n identity --type=json -p "[{\"op\":\"add\",\"path\":\"/spec/tls\",\"value\":[{\"hosts\":[\"$AUTH_HOST\"],\"secretName\":\"auth-tls\"}]}]" >/dev/null
+  dir="$(mktemp -d)"; trap 'rm -rf "$dir"' RETURN
+  kubectl get secret auth-tls -n identity -o jsonpath='{.data.ca\.crt}' | openssl base64 -d -A > "$dir/ca.crt"
+  [ -s "$dir/ca.crt" ] || { echo "Secret identity/auth-tls has no ca.crt" >&2; return 1; }
+  kubectl create secret generic auth-ca -n api-gateway --from-file=ca.crt="$dir/ca.crt" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   ip="$(kubectl get svc ingress-nginx-controller -n ingress-nginx -o jsonpath='{.spec.clusterIP}')"
   kubectl patch deployment api-service -n api-gateway --patch "$(cat <<YAML
 spec:

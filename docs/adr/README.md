@@ -45,6 +45,7 @@ Sections follow Richards and Ford (*Fundamentals of Software Architecture*, the 
 | [0016](0016-training-data-lineage-and-reproducible-models.md) | Every model run records where its data came from; the data is kept only for models that serve | Proposed |
 | [0017](0017-platform-foundation-layout.md) | `platform/foundation` holds what everything else runs on; service deployment config sits with the service | Accepted |
 | [0018](0018-serve-the-model-with-triton.md) | Serve the model with Triton; the model is data, not an image | Accepted |
+| [0022](0022-key-and-certificate-management.md) | Key and certificate management: internal CA, cryptoperiods, NIST-aligned password policy | Proposed |
 
 ## By epic (pilot)
 

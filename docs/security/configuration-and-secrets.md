@@ -95,3 +95,5 @@ For this repository the smallest change is an operator that creates the Secrets 
 - Rotation then becomes a change in the secret manager. A pod only sees a new value after it restarts, unless the secret is mounted as a file.
 
 This part is a design. Nothing here has been run against a cluster or a secret manager.
+
+Keys, certificates and compromise recovery: [key management](key-management.md), [runbook](key-compromise-runbook.md), [NIST mapping](nist-control-mapping.md).

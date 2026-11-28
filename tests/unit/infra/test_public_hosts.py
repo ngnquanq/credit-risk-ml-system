@@ -46,3 +46,26 @@ def test_every_overlay_that_changes_hosts_changes_all_of_them():
         text = (ROOT / f"platform/environments/{env}/kustomization.yaml").read_text()
         for key in HOSTS:
             assert f"/data/{key}" in text, f"the {env} overlay does not set {key}"
+
+
+def _docs(path: str) -> list[dict]:
+    return [d for d in yaml.safe_load_all((ROOT / path).read_text()) if d]
+
+
+def test_login_certificate_and_ingress_tls_take_the_host_from_auth_host():
+    """The Certificate dnsNames and the Ingress tls host are placeholders that kustomize replaces from AUTH_HOST."""
+    cert = next(d for d in _docs("platform/foundation/identity/03-certificate.yaml") if d["kind"] == "Certificate")
+    ingress = next(d for d in _docs("platform/foundation/identity/02-keycloak.yaml") if d["kind"] == "Ingress")
+    for value in cert["spec"]["dnsNames"] + ingress["spec"]["tls"][0]["hosts"]:
+        assert value not in HOSTS.values() and value.startswith("replaced-by-kustomize")
+    assert ingress["spec"]["tls"][0]["secretName"] == cert["spec"]["secretName"] == "auth-tls"
+
+    for path in ("platform/foundation/identity", "platform/environments/dev", "platform/environments/uat"):
+        k = yaml.safe_load((ROOT / path / "kustomization.yaml").read_text())
+        targets = {}
+        for r in k["replacements"]:
+            if r["source"].get("fieldPath") == "data.AUTH_HOST":
+                for t in r["targets"]:
+                    targets[t["select"]["kind"]] = t["fieldPaths"]
+        assert "spec.dnsNames.0" in targets["Certificate"], path
+        assert "spec.tls.0.hosts.0" in targets["Ingress"], path
