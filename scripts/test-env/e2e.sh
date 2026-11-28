@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# TEST ONLY. End-to-end check of the test environment: api_flow.py plus the functional checks of the load test.
+# Prints a JSON summary on stdout (progress goes to stderr) and exits non-zero when any check fails.
+# Exit codes: 0 all passed, 1 a check failed, 3 Flink has no running jobs (nothing submitted).
+set -uo pipefail
+. "$(dirname "$0")/lib.sh"
+require_test_env
+HERE="$(dirname "$0")"
+PYTHON="${PYTHON:-$(command -v python3 || command -v python)}"
+TOKEN_FILE="${TOKEN_FILE:-$HOME/.crs-e2e-token}"; export TOKEN_FILE
+WORK="$(mktemp -d)"; chmod 700 "$WORK"
+PF_API=""; PF_S3=""
+cleanup() {
+  [ -n "$PF_API" ] && kill "$PF_API" 2>/dev/null
+  bash "$ROOT/scripts/lab/api_flow_identity.sh" down >&2 || warn "api_flow_identity.sh down failed: run it by hand"
+  rm -rf "$WORK"
+}
+trap cleanup EXIT
+exec 3>&1; exec 1>&2   # progress to stderr, JSON to fd 3
+
+jobs="$(flink_running_jobs)"
+if [ "$jobs" = 0 ]; then
+  flink_user_step
+  echo '{"passed": false, "reason": "flink has no running jobs", "checks": []}' >&3
+  exit 3
+fi
+
+log "api_flow_identity.sh up"
+# Topic names come from the contract file (tests/unit/infra/test_topics.py forbids writing them out here).
+topic() { sed -n "s/^$1=//p" "$ROOT/contracts/topics/topics.env"; }
+TOPIC_READY="$(topic TOPIC_FEATURE_READY)"; TOPIC_DLQ="$(topic TOPIC_ENRICHMENT_DLQ)"
+[ -n "$TOPIC_READY" ] && [ -n "$TOPIC_DLQ" ] || die "topic names not found in contracts/topics/topics.env"
+
+bash "$ROOT/scripts/lab/api_flow_identity.sh" up || die "api_flow_identity.sh up failed"
+
+T0="$(ops_sql "select to_char(now() at time zone 'utc', 'YYYY-MM-DD HH24:MI:SS.US')")"
+FR0="$(topic_end_offset "$TOPIC_READY")"
+DLQ0="$(topic_end_offset "$TOPIC_DLQ")"
+
+kubectl port-forward -n api-gateway svc/api-service 18000:80 >/dev/null 2>&1 & PF_API=$!
+sleep 3
+log "scripts/e2e/api_flow.py"
+API_URL=http://127.0.0.1:18000 TOKEN="$(cat "$TOKEN_FILE")" "$PYTHON" "$ROOT/scripts/e2e/api_flow.py" | tee "$WORK/api_flow.out"
+echo "${PIPESTATUS[0]}" > "$WORK/api_flow.rc"
+
+log "waiting for the decisions (up to 120 s)"
+for _ in $(seq 1 60); do
+  n="$(ops_sql "select count(*) from loan_applications a where a.created_at > '$T0'::timestamp at time zone 'utc' and exists (select 1 from application_status_log s where s.sk_id_curr = a.sk_id_curr and s.automated_decision)")"
+  total="$(ops_sql "select count(*) from loan_applications where created_at > '$T0'::timestamp at time zone 'utc'")"
+  [ "$total" -gt 0 ] && [ "$n" = "$total" ] && break
+  sleep 2
+done
+sleep 5  # a duplicate decision or readiness event would show up in this window
+ops_sql "select s.sk_id_curr || ' ' || count(*) from application_status_log s join loan_applications a on a.sk_id_curr = s.sk_id_curr
+         where a.created_at > '$T0'::timestamp at time zone 'utc' and s.automated_decision group by s.sk_id_curr" | awk '{print $2}' > "$WORK/decision_rows.txt"
+ops_sql "select count(*) from loan_applications where created_at > '$T0'::timestamp at time zone 'utc'" > "$WORK/apps.txt"
+FR1="$(topic_end_offset "$TOPIC_READY")"
+DLQ1="$(topic_end_offset "$TOPIC_DLQ")"
+echo "$((FR1 - FR0))" > "$WORK/feature_ready.txt"
+echo "$((DLQ1 - DLQ0))" > "$WORK/dlq.txt"
+
+log "PII readable through the API"
+APP_ID="$("$PYTHON" "$HERE/e2e_summary.py" app-id < "$WORK/api_flow.out" || true)"
+if [ -n "$APP_ID" ]; then
+  API_URL=http://127.0.0.1:18000 TOKEN="$(cat "$TOKEN_FILE")" "$PYTHON" "$HERE/e2e_summary.py" pii "$APP_ID" > "$WORK/pii.txt" || echo "error" > "$WORK/pii.txt"
+else
+  echo "no application id" > "$WORK/pii.txt"
+fi
+
+log "Triton model loaded from S3"
+args="$(kubectl -n model-serving get deploy triton -o jsonpath='{.spec.template.spec.containers[*].args}{.spec.template.spec.containers[*].command}' 2>/dev/null)"
+case "$args" in *s3://*) echo "s3" > "$WORK/triton_source.txt" ;; *) echo "other" > "$WORK/triton_source.txt" ;; esac
+kubectl exec -n model-serving deploy/triton -- sh -c \
+  'curl -s -X POST localhost:8000/v2/repository/index 2>/dev/null || python3 -c "import urllib.request;print(urllib.request.urlopen(urllib.request.Request(\"http://localhost:8000/v2/repository/index\",method=\"POST\"),timeout=5).read().decode())"' \
+  > "$WORK/triton_index.json" 2>/dev/null || echo "[]" > "$WORK/triton_index.json"
+
+"$PYTHON" "$HERE/e2e_summary.py" summary --dir "$WORK" >&3
+rc=$?
+exit "$rc"

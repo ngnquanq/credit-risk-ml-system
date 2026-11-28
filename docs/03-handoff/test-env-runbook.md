@@ -1,0 +1,56 @@
+# Test environment runbook
+
+The test environment is one Minikube cluster (profile `mlops`) plus the AWS Emulator container (`crs-aws-emulator`, `https://192.168.49.50:9297`). It is also where development runs. Everything below is driven by four make targets; the scripts are in `scripts/test-env/`. They only run with `ENV=test` and refuse anything else.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `make test-env-up TARGET=eks-oss` | Idempotent. Starts Minikube if it is stopped, starts the emulator if it is not running, runs `terraform init` and `apply -var-file=test.tfvars` (auto-approve exists only here, in the test script), renders the outputs, puts the emulator CA and key pair into the cluster (`emulator-prepare.sh`), writes the Secrets Manager values from `.env` (and `~/crs-lab.env`, `~/crs-serving.env`) with `put_secrets.py --apply`, applies the overlay (`make k8s-target-eks-oss ENV=test`), runs the `feast-apply` Job again if the registry bucket is empty, waits for Triton, the promoter, the API and the Feast stream, then prints a status table. |
+| `make test-env-up TARGET=aws-managed` | Same flow for Target B. If `infra/terraform/targets/aws-managed` or `platform/targets/aws-managed` is missing, it stops with a message before touching anything. |
+| `make test-env-e2e` | `api_flow_identity.sh up`, `scripts/e2e/api_flow.py`, then the checks below. `api_flow_identity.sh down` always runs (trap). JSON summary on stdout, non-zero exit on any failed check. |
+| `make test-env-status` | Read-only table: Minikube, emulator, key deployments, running Flink jobs, applications with PII wrapped by an emulator key. |
+| `make test-env-down` | Stops the emulator (every resource, key and secret in it is gone). Minikube keeps running unless `STOP_MINIKUBE=1`. |
+
+`TEST_ENV_RESET_PII=1 make test-env-up` deletes the test applications whose PII was wrapped by an earlier emulator (see below). `TRITON_DEVICE=gpu` and `SKIP_ESO=1` pass through to the target.
+
+## e2e checks
+
+1. `api_flow.py` passes every check.
+2. Exactly one automated decision row (`application_status_log.automated_decision`) per application submitted during the run.
+3. `hc.feature_ready` grew by exactly the number of applications (edge-triggered readiness, no duplicates).
+4. `hc.enrichment.dlq` did not grow.
+5. The application read back through the API carries the applicant's name decrypted (KMS unwrap works) and the citizen id masked.
+6. Triton's model repository is an `s3://` URL and at least one model is READY.
+
+Exit codes of the e2e script: 0 passed, 1 a check failed, 3 Flink has no running jobs (nothing was submitted).
+
+## Flink is a user step
+
+The scripts never submit Flink jobs. When there are none running, `test-env-up` prints a notice and `test-env-e2e` stops with exit 3. Run on the lab, then repeat the make target:
+
+```
+bash ~/crs-logs/lt2/flink-resubmit.sh
+```
+
+It resubmits both jobs with `FLINK_SCAN_STARTUP_MODE=latest-offset`, so nothing is replayed.
+
+## Recovery after a reboot
+
+1. `make test-env-up TARGET=eks-oss`. Minikube and the emulator come back, Terraform recreates the resources the emulator lost, secrets are written again, the overlay and the Feast registry are reapplied.
+2. Read the notice about earlier PII. The emulator keeps keys in memory: after a restart the old KMS keys are gone and PII wrapped by them (rows of `applicant_identity` with `key_id` `kms*`) cannot be decrypted. It is disposable test data. The script lists the rows (dry run). `TEST_ENV_RESET_PII=1 make test-env-up TARGET=eks-oss` deletes exactly those applications, and their status rows, never anything else.
+3. Redis has no persistence, so the Feast online store is empty after a reboot, and the Flink jobs are gone. Run the Flink step above.
+4. `make test-env-status`, then `make test-env-e2e`.
+
+## What the test environment proves
+
+- The target deploys from nothing: Terraform, rendered outputs, Secrets Manager through External Secrets, S3 for documents, the Feast registry and Triton models, KMS key wrapping of PII, the end-to-end flow from submission to one decision.
+- The functional behaviour that the load test checks: one decision per application, one readiness event per decision, dead letters only for real failures.
+- A rerun after a reboot or an emulator restart converges to the same state.
+
+## What it does not prove
+
+- IAM is not enforced by the emulator. IRSA roles, bucket policies and KMS key policies are applied but never evaluated; they are validated on real AWS (P5, Access Analyzer).
+- No load tests. Throughput and latency numbers come from the lab load profile and from AWS, not from here.
+- KMS data is disposable. Emulator keys do not survive a restart, so PII written under them is lost on purpose. Nothing real is ever stored here.
+- Real AWS service limits, networking and costs.
