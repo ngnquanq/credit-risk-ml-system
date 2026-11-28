@@ -1,17 +1,12 @@
 # Environments (ADR-0011)
 
-Kustomize overlays over the manifests in `platform/<plane>/` (storage, analytics and foundation/integration have no `k8s/` level) and `services/*/deploy/`. An environment differs from another only in its overlay: image digests, replicas, hosts and resource sizes. Secrets are never here; overlays reference Secret names created by `make k8s-secrets`, `make k8s-identity-secrets` and `make k8s-portals`.
+Kustomize overlays for the identity and portals planes and the decision recorder. They are not the deployment path of the whole system: the Makefile targets deploy the rest, and the two AWS targets live in [`platform/targets/`](../targets) ([ADR-0020](../../docs/adr/0020-two-deployment-targets-one-trunk.md)). The environment model itself (dev and test are one lab machine with Minikube and the AWS Emulator, prod is real AWS) is in [ADR-0021](../../docs/adr/0021-environments-dev-test-on-aws-emulator-prod-on-aws.md) and [environments](../../docs/architecture/environments.md); it is not expressed as overlays here. Secrets are never here; overlays reference Secret names created by `make k8s-secrets`, `make k8s-identity-secrets` and `make k8s-portals`.
 
-| Overlay | Purpose |
+| Overlay | What it contains |
 |---|---|
-| `dev/` | The Minikube stack as the Makefile deploys it today, plus identity, portals and the decision recorder |
-| `uat/` | Same manifests in `uat-*` namespaces, images pinned by digest, synthetic data (E16) |
+| `dev/` | Keycloak (namespace, database, StatefulSet, certificate), both portals, the `identity` namespace config and the decision recorder. One replica for Keycloak and each portal, local `dev` image tags |
+| `uat/` | The same resources, public hosts under `*.uat.credit.local`, images pinned by digest. The digests are placeholders (`sha256:000...`) until a release candidate sets them (E16) |
 
-A release is a commit that changes the digests in `uat/` (and later `prod/`). Build once per commit, then promote the same digests.
+Neither overlay changes namespaces; the `uat-*` namespaces described in E16 are not implemented here.
 
-```bash
-kubectl kustomize platform/environments/uat | less       # review
-kubectl apply -k platform/environments/uat               # deploy
-```
-
-Status: written, not yet applied. The overlays cover the components added for E5–E16; the older planes are still deployed by the Makefile targets.
+Status: written, not applied by any make target or script. The `resources` list names single files outside the overlay folder (`../../foundation/identity/*.yaml`), so the overlays render only with `kubectl kustomize --load-restrictor LoadRestrictionsNone platform/environments/dev` (same for `uat`); a plain `kubectl kustomize` refuses them.

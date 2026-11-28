@@ -1,28 +1,19 @@
-Flink ETL (PyFlink)
-====================
+Flink jobs
+==========
 
-This PyFlink job consumes Debezium CDC events from `loan_applications` and
-routes two streams to Kafka topics:
+PyFlink Table API jobs of the `stream-features` service. They run on the Flink cluster in `services/stream-features/deploy/`.
 
-- `hc.application_pii` (limited PII subset)
-- `hc.application_features` (non-PII feature subset)
+- `jobs/cdc_application_etl.py`: reads Debezium CDC events from `loan_applications` and writes the non-PII feature subset to `hc.application_features`.
+- `jobs/bureau_aggregation_etl.py`: reads `hc.application_ext_raw` and writes the aggregated bureau features to `hc.application_ext`.
 
-Files
-- `jobs/cdc_application_etl.py` — main PyFlink Table API job
-
-Environment variables
+Environment variables of the CDC job
 - `KAFKA_BOOTSTRAP_SERVERS` (default: `localhost:9092`)
 - `CDC_SOURCE_TOPIC` (default: `hc.applications.public.loan_applications`)
-- `SINK_TOPIC_PII` (default: `hc.application_pii`)
 - `SINK_TOPIC_FEATURES` (default: `hc.application_features`)
 
-Run locally (example)
-1) Ensure Kafka is up (`make up-streaming`) and Debezium is configured (`make setup-cdc`).
-2) Create sink topics (idempotent):
-   `python application/kafka/create_topics.py`
-3) Submit the job to a Flink cluster or run with `pyflink` installed:
-   `python services/stream-features/flink/jobs/cdc_application_etl.py`
+Run in the cluster
+1) `make k8s-streaming` (builds the Flink image, creates topics, deploys the cluster).
+2) The job submissions are the manifests `02-flink-submit-cdc.yaml` and `03-flink-submit-bureau.yaml` in `services/stream-features/deploy/`. Jobs have no checkpoints, so they must be resubmitted after a lab reboot (see "Flink is a user step" in the [test-env runbook](../../../docs/03-handoff/test-env-runbook.md)).
 
-Note: In production, build a Flink image with Kafka connectors on the classpath
-and submit using `flink run -py jobs/cdc_application_etl.py`.
-
+Run locally (example, needs `pyflink` and the Kafka SQL connector jar in `FLINK_SQL_CONNECTOR_KAFKA_JAR`)
+`python services/stream-features/flink/jobs/cdc_application_etl.py`

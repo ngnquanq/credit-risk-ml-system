@@ -24,7 +24,7 @@ The goal is to decouple business logic from frameworks.
 - **Purpose**: Application-specific use cases. Defines *how* to execute a business process.
 - **Dependencies**: `domain`.
 - **Key Files**:
-    - `submit_loan.py`: Orchestrates the loan submission process (Input -> Domain -> Persistence -> Kafka).
+    - `submit_loan.py`: Orchestrates the loan submission process (Input -> Domain -> Persistence; Debezium publishes the committed row, [ADR-0019](../../docs/adr/0019-cdc-is-the-only-application-event-source.md)).
     - `dtos.py`: Data Transfer Objects for the workflows.
 
 ### `infrastructure/` (The Adapters)
@@ -32,7 +32,6 @@ The goal is to decouple business logic from frameworks.
 - **Dependencies**: `domain`, `workflows`, External Libraries (SQLAlchemy, Kafka, etc.).
 - **Key Files**:
     - `persistence/postgres_loan_repo.py`: Saves entities to Postgres.
-    - `external/kafka_scoring.py`: Publishes applications to the Kafka event bus.
     - `external/bureau_client.py`: ClickHouse client for bureau lookups (used by the bureau consumer).
     - `external/dwh_client_ch.py`: ClickHouse client for the dbt marts (used by the DWH consumer).
 
@@ -48,14 +47,9 @@ The goal is to decouple business logic from frameworks.
     - `api/`: The REST API (FastAPI).
     - `feature_consumer.py`: Kafka Consumer for DWH.
     - `bureau_consumer.py`: Kafka Consumer for Bureau.
+    - `decision_recorder.py`: Records one automated decision per application from `hc.scoring`.
 
 ### `core/` (Shared Kernel)
 - **Purpose**: Configuration, logging, database connection.
 
-### `feast_repo/` (Feature Store)
-- **Purpose**: Definitions for Feast (Feature Store).
-- **Status**: Defines offline (file/DWH) and online (Redis) feature views.
-
-### `training/` & `scoring/` (ML Ops)
-- **Purpose**: Model training pipelines and BentoML serving code.
-- **Status**: Independent ML lifecycle components.
+Feast lives in [`services/feature-store`](../feature-store/README.md), training and serving in [`services/model-lifecycle`](../model-lifecycle/README.md) and [`services/scoring`](../scoring/README.md).

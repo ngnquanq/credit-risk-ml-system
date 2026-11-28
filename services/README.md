@@ -4,16 +4,16 @@ Every folder here is something that gets deployed. A service owns its code, its 
 
 | Service | What it does | Deploys as | Reads / writes |
 |---|---|---|---|
-| [`loan-api`](loan-api/README.md) | Accepts applications, decides who may do what, records decisions and the audit trail | API image; consumers and decision-recorder image | PostgreSQL, Kafka, MinIO |
+| [`loan-api`](loan-api/README.md) | Accepts applications, decides who may do what, records decisions and the audit trail | API image; consumers and decision-recorder image | PostgreSQL, ClickHouse, MinIO. Consumes and writes Kafka topics (application events come from Debezium, not the API) |
 | [`stream-features`](stream-features/README.md) | Turns change events into feature rows (Flink) and creates topics and connectors | Flink cluster and two jobs | Kafka |
 | [`feature-store`](feature-store/README.md) | Defines features in Feast and writes them to the online store | Materialiser, Redis, registry job | Kafka, Redis |
-| [`scoring`](scoring/README.md) | Scores one application and returns a decision band with reasons | BentoML on KServe | Redis, model bundle |
-| [`model-lifecycle`](model-lifecycle/README.md) | Trains, registers, promotes, builds and deploys models | KFP pipeline, two watchers, a build Job | MLflow, MinIO |
+| [`scoring`](scoring/README.md) | Scores one application and returns a decision band with reasons | Knative Service `scoring` (Python, FastAPI) in namespace `kserve`; calls Triton over gRPC | Redis (Feast), Triton, model bundles in MinIO |
+| [`model-lifecycle`](model-lifecycle/README.md) | Trains, registers, promotes, builds and deploys models | KFP pipeline, the promoter Deployment, a monitoring CronJob | MLflow, MinIO, Triton |
 
 Shared by more than one service, and therefore not owned by any of them:
 
 - [`../contracts/`](../contracts): OpenAPI for the Loan API, `reason_map.json`, and `feature_catalog/` (feature definitions, model feature sets, reason texts).
-- [`../platform/`](../platform): infrastructure the services run on (Kafka, ClickHouse, Prometheus, operators). It will move to `infra/`.
+- [`../platform/`](../platform): infrastructure the services run on (Kafka, ClickHouse, Triton, Prometheus, operators) and the per-target Kustomize overlays in `platform/targets/`. Terraform and the AWS Emulator image are in [`../infra/`](../infra).
 
 ## Where does new code go?
 
@@ -26,7 +26,7 @@ The rule in 2 is checked in CI by `lint-imports` (contracts in `pyproject.toml`)
 
 ## Running things
 
-The commands live in the root [`Makefile`](../Makefile) today (`make help`). Each service README lists the ones that matter to it.
+The commands live in the root [`Makefile`](../Makefile) and the area makefiles in [`../make/`](../make) (`make help`). Each service README lists the ones that matter to it.
 
 ## Configuration
 
