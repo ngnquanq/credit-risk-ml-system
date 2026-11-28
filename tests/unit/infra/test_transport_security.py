@@ -112,7 +112,7 @@ def test_external_secrets_keep_the_keys_pods_read():
     for d in _all_external_secrets():
         by_name.setdefault(d["spec"]["target"]["name"], set()).update(x["secretKey"] for x in d["spec"]["data"])
     assert by_name["api-secrets"] == {"OPS_DB_PASSWORD", "MINIO_ACCESS_KEY", "MINIO_SECRET_KEY", "APP_PII_KEKS", "APP_PII_HMAC_KEY"}
-    assert by_name["audit-secrets"] == {"verifier-dsn"}
+    assert by_name["audit-secrets"] == {"verifier-dsn", "writer-url", "reader-url"}
     assert by_name["feast-registry-writer"] == {"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"}
     assert by_name["knative-kafka-auth"] >= {"protocol", "sasl.mechanism", "user", "password"}
 
