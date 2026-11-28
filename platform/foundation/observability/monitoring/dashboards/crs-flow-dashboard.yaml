@@ -149,7 +149,7 @@ data:
         {
           "id": 5,
           "type": "timeseries",
-          "title": "Topic end offsets growth: hc.feature_ready and hc.scoring (records per s)",
+          "title": "Topic end offsets growth: feature-ready and scoring topics (records per s)",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -168,7 +168,7 @@ data:
           },
           "targets": [
             {
-              "expr": "sum by (topic) (rate(kafka_topic_partition_current_offset{topic=~\"hc.feature_ready|hc.scoring\"}[1m]))",
+              "expr": "sum by (topic) (rate(kafka_topic_partition_current_offset{topic=~\"hc[.]feature_ready|hc[.]scoring\"}[1m]))",
               "legendFormat": "{{topic}}",
               "refId": "A"
             }
