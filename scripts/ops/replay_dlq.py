@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Inspect or replay enrichment DLQ records without putting secrets on the command line."""
+"""Inspect or replay DLQ records without putting secrets on the command line.
+
+``--dlq enrichment`` (default) re-drives ``hc.enrichment.dlq`` to the CDC topic. ``--dlq decisions`` re-drives
+``hc.decisions.dlq`` to the ``source_topic`` in each record's headers, which must be one of the decision-path topics in
+``contracts/topics/topics.env`` (scoring, scoring dead letter, feature timeout). Dry run unless ``--apply``.
+"""
 
 import argparse
 from collections import Counter
@@ -36,6 +41,17 @@ def topic_from_environment() -> str:
 
 def source_topic_from_environment() -> str:
     return os.getenv("CDC_SOURCE_TOPIC") or contract_topic("TOPIC_APPLICATION_CHANGES")
+
+
+DECISION_SOURCE_VARIABLES = ("TOPIC_SCORING", "TOPIC_SCORING_DLQ", "TOPIC_FEATURE_TIMEOUT")
+
+
+def dlq_target(kind: str) -> tuple[str, frozenset[str]]:
+    """(DLQ topic to read, source topics a record may be replayed to). Names come from topics.env."""
+    if kind == "decisions":
+        topic = os.getenv("TOPIC_DECISIONS_DLQ") or contract_topic("TOPIC_DECISIONS_DLQ")
+        return topic, frozenset(contract_topic(variable) for variable in DECISION_SOURCE_VARIABLES)
+    return topic_from_environment(), frozenset({source_topic_from_environment()})
 
 
 def parse_timestamp(value: str) -> int:
@@ -77,7 +93,7 @@ def record_sk_id(message) -> str | None:
     payload = decoded.get("payload", decoded)
     if not isinstance(payload, dict):
         return None
-    row = payload.get("after")
+    row = payload.get("after", payload if "op" not in payload else None)
     if not isinstance(row, dict) or row.get("sk_id_curr") is None:
         return None
     return str(row["sk_id_curr"])
@@ -123,13 +139,12 @@ def partition_ranges(consumer: Consumer, topic: str):
 
 
 def replay(args) -> dict[str, object]:
-    topic = topic_from_environment()
-    expected_source_topic = source_topic_from_environment()
+    topic, allowed_source_topics = dlq_target(getattr(args, "dlq", "enrichment"))
     bootstrap_servers = os.getenv("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092")
     consumer = Consumer(
         {
             "bootstrap.servers": bootstrap_servers,
-            "group.id": f"enrichment-dlq-replay-{uuid.uuid4()}",
+            "group.id": f"dlq-replay-{uuid.uuid4()}",
             "enable.auto.commit": False,
             "enable.partition.eof": True,
             "auto.offset.reset": "earliest",
@@ -183,7 +198,7 @@ def replay(args) -> dict[str, object]:
                     source_partition = int(header_map.get("source_partition", b""))
                 except (TypeError, ValueError):
                     source_partition = -1
-                if source_topic != expected_source_topic or source_partition < 0:
+                if source_topic not in allowed_source_topics or source_partition < 0:
                     counts["invalid_destination"] += 1
                 elif producer is not None:
                     producer.produce(
@@ -225,6 +240,8 @@ def replay(args) -> dict[str, object]:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--dlq", choices=("enrichment", "decisions"), default="enrichment",
+                        help="Which DLQ to read: enrichment (default) or decisions")
     parser.add_argument("--start", type=parse_timestamp, help="Inclusive ISO-8601 start time")
     parser.add_argument("--end", type=parse_timestamp, help="Exclusive ISO-8601 end time")
     parser.add_argument("--error-class", help="Replay only this error_class header")

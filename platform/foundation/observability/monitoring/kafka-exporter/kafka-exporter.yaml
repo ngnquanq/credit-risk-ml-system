@@ -1,0 +1,68 @@
+# Kafka exporter for topic end offsets (kafka_topic_partition_current_offset) and consumer-group lag.
+# Not applied by default: `make k8s-kafka-exporter`. Image tag is pinned; the broker is the plaintext lab broker.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kafka-exporter
+  namespace: data-services
+  labels: {app: kafka-exporter}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: kafka-exporter}
+  template:
+    metadata:
+      labels: {app: kafka-exporter}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: kafka-exporter
+          image: danielqsj/kafka-exporter:v1.9.0
+          args:
+            - --kafka.server=$(KAFKA_BOOTSTRAP_SERVERS)
+            - --web.listen-address=:9308
+            - --topic.filter=^hc\..*
+          env:
+            - name: KAFKA_BOOTSTRAP_SERVERS
+              valueFrom:
+                configMapKeyRef: {name: shared-endpoints, key: KAFKA_BOOTSTRAP_SERVERS}
+          ports:
+            - {name: metrics, containerPort: 9308}
+          readinessProbe:
+            httpGet: {path: /healthz, port: metrics}
+          resources:
+            requests: {cpu: 20m, memory: 32Mi}
+            limits: {cpu: 200m, memory: 128Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kafka-exporter
+  namespace: data-services
+  labels: {app: kafka-exporter}
+spec:
+  selector: {app: kafka-exporter}
+  ports:
+    - {name: metrics, port: 9308, targetPort: metrics}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: kafka-exporter
+  namespace: data-services
+  labels:
+    release: kube-prometheus-stack
+spec:
+  selector:
+    matchLabels: {app: kafka-exporter}
+  endpoints:
+    - {port: metrics, interval: 30s}

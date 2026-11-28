@@ -258,6 +258,8 @@ Status: `stable` below 0.10, `investigate` from 0.10 to 0.25, `shift` above 0.25
 
 Limits: the mart holds the current value, not the value at decision time, so a restated value looks like drift. The job needs the Secret `monitoring-clickhouse-reader`. `make k8s-monitoring-clickhouse-user` (env `MONITORING_CH_PASSWORD`) creates it together with the ClickHouse user `monitoring_reader`: read-only profile, `SELECT` on `application_mart` only, only the sha256 of the password goes into the ConfigMap `clickhouse-extra-users` (mounted into `users.d`). Vintage bad-rate monitoring and override monitoring are not built, because they need loan outcome data.
 
+**Monitoring is domain logic, not a platform tool.** PSI, CSI and the decision mix live in `services/model-lifecycle/monitoring/`; the platform only provides Prometheus, Grafana and Alertmanager. We do not add Evidently. See [ADR-0023](../adr/0023-model-monitoring-without-evidently.md).
+
 ## Make targets
 
 | Target | What it does |

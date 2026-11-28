@@ -1,0 +1,38 @@
+# Alerts on dead-letter growth and readiness timeouts. Source metric: kafka_topic_partition_current_offset from the
+# kafka-exporter in ../kafka-exporter (the stack deploys no Kafka exporter of its own). Every hc.*.dlq topic is covered by
+# pattern. The readiness-timeout topic name is not written here: kustomize replaces `feature-timeout-topic` with
+# TOPIC_FEATURE_TIMEOUT from contracts/topics (see kustomization.yaml).
+# The release label is what the kube-prometheus-stack ruleSelector matches (release name: kube-prometheus-stack).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: crs-dlq-alerts
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+    app.kubernetes.io/part-of: credit-risk-ml-system
+spec:
+  groups:
+    - name: crs-dead-letters
+      rules:
+        - alert: DeadLetterTopicGrowing
+          expr: sum by (topic) (increase(kafka_topic_partition_current_offset{topic=~"hc\\..*\\.dlq"}[15m])) > 0
+          for: 0m
+          labels: {severity: warning}
+          annotations:
+            summary: "Dead-letter topic {{ $labels.topic }} received records"
+            description: "The end offset of {{ $labels.topic }} grew in the last 15 minutes. Inspect with scripts/ops/replay_dlq.py and follow docs/runbooks/dlq-redrive.md."
+        - alert: FeatureReadinessTimeouts
+          expr: sum(increase(kafka_topic_partition_current_offset{topic="feature-timeout-topic"}[15m])) > 0
+          for: 0m
+          labels: {severity: warning}
+          annotations:
+            summary: "Applications timed out waiting for features"
+            description: "The readiness timeout topic grew in the last 15 minutes. Each timeout becomes a manual_review decision with reason features_incomplete. Check the enrichment consumers and Flink."
+        - alert: KafkaExporterDown
+          expr: absent(kafka_brokers) or kafka_brokers == 0
+          for: 10m
+          labels: {severity: warning}
+          annotations:
+            summary: "No Kafka metrics"
+            description: "The dead-letter alerts cannot fire without kafka-exporter (platform/foundation/observability/monitoring/kafka-exporter)."

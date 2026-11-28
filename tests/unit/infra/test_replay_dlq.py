@@ -211,3 +211,81 @@ def test_apply_raises_when_delivery_callback_reports_failure(monkeypatch):
         assert "delivery_failures=1" in str(error)
     else:
         raise AssertionError("delivery failure was ignored")
+
+
+def decision_record(source_topic=b"hc.scoring", sk_id="100002", partition=b"1", offset=0):
+    return Message(
+        offset=offset,
+        key=sk_id.encode(),
+        value=('{"sk_id_curr": "%s", "status": "approved"}' % sk_id).encode(),
+        headers=[
+            ("error", b"bad shape"),
+            ("error_class", b"ValueError"),
+            ("source_topic", source_topic),
+            ("source_partition", partition),
+            ("source_offset", b"9"),
+            ("consumer_group", b"decision-recorder"),
+            ("failed_at", b"2026-11-28T00:00:00+00:00"),
+            ("traceparent", b"trace"),
+        ],
+    )
+
+
+def test_decisions_target_comes_from_the_topic_contract(monkeypatch):
+    monkeypatch.delenv("TOPIC_DECISIONS_DLQ", raising=False)
+
+    topic, sources = replay_dlq.dlq_target("decisions")
+
+    assert topic == "hc.decisions.dlq"
+    assert sources == {"hc.scoring", "hc.scoring.dlq", "hc.feature_timeout"}
+
+
+def test_decisions_dry_run_counts_and_never_builds_a_producer(monkeypatch):
+    install_fakes(monkeypatch, [decision_record()])
+    monkeypatch.setattr(replay_dlq, "Producer", lambda _config: (_ for _ in ()).throw(AssertionError("producer used")))
+
+    result = replay_dlq.replay(replay_args(dlq="decisions"))
+
+    assert result["mode"] == "dry-run"
+    assert result["topic"] == "hc.decisions.dlq"
+    assert (result["matched"], result["replayed"]) == (1, 0)
+
+
+def test_decisions_apply_republishes_to_the_source_topic_from_the_header(monkeypatch):
+    producer = FakeProducer()
+    install_fakes(monkeypatch, [decision_record(), decision_record(source_topic=b"hc.feature_timeout", offset=1)], producer)
+
+    result = replay_dlq.replay(replay_args(dlq="decisions", apply=True))
+
+    assert result["replayed"] == 2
+    assert [call["topic"] for call in producer.calls] == ["hc.scoring", "hc.feature_timeout"]
+    assert all(call["partition"] == 1 for call in producer.calls)
+    assert producer.calls[0]["headers"] == [("traceparent", b"trace")]
+
+
+def test_decisions_replay_refuses_topics_outside_the_decision_path(monkeypatch):
+    producer = FakeProducer()
+    cdc = b"hc.applications.public.loan_applications"
+    install_fakes(monkeypatch, [decision_record(source_topic=cdc), decision_record(source_topic=b"other", offset=1)], producer)
+
+    result = replay_dlq.replay(replay_args(dlq="decisions", apply=True))
+
+    assert result["invalid_destination"] == 2
+    assert producer.calls == []
+
+
+def test_enrichment_replay_still_refuses_decision_topics(monkeypatch):
+    producer = FakeProducer()
+    install_fakes(monkeypatch, [decision_record()], producer)
+
+    result = replay_dlq.replay(replay_args(apply=True))
+
+    assert result["topic"] == "hc.enrichment.dlq"
+    assert result["invalid_destination"] == 1
+    assert producer.calls == []
+
+
+def test_sk_id_filter_reads_flat_decision_values():
+    message = Message(key=None, value=b'{"sk_id_curr": "100002", "status": "approved"}')
+
+    assert replay_dlq.record_sk_id(message) == "100002"

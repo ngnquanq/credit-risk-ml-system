@@ -14,6 +14,7 @@ from . import fallback
 from .status_log import RecordResult, StatusLogWriter, StatusRow
 
 CREATED_BY = "decision-recorder"
+SCORE_ATTACHED = "score_attached"
 # Fields copied from the scoring event into the status row's metadata.
 _DECISION_METADATA = (
     "band", "score", "reasons", "reason_codes", "bands", "model", "model_version",
@@ -34,7 +35,26 @@ class DecisionRecorder:
         if status not in {"approved", "rejected", "manual_review"}:
             raise ValueError(f"Decision event {event.get('event_id')} has invalid status {status!r}")
         metadata = {k: event[k] for k in _DECISION_METADATA if k in event}
-        return self._record(event["event_id"], str(event["sk_id_curr"]), status, metadata, "decision")
+        sk_id_curr = str(event["sk_id_curr"])
+        result = self._record(event["event_id"], sk_id_curr, status, metadata, "decision")
+        if result is RecordResult.ALREADY_DECIDED:
+            return self._attach_if_in_review(event["event_id"], sk_id_curr, status, metadata)
+        return result
+
+    def _attach_if_in_review(self, event_id: str, sk_id_curr: str, score_status: str, metadata: dict) -> RecordResult:
+        """A model score never overrides manual review: keep it for the reviewer in a non-automated row."""
+        if self._writer.automated_status(sk_id_curr) != "manual_review":
+            return RecordResult.ALREADY_DECIDED
+        # score and model fields stay at the top level because the review queue reads the latest row's metadata
+        attached = {**metadata, "reasons": [SCORE_ATTACHED], "late_score": {**metadata, "status": score_status}}
+        row = StatusRow(event_id=event_id, sk_id_curr=sk_id_curr, status="manual_review", created_by=CREATED_BY,
+                        metadata=attached, automated_decision=False)
+        result = self._writer.insert_once(row)
+        if result is RecordResult.INSERTED:
+            self.already_decided_count -= 1  # kept for the reviewer, not dropped
+            logger.info(f"decision_score_attached_total sk_id_curr={sk_id_curr} event_id={event_id} proposed={score_status}")
+            return RecordResult.SCORE_ATTACHED
+        return result
 
     def handle_timeout(self, event: dict) -> RecordResult:
         decision = fallback.for_timeout(event.get("missing_groups", ()))

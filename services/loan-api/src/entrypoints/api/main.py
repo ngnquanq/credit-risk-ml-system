@@ -478,10 +478,16 @@ async def list_reviews(
     """Applications whose latest status is manual_review, oldest first."""
     if "underwriter" not in principal.roles:
         await require_action(principal, Action.CLAIM_REVIEW, Resource(type="review_queue", id="-"), audit)
+    # "since" and "reasons" come from the row that opened the review; a later attached score (reasons
+    # ["score_attached"], E5 update 2026-11-28) only adds the score, it must not reset the waiting time.
     latest: dict[str, DbApplicationStatusLog] = {}
+    opened: dict[str, DbApplicationStatusLog] = {}
     for row in (await db.execute(select(DbApplicationStatusLog).order_by(DbApplicationStatusLog.id))).scalars():
+        previous = latest.get(row.sk_id_curr)
+        if row.status == "manual_review" and (previous is None or previous.status != "manual_review"):
+            opened[row.sk_id_curr] = row
         latest[row.sk_id_curr] = row
-    in_review = {ref: row for ref, row in latest.items() if row.status == "manual_review"}
+    in_review = {ref: opened[ref] for ref, row in latest.items() if row.status == "manual_review" and ref in opened}
     applications = (await db.execute(
         select(DbLoanApplication).where(DbLoanApplication.sk_id_curr.in_(list(in_review)))
     )).scalars().all() if in_review else []
@@ -490,11 +496,12 @@ async def list_reviews(
         status_row = in_review[application.sk_id_curr]
         resource = await _resource(db, application)
         meta = status_row.event_metadata or {}
+        latest_meta = latest[application.sk_id_curr].event_metadata or {}
         queue.append({
             "application_id": resource.id,
             "since": status_row.created_at,
             "amt_credit": float(application.amt_credit),
-            "score": meta.get("score"),
+            "score": latest_meta.get("score", meta.get("score")),
             "reasons": meta.get("reasons", []),
             "branch_id": application.branch_id,
             "can_review": authorize(principal, Action.REVIEW_DECISION, resource).allowed,

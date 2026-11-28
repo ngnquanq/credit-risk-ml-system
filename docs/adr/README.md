@@ -48,6 +48,7 @@ Sections follow Richards and Ford (*Fundamentals of Software Architecture*, the 
 | [0020](0020-two-deployment-targets-one-trunk.md) | Two deployment targets (`eks-oss`, `aws-managed`) on one trunk, same images, adapters with contract tests | Proposed |
 | [0021](0021-environments-dev-test-on-aws-emulator-prod-on-aws.md) | Dev and test on the AWS Emulator, prod on real AWS on demand | Proposed |
 | [0022](0022-key-and-certificate-management.md) | Key and certificate management: internal CA, cryptoperiods, NIST-aligned password policy | Proposed |
+| [0023](0023-model-monitoring-without-evidently.md) | Model monitoring stays domain logic in model-lifecycle; no Evidently; the platform gives Prometheus, Grafana and Alertmanager | Proposed |
 
 ## By epic (pilot)
 

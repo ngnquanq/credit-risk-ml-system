@@ -8,7 +8,9 @@ Consumes:
 
 Writes one application_status_log row per event (idempotent on event_id), at most one automated
 decision per application (unique index, migration 007), and commits
-the Kafka offset only after the row is written. Malformed events go to hc.decisions.dlq.
+the Kafka offset only after the row is written. Malformed events go to hc.decisions.dlq with the source
+headers of the enrichment DLQ (scripts/ops/replay_dlq.py re-drives them to source_topic).
+A model score for an application already in manual_review is attached for the reviewer, not applied.
 """
 
 from __future__ import annotations
@@ -22,6 +24,7 @@ from confluent_kafka import Consumer, Producer
 from loguru import logger
 from core.log_setup import setup_logging
 
+from decisions.dlq import dlq_headers
 from decisions.recorder import DecisionRecorder
 from decisions.status_log import PostgresStatusLogWriter
 from transport_security.kafka_security import kafka_client_config
@@ -30,6 +33,7 @@ SCORING_TOPIC = os.getenv("SCORING_TOPIC", "hc.scoring")
 TIMEOUT_TOPIC = os.getenv("TIMEOUT_TOPIC", "hc.feature_timeout")
 SCORING_DLQ_TOPIC = os.getenv("SCORING_DLQ_TOPIC", "hc.scoring.dlq")
 RECORDER_DLQ_TOPIC = os.getenv("RECORDER_DLQ_TOPIC", "hc.decisions.dlq")
+GROUP_ID = os.getenv("CONSUMER_GROUP_ID", "decision-recorder")
 
 
 def _connect():
@@ -93,7 +97,7 @@ def main() -> None:
     security = kafka_client_config()
     consumer = Consumer({
         "bootstrap.servers": bootstrap,
-        "group.id": os.getenv("CONSUMER_GROUP_ID", "decision-recorder"),
+        "group.id": GROUP_ID,
         "auto.offset.reset": "earliest",
         "enable.auto.commit": False,
         **security,
@@ -127,7 +131,9 @@ def main() -> None:
                 )
             except (ValueError, KeyError, json.JSONDecodeError) as exc:
                 # Poison message: park it and move on.
-                producer.produce(RECORDER_DLQ_TOPIC, value=msg.value(), headers=[("error", str(exc)[:500])])
+                producer.produce(
+                    RECORDER_DLQ_TOPIC, key=msg.key(), value=msg.value(), headers=dlq_headers(msg, exc, GROUP_ID)
+                )
                 producer.flush(5)
                 logger.warning(f"Malformed event sent to {RECORDER_DLQ_TOPIC}: {exc}")
             # Database errors propagate: the offset is not committed and the pod restarts.

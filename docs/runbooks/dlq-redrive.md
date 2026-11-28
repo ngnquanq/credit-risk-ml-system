@@ -1,8 +1,22 @@
 # Re-drive a dead-letter queue
 
-**Notice.** `hc.decisions.dlq` (malformed decision events) or `hc.scoring.dlq` (scoring failures) has messages after an incident.
+**Notice.** Alert `DeadLetterTopicGrowing` (a `hc.*.dlq` end offset grew) or `FeatureReadinessTimeouts` (`hc.feature_timeout` grew), or a DLQ has messages after an incident. The alerts come from `platform/foundation/observability/monitoring/rules/` and need the Kafka exporter: `make k8s-monitoring k8s-kafka-exporter k8s-alert-rules`.
 
-**`hc.scoring.dlq`.** Usually nothing to do: each message already produced a `manual_review` row. Re-drive only for applications still `submitted` (none should be):
+Every DLQ record carries the headers `error`, `error_class`, `source_topic`, `source_partition`, `source_offset`, `consumer_group`, `failed_at` (and the trace headers). The enrichment DLQ adds `attempts`.
+
+**Inspect and re-drive with one script.** `scripts/ops/replay_dlq.py` is a dry run unless `--apply`. It prints counts (`scanned`, `matched`, `replayed`, `invalid_destination`, `by_error_class`) and republishes only to a topic named in `contracts/topics/topics.env`.
+
+```bash
+python scripts/ops/replay_dlq.py --dlq decisions --error-class ValueError            # count only
+python scripts/ops/replay_dlq.py --dlq decisions --sk-id 100002 --apply               # re-drive one application
+python scripts/ops/replay_dlq.py --dlq enrichment --start 2026-11-28T00:00:00Z --apply
+```
+
+Filters: `--error-class`, `--sk-id`, `--start` (inclusive), `--end` (exclusive). `KAFKA_BOOTSTRAP_SERVERS` selects the broker.
+
+**`hc.enrichment.dlq`.** Fix the cause (ClickHouse, bureau service), then `--dlq enrichment`. Records go back to the CDC topic only.
+
+**`hc.scoring.dlq`.** Usually nothing to do: each message already produced a `manual_review` row. A later score never overrides it (see below). Re-drive only for applications still `submitted` (none should be):
 
 ```sql
 SELECT la.sk_id_curr FROM loan_applications la
@@ -10,9 +24,11 @@ LEFT JOIN application_status_log s ON s.sk_id_curr = la.sk_id_curr
 WHERE s.id IS NULL AND la.created_at > '<incident start>';
 ```
 
-**`hc.decisions.dlq`.** These are events the recorder could not parse.
-1. Read a sample: `kafka-console-consumer --topic hc.decisions.dlq --from-beginning --max-messages 5 --property print.headers=true`.
-2. Fix the producer (scoring service event shape) first.
-3. Re-publish the corrected events to `hc.scoring`. The recorder is idempotent on `event_id`, so a re-drive cannot create duplicates.
+**`hc.decisions.dlq`.** Events the recorder could not parse (bad status, missing field, malformed JSON). `source_topic` says where each came from (`hc.scoring`, `hc.feature_timeout` or `hc.scoring.dlq`).
+1. Read the headers: `kafka-console-consumer --topic hc.decisions.dlq --from-beginning --max-messages 5 --property print.headers=true`, or the dry run above (`by_error_class`).
+2. Fix the producer (scoring service event shape) first. Re-driving an unfixed record only sends it back to the DLQ.
+3. `python scripts/ops/replay_dlq.py --dlq decisions --apply` republishes each record to its `source_topic` and partition. Records whose `source_topic` is not a decision-path topic are counted as `invalid_destination` and never sent.
 
-**Confirm.** Both DLQs drained; every application from the incident window has a terminal status.
+**What a re-driven score does.** The recorder is idempotent on `event_id`, and an application keeps its first automated decision. If that decision is `manual_review` (policy band, readiness timeout or scoring dead letter), the re-driven score does not change the status: it is stored as a non-automated `manual_review` row with the score and `reasons = ["score_attached"]` for the reviewer, and the recorder logs `decision_score_attached_total`. If the first decision was `approved` or `rejected`, the re-driven score is dropped and logged as `decision_already_decided_total`.
+
+**Confirm.** Both DLQs drained or understood; every application from the incident window has a terminal status or sits in the review queue; the alert has resolved.

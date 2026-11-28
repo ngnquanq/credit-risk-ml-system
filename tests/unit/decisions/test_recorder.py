@@ -117,7 +117,8 @@ def test_timeout_after_nothing_decided_records_manual_review(writer):
     assert recorder.handle_timeout(event) is RecordResult.INSERTED
     assert writer.rows[0].status == "manual_review"
     assert writer.rows[0].automated_decision is True
-    assert recorder.handle_decision(_decision("e9", status="approved")) is RecordResult.ALREADY_DECIDED
+    # a later score does not override manual review; it is attached (see the late-score tests below)
+    assert recorder.handle_decision(_decision("e9", status="approved")) is RecordResult.SCORE_ATTACHED
 
 
 def test_different_applications_are_decided_independently(writer):
@@ -183,3 +184,70 @@ def test_postgres_writer_tells_replay_from_second_decision(event_seen, decided, 
     insert_sql, params = log[0]
     assert "ON CONFLICT DO NOTHING" in insert_sql and "automated_decision" in insert_sql
     assert params[-1] is True
+
+
+# E5: a manual review decision is never overridden by a later model score; the score is kept for the reviewer.
+
+def test_late_score_after_timeout_is_attached_not_decided(writer):
+    recorder = DecisionRecorder(writer)
+    assert recorder.handle_timeout({"event_id": "t1", "sk_id_curr": "100002", "missing_groups": ["dwh"]}) is RecordResult.INSERTED
+    assert recorder.handle_decision(_decision("e1", status="approved", score=0.05)) is RecordResult.SCORE_ATTACHED
+    automated = [r for r in writer.rows if r.automated_decision]
+    assert [r.status for r in automated] == ["manual_review"]
+    assert not any(r.status in {"approved", "rejected"} for r in writer.rows)
+    attached = writer.rows[-1]
+    assert (attached.status, attached.automated_decision) == ("manual_review", False)
+    assert attached.metadata["score"] == 0.05
+    assert attached.metadata["late_score"]["status"] == "approved"
+    assert attached.metadata["reasons"] == ["score_attached"]
+    assert recorder.already_decided_count == 0
+
+
+def test_replayed_score_after_scoring_dead_letter_is_attached(writer):
+    recorder = DecisionRecorder(writer)
+    recorder.handle_dead_letter({"sk_id_curr": "100002", "error": "502"}, "dlq:0:1")
+    assert recorder.handle_decision(_decision("e2", status="rejected")) is RecordResult.SCORE_ATTACHED
+    assert [r.status for r in writer.rows] == ["manual_review", "manual_review"]
+    assert [r.automated_decision for r in writer.rows] == [True, False]
+
+
+def test_second_score_after_policy_band_manual_review_is_attached(writer):
+    recorder = DecisionRecorder(writer)
+    assert recorder.handle_decision(_decision("e1")) is RecordResult.INSERTED
+    assert recorder.handle_decision(_decision("e2", status="approved")) is RecordResult.SCORE_ATTACHED
+
+
+def test_attached_score_replay_is_a_duplicate(writer):
+    recorder = DecisionRecorder(writer)
+    recorder.handle_timeout({"event_id": "t1", "sk_id_curr": "100002"})
+    assert recorder.handle_decision(_decision("e1", status="approved")) is RecordResult.SCORE_ATTACHED
+    assert recorder.handle_decision(_decision("e1", status="approved")) is RecordResult.DUPLICATE
+    assert len(writer.rows) == 2
+
+
+def test_score_after_approval_is_still_dropped_and_counted(writer):
+    recorder = DecisionRecorder(writer)
+    recorder.handle_decision(_decision("e1", status="approved"))
+    assert recorder.handle_decision(_decision("e2", status="rejected")) is RecordResult.ALREADY_DECIDED
+    assert len(writer.rows) == 1 and recorder.already_decided_count == 1
+
+
+def test_fallback_after_manual_review_is_not_attached(writer):
+    recorder = DecisionRecorder(writer)
+    recorder.handle_timeout({"event_id": "t1", "sk_id_curr": "100002"})
+    assert recorder.handle_dead_letter({"sk_id_curr": "100002"}, "dlq:0:1") is RecordResult.ALREADY_DECIDED
+    assert len(writer.rows) == 1
+
+
+def test_postgres_writer_reads_the_automated_status():
+    from decisions.status_log import PostgresStatusLogWriter
+
+    class Cur(_Cursor):
+        def execute(self, sql, params=None):
+            self.log.append((sql, params))
+            self._row = ("manual_review",)
+
+    log = []
+    writer = PostgresStatusLogWriter(lambda: _Conn(Cur(log, False, False)))
+    assert writer.automated_status("100002") == "manual_review"
+    assert "automated_decision" in log[0][0] and log[0][1] == ("100002",)

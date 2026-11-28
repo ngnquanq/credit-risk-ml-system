@@ -1,0 +1,15 @@
+# Namespace monitoring. The shared-topics ConfigMap this component generates is only the source of the replacement.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: monitoring
+resources:
+  - dlq-alerts.yaml
+components:
+  - ../../../../../contracts/topics
+replacements:
+  - source: {kind: ConfigMap, name: shared-topics, fieldPath: data.TOPIC_FEATURE_TIMEOUT}
+    targets:
+      - select: {kind: PrometheusRule, name: crs-dlq-alerts}
+        fieldPaths:
+          - spec.groups.0.rules.1.expr
+        options: {delimiter: '"', index: 1}

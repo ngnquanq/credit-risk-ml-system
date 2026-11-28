@@ -277,3 +277,13 @@ async def test_profile_degrades_fast_when_the_warehouse_is_slow_or_down(test_app
     resp = await api_client.get(f"/api/v1/applications/{apps['B1']}/customer-profile")
     assert resp.status_code == 503
     assert asyncio.get_running_loop().time() - started < 5
+
+
+async def test_attached_late_score_keeps_the_review_waiting_time_and_reasons(api_client, act_as, apps, db_session):
+    act_as("uw-1", "staff", {"underwriter"})
+    before = {q["application_id"]: q for q in (await api_client.get("/api/v1/reviews")).json()}
+    await _status(db_session, "B1", "manual_review", reasons=["score_attached"], score=0.12)
+    after = {q["application_id"]: q for q in (await api_client.get("/api/v1/reviews")).json()}
+    assert after[apps["B1"]]["since"] == before[apps["B1"]]["since"]
+    assert after[apps["B1"]]["reasons"] == before[apps["B1"]]["reasons"]
+    assert after[apps["B1"]]["score"] == 0.12

@@ -6,6 +6,11 @@ automated decision per application. Event idempotency comes from the partial uni
 automated decision wins through the partial unique index on ``sk_id_curr`` (migration 007): a later
 decision for the same application, from a re-score or a timeout, inserts nothing and is reported
 as ``ALREADY_DECIDED``.
+
+A manual review decision is never overridden by a later score (E5). When the first automated decision is
+``manual_review`` (policy band, readiness timeout or scoring dead letter), a later model score is stored as a
+non-automated ``manual_review`` row that carries the score for the reviewer (``SCORE_ATTACHED``). The status the
+applicant and the review queue see does not change.
 """
 
 from __future__ import annotations
@@ -21,6 +26,7 @@ class RecordResult(str, Enum):
     DUPLICATE = "DUPLICATE"
     ALREADY_DECIDED = "ALREADY_DECIDED"
     UNKNOWN_APPLICATION = "UNKNOWN_APPLICATION"
+    SCORE_ATTACHED = "SCORE_ATTACHED"
 
 
 ALLOWED_STATUSES = frozenset({"approved", "rejected", "manual_review"})
@@ -45,6 +51,10 @@ class StatusRow:
 class StatusLogWriter(Protocol):
     def insert_once(self, row: StatusRow) -> RecordResult: ...
 
+    def automated_status(self, sk_id_curr: str) -> str | None:
+        """Status of the application's automated decision, or None when it has none."""
+        ...
+
 
 class InMemoryStatusLogWriter:
     """Test adapter with the same idempotency and foreign-key behaviour as PostgreSQL."""
@@ -54,6 +64,12 @@ class InMemoryStatusLogWriter:
         self._event_ids: set[str] = set()
         self._decided: set[str] = set()
         self.known_applications = known_applications
+
+    def automated_status(self, sk_id_curr: str) -> str | None:
+        for row in self.rows:
+            if row.sk_id_curr == sk_id_curr and row.automated_decision:
+                return row.status
+        return None
 
     def insert_once(self, row: StatusRow) -> RecordResult:
         if self.known_applications is not None and row.sk_id_curr not in self.known_applications:
@@ -78,9 +94,20 @@ class PostgresStatusLogWriter:
         "ON CONFLICT DO NOTHING"  # event_id replay or an earlier automated decision (migration 007)
     )
     _EVENT_SEEN = "SELECT 1 FROM application_status_log WHERE event_id = %s"
+    _AUTOMATED_STATUS = "SELECT status FROM application_status_log WHERE sk_id_curr = %s AND automated_decision"
 
     def __init__(self, connect):
         self._connect = connect
+
+    def automated_status(self, sk_id_curr: str) -> str | None:
+        conn = self._connect()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(self._AUTOMATED_STATUS, (sk_id_curr,))
+                found = cur.fetchone()
+            return found[0] if found else None
+        finally:
+            conn.close()
 
     def insert_once(self, row: StatusRow) -> RecordResult:
         conn = self._connect()
