@@ -6,6 +6,9 @@ ifneq (,$(wildcard .env))
     export
 endif
 
+# Area makefiles (one per workstream: targets, test environment, ...) so parallel work does not edit this file.
+-include make/*.mk
+
 MINIKUBE_PROFILE ?= mlops
 MINIKUBE_DRIVER ?= docker
 MINIKUBE_K8S_VERSION ?= v1.28.3
