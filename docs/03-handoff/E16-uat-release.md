@@ -108,7 +108,7 @@ sequenceDiagram
 
 | File | Change |
 |---|---|
-| `platform/environments/uat/` | **new**: Kustomize overlay (namespaces `uat-*`, image digests, smaller resources), see [ADR-0011](../adr/0011-monorepo-layout-for-portals-contracts-and-environments.md) |
+| `platform/environments/uat/` | **new**: Kustomize overlay (image digests as placeholders, the UAT auth host; it covers identity, portals and the decision recorder only, see [platform/environments/README.md](../../platform/environments/README.md)), see [ADR-0011](../adr/0011-monorepo-layout-for-portals-contracts-and-environments.md) |
 | `scripts/uat/seed_personas.py` | **new**: 200 synthetic personas (fake identity fields, feature values sampled from Kaggle marginals) |
 | `scripts/uat/create_test_users.sh` | **new**: Keycloak admin API; writes generated passwords to a Secret |
 | `docs/release/checklist.md`, `docs/release/uat-signoff-template.md` | **new** |

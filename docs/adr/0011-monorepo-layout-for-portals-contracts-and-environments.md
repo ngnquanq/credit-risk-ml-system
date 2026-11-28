@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. The feature catalog location in decision 1 is superseded by [ADR-0015](0015-services-layout-high-cohesion-low-coupling.md).
+Accepted. The feature catalog location in decision 1 is superseded by [ADR-0015](0015-services-layout-high-cohesion-low-coupling.md). The `platform/<plane>/k8s` paths are superseded by the layout in [ADR-0017](0017-platform-foundation-layout.md); deployment targets live in `platform/targets/` and `infra/terraform/` ([ADR-0020](0020-two-deployment-targets-one-trunk.md)).
 
 ## Date
 
