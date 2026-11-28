@@ -22,9 +22,13 @@ import pandas as pd
 import redis
 
 try:  # package import (tests) or flat import (container: python stream_processor.py)
+    from .kafka_security import kafka_python_config
     from .readiness import ReadinessCoordinator, ReadinessStatus
+    from .redis_security import redis_client_options
 except ImportError:
+    from kafka_security import kafka_python_config
     from readiness import ReadinessCoordinator, ReadinessStatus
+    from redis_security import redis_client_options
 
 # Use same environment variables as generate_config.py for consistency
 # FEAST_KAFKA_BROKERS overrides the shared KAFKA_BOOTSTRAP_SERVERS (platform/config/endpoints) when set.
@@ -87,7 +91,8 @@ class FeastStreamProcessor:
             self.producer = KafkaProducer(
                 bootstrap_servers=KAFKA_BROKERS.split(","),
                 value_serializer=lambda v: json.dumps(v).encode('utf-8'),
-                key_serializer=lambda v: v.encode('utf-8') if isinstance(v, str) else v
+                key_serializer=lambda v: v.encode('utf-8') if isinstance(v, str) else v,
+                **kafka_python_config(),
             )
             logger.info(f"Kafka producer initialized for topic: {FEATURE_READY_TOPIC}")
         except Exception as e:
@@ -107,7 +112,8 @@ class FeastStreamProcessor:
                 db=redis_db,
                 decode_responses=True,
                 socket_connect_timeout=5,
-                socket_timeout=5
+                socket_timeout=5,
+                **redis_client_options(),
             )
             # Test connection
             self.redis_client.ping()
@@ -403,7 +409,8 @@ class FeastStreamProcessor:
                         auto_offset_reset='latest',
                         enable_auto_commit=True,
                         consumer_timeout_ms=10000,  # 10 second timeout
-                        value_deserializer=lambda x: json.loads(x.decode('utf-8')) if x else {}
+                        value_deserializer=lambda x: json.loads(x.decode('utf-8')) if x else {},
+                        **kafka_python_config(),
                     )
                     logger.info(f"Started {source} consumer for topic: {topic}")
 

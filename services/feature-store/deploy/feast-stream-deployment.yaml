@@ -22,6 +22,7 @@ spec:
         tier: ml-platform
     spec:
       automountServiceAccountToken: false
+      serviceAccountName: feast-stream
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
@@ -54,6 +55,9 @@ spec:
             name: feast-config
         - configMapRef:
             name: shared-endpoints
+        - configMapRef: {name: kafka-client-security, optional: true}
+        - secretRef: {name: kafka-client-credentials, optional: true}
+        - secretRef: {name: feast-redis-auth, optional: true}
         env:
         - name: FEAST_REGISTRY_URI
           value: s3://feast-registry/feature_repo/registry.db
@@ -85,6 +89,8 @@ spec:
         - name: feast-store-config
           mountPath: /work/feature_store.yaml
           subPath: feature_store.yaml
+        - {name: redis-ca, mountPath: /etc/redis-ca, readOnly: true}
+        - {name: kafka-ca, mountPath: /etc/kafka-ca, readOnly: true}
         resources:
           requests:
             memory: "512Mi"
@@ -105,3 +111,7 @@ spec:
       - name: feast-store-config
         configMap:
           name: feast-store-config
+      - name: redis-ca
+        configMap: {name: redis-ca, optional: true}
+      - name: kafka-ca
+        configMap: {name: kafka-ca, optional: true}

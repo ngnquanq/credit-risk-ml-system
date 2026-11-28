@@ -1,11 +1,14 @@
+# A Secret, not a ConfigMap: pgbouncer.ini carries the backend password and userlist.txt its md5 hash.
+# Rendered by `make k8s-pgbouncer` and piped to kubectl, never written to disk or git.
 apiVersion: v1
-kind: ConfigMap
+kind: Secret
 metadata:
   name: pgbouncer-config
   namespace: data-services
   labels:
     app: ops-pgbouncer
-data:
+type: Opaque
+stringData:
   pgbouncer.ini: |
     ;; PgBouncer Configuration for K8s — Transaction Pooling
     ;; Sits in front of ops-postgres to multiplex connections for load tests

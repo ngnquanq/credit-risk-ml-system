@@ -16,6 +16,7 @@ spec:
         app: api-service
     spec:
       automountServiceAccountToken: false
+      serviceAccountName: api-service
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001

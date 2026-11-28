@@ -17,5 +17,16 @@ data:
   
   # Addresses of other services (OPS_DB_HOST, MINIO_ENDPOINT, Kafka) come from the shared-endpoints ConfigMap.
   MINIO_BUCKET: "loan-documents"
+  # Document uploads (minio-py works with MinIO, real S3 and the AWS emulator). A target overlay sets
+  # SECURE=true for https endpoints; APP_MINIO_PUBLIC_URL is the origin browsers post to, when it differs.
+  # With IRSA instead of static keys, DocumentStore must pass minio-py a credentials provider (IamAwsProvider, which
+  # reads AWS_ROLE_ARN and AWS_WEB_IDENTITY_TOKEN_FILE); today it only reads MINIO_ACCESS_KEY and MINIO_SECRET_KEY.
+  APP_MINIO_SECURE: "false"
+  APP_MINIO_REGION: "us-east-1"
+  # Personal data keys: local (APP_PII_KEKS from the Secret) or kms (needs APP_PII_KMS_KEYS and AWS_REGION).
+  # KMS key aliases are configuration, not secrets: set APP_PII_KMS_KEYS="kms1:alias/credit-pii" in the target overlay.
+  APP_PII_KEY_PROVIDER: "local"
+  # PostgreSQL TLS for the operations and audit connections: disable, require or verify-full (+ APP_OPS_DB_SSLROOTCERT).
+  APP_OPS_DB_SSLMODE: "disable"
   
   # Kafka 

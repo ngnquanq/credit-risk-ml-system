@@ -1,6 +1,6 @@
 from pydantic import AliasChoices, Field, ConfigDict, computed_field, SecretStr
 from pydantic_settings import BaseSettings
-from typing import Optional
+from typing import Literal, Optional
 
 
 class Settings(BaseSettings):
@@ -23,6 +23,16 @@ class Settings(BaseSettings):
     ops_db_user: str = Field(default="ops_admin", description="PostgreSQL user", alias="OPS_DB_USER")
     ops_db_password: Optional[SecretStr] = Field(default=None, description="PostgreSQL password", alias="OPS_DB_PASSWORD")
     ops_db_name: str = Field(default="operations", description="PostgreSQL database name", alias="OPS_DB_NAME")
+    ops_db_sslmode: Literal["disable", "require", "verify-full"] = Field(
+        default="disable",
+        description="TLS to PostgreSQL (operations and audit databases): disable, require or verify-full",
+        validation_alias=AliasChoices("OPS_DB_SSLMODE", "APP_OPS_DB_SSLMODE"),
+    )
+    ops_db_sslrootcert: Optional[str] = Field(
+        default=None,
+        description="CA file for verify-full (empty = system store)",
+        validation_alias=AliasChoices("OPS_DB_SSLROOTCERT", "APP_OPS_DB_SSLROOTCERT"),
+    )
 
     @computed_field
     @property
@@ -121,6 +131,18 @@ class Settings(BaseSettings):
     # Keyring format: "k2:<base64 32 bytes>,k1:<...>" (first = active). Required outside debug mode.
     pii_keks: Optional[SecretStr] = Field(default=None, description="Key-encryption keys for applicant data")
     pii_hmac_key: Optional[SecretStr] = Field(default=None, description="Base64 key (>= 32 bytes) for citizen-id lookup")
+    # Where the data keys are wrapped: "local" (APP_PII_KEKS keyring) or "kms" (APP_PII_KMS_KEYS).
+    pii_key_provider: Literal["local", "kms"] = Field(default="local", description="PII data-key wrapper: local or kms")
+    pii_kms_keys: Optional[str] = Field(
+        default=None,
+        description="'kms2:alias/pii-v2,kms1:<key id or ARN>': short alias stored per row -> KMS key; first is active. "
+        "Config, not a secret (an alias or key id grants nothing without IAM).",
+    )
+    # AWS endpoint (AWS_ENDPOINT_URL) and CA (AWS_CA_BUNDLE) are read by boto3 itself; unset = real AWS.
+    aws_region: str = Field(
+        default="us-east-1", description="AWS region for KMS",
+        validation_alias=AliasChoices("AWS_REGION", "AWS_DEFAULT_REGION", "APP_AWS_REGION"),
+    )
 
 # Global settings instance
 settings = Settings()

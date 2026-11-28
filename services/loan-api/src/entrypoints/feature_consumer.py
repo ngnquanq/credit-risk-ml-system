@@ -17,6 +17,7 @@ from opentelemetry.propagate import inject
 from core.log_setup import setup_logging
 from core.tracing import extract_or_create_trace_context, setup_tracing
 from infrastructure.external.dwh_client_ch import MART_TABLES, fetch_all_by_sk_id_curr, get_table_columns
+from transport_security.kafka_security import kafka_client_config
 
 if __name__ == "__main__":
     setup_logging("feature-consumer")
@@ -43,15 +44,17 @@ class DWHFeaturesService:
         self.retry_base_s = max(0.0, float(os.getenv("ENRICHMENT_RETRY_BASE_S", "0.2")))
         self.max_pause_s = max(1.0, float(os.getenv("ENRICHMENT_MAX_PAUSE_S", "30")))
 
+        security = kafka_client_config()
         self.consumer = Consumer(
             {
                 "bootstrap.servers": self.bootstrap_servers,
                 "group.id": self.group_id,
                 "auto.offset.reset": "earliest",
                 "enable.auto.commit": False,
+                **security,
             }
         )
-        self.producer = Producer({"bootstrap.servers": self.bootstrap_servers, "acks": "all"})
+        self.producer = Producer({"bootstrap.servers": self.bootstrap_servers, "acks": "all", **security})
 
         logger.info("DWH Features Service initialized")
         logger.info(f"Source topic: {self.source_topic}")

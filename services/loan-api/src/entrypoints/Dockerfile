@@ -29,6 +29,7 @@ COPY services/loan-api/src/entrypoints/bureau_consumer.py services/loan-api/src/
 COPY services/loan-api/src/audit /app/audit
 COPY services/loan-api/src/core /app/core
 COPY libs/observability /app/observability
+COPY libs/transport_security /app/transport_security
 COPY services/loan-api/src/decisions /app/decisions
 COPY services/loan-api/src/infrastructure /app/infrastructure
 ENV PYTHONPATH=/app

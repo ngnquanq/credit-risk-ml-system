@@ -1,0 +1,40 @@
+# Optional component: trust one extra CA in Triton's S3 client (a private or emulated S3 endpoint over https).
+# aws-sdk-cpp inside Triton ignores AWS_CA_BUNDLE, SSL_CERT_FILE and CURL_CA_BUNDLE, so an init container writes
+# system bundle + extra CA into an emptyDir and the server container mounts that file over
+# /etc/ssl/certs/ca-certificates.crt. Real AWS needs none of this; the base does not enable it.
+#
+# Enable from an overlay:
+#   components: [../../k8s/triton/components/extra-ca]     (path relative to the overlay)
+# and provide a ConfigMap `extra-ca` in the model-serving namespace with the PEM under key `ca.pem`:
+#   kubectl -n model-serving create configmap extra-ca --from-file=ca.pem=<path to CA PEM>
+# Point the repository at the https endpoint (SERVING_MINIO_URL in the shared-endpoints ConfigMap).
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - target: {kind: Deployment, name: triton}
+    patch: |-
+      - op: add
+        path: /spec/template/spec/initContainers
+        value:
+          - name: extra-ca
+            image: crs/tritonserver-fil:26.10   # same image as the server: it already holds the system bundle
+            imagePullPolicy: Never
+            command: [sh, -c, "cat /etc/ssl/certs/ca-certificates.crt /extra-ca/ca.pem > /out/ca-certificates.crt"]
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities: {drop: [ALL]}
+            resources:
+              requests: {cpu: 10m, memory: 16Mi}
+              limits: {cpu: 100m, memory: 64Mi}
+            volumeMounts:
+              - {name: extra-ca, mountPath: /extra-ca, readOnly: true}
+              - {name: ca-bundle, mountPath: /out}
+      - op: add
+        path: /spec/template/spec/containers/0/volumeMounts/-
+        value: {name: ca-bundle, mountPath: /etc/ssl/certs/ca-certificates.crt, subPath: ca-certificates.crt, readOnly: true}
+      - op: add
+        path: /spec/template/spec/volumes/-
+        value: {name: ca-bundle, emptyDir: {sizeLimit: 8Mi}}
+      - op: add
+        path: /spec/template/spec/volumes/-
+        value: {name: extra-ca, configMap: {name: extra-ca}}

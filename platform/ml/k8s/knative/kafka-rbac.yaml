@@ -3,7 +3,10 @@ kind: ServiceAccount
 metadata:
   name: kafka-source-sa
   namespace: kserve
+automountServiceAccountToken: false
 ---
+# The only Secret the Knative Kafka resources read is the optional SASL/TLS one (components/kafka-auth).
+# get on that name only: no list, no other Secret in the namespace.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
@@ -12,7 +15,8 @@ metadata:
 rules:
   - apiGroups: [""]
     resources: ["secrets"]
-    verbs: ["get", "list"]
+    resourceNames: ["knative-kafka-auth"]
+    verbs: ["get"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding

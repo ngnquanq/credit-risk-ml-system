@@ -23,6 +23,7 @@ spec:
         spec:
           restartPolicy: Never
           automountServiceAccountToken: false
+          serviceAccountName: monitoring
           securityContext:
             runAsNonRoot: true
             runAsUser: 10001
@@ -33,6 +34,10 @@ spec:
               image: crs/model-monitoring   # tag from platform/config/images
               imagePullPolicy: IfNotPresent
               command: [python, -m, monitoring.main]
+              # Optional Kafka client security (monitoring/events.py reads KAFKA_* through transport_security).
+              envFrom:
+                - configMapRef: {name: kafka-client-security, optional: true}
+                - secretRef: {name: kafka-client-credentials, optional: true}
               args:
                 - --window-hours=24
                 - --routing-file=/etc/scoring-routing/routing.json
@@ -66,8 +71,11 @@ spec:
               volumeMounts:
                 - {name: routing, mountPath: /etc/scoring-routing, readOnly: true}
                 - {name: tmp, mountPath: /tmp}
+                - {name: kafka-ca, mountPath: /etc/kafka-ca, readOnly: true}
           volumes:
             - name: routing
               configMap: {name: scoring-routing}
             - name: tmp
               emptyDir: {sizeLimit: 128Mi}
+            - name: kafka-ca
+              configMap: {name: kafka-ca, optional: true}

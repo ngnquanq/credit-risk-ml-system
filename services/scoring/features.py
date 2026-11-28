@@ -24,14 +24,31 @@ class FeatureSource(Protocol):
     def fetch(self, columns_by_ref: Mapping[str, str], sk_id_curr: str) -> dict[str, Any]: ...
 
 
-def _feature_store_yaml(settings) -> str:
+def _redis_connection_string(settings, env: Mapping[str, str]) -> str:
+    """Host string, plus TLS and AUTH options only when set (same variables as the Feast containers).
+
+    The password is written as ``${FEAST_REDIS_PASSWORD}``: Feast expands it from the environment, so the secret
+    never lands in the file on disk.
+    """
+    parts = [str(settings.feast_redis_url)]
+    if (env.get("FEAST_REDIS_SSL") or "").strip().lower() in ("1", "true", "yes", "on"):
+        parts.append("ssl=true")
+        if env.get("FEAST_REDIS_CA_CERTS"):
+            parts.append(f"ssl_ca_certs={env['FEAST_REDIS_CA_CERTS']}")
+    if env.get("FEAST_REDIS_PASSWORD"):
+        parts.append("password=${FEAST_REDIS_PASSWORD}")
+    return ",".join(parts)
+
+
+def _feature_store_yaml(settings, env: Mapping[str, str] | None = None) -> str:
+    connection = _redis_connection_string(settings, os.environ if env is None else env)
     return (
         f"project: {settings.feast_project}\n"
         f"registry: {settings.feast_registry_uri}\n"
         f"provider: {settings.feast_provider}\n"
         "online_store:\n"
         "  type: redis\n"
-        f"  connection_string: {settings.feast_redis_url}\n"
+        f"  connection_string: {connection}\n"
         "entity_key_serialization_version: 2\n"
     )
 

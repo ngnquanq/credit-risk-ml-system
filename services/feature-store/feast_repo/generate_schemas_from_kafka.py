@@ -18,6 +18,8 @@ from typing import Dict, List, Any
 from collections import Counter
 from kafka import KafkaConsumer
 
+from kafka_security import kafka_python_config
+
 
 def infer_feast_type(value: Any) -> str:
     """Infer Feast type from Python value."""
@@ -50,7 +52,8 @@ def sample_kafka_topic(
         auto_offset_reset='earliest',  # Start from beginning
         enable_auto_commit=False,
         consumer_timeout_ms=timeout_ms,
-        value_deserializer=lambda x: json.loads(x.decode('utf-8')) if x else {}
+        value_deserializer=lambda x: json.loads(x.decode('utf-8')) if x else {},
+        **kafka_python_config(),
     )
 
     samples = []

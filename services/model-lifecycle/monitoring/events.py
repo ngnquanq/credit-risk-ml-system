@@ -136,6 +136,7 @@ class KafkaEventSource:
 
     def read(self) -> Iterator[Mapping[str, Any]]:
         from confluent_kafka import Consumer, TopicPartition
+        from transport_security.kafka_security import kafka_client_config
 
         consumer = Consumer(
             {
@@ -143,6 +144,7 @@ class KafkaEventSource:
                 "group.id": f"model-monitoring-{os.getpid()}",
                 "enable.auto.commit": False,
                 "auto.offset.reset": "earliest",
+                **kafka_client_config(),
             }
         )
         try:

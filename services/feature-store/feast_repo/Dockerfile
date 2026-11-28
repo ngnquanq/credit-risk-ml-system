@@ -23,7 +23,7 @@ RUN pip uninstall -y pip setuptools wheel >/dev/null 2>&1; \
 COPY --from=builder /install /usr/local
 WORKDIR /work
 # Only the files the two commands use. feature_store.yaml comes from the feast-store-config ConfigMap.
-COPY --chown=feast:feast entities.py feature_views.py feature_services.py schema_loaders.py repository.py stream_processor.py readiness.py readiness_arrive.lua readiness_confirm.lua readiness_sweep.lua ./
+COPY --chown=feast:feast entities.py feature_views.py feature_services.py schema_loaders.py repository.py stream_processor.py kafka_security.py redis_security.py readiness.py readiness_arrive.lua readiness_confirm.lua readiness_sweep.lua ./
 COPY --chown=feast:feast feature_schema/ ./feature_schema/
 USER 10001:10001
 CMD ["python", "repository.py"]

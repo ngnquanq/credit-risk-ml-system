@@ -18,9 +18,9 @@ class S3BundleStore:
 
     def __init__(self, endpoint_url: str, bucket: str = "model-bundles", prefix: str = MODEL_PREFIX, client: Optional[Any] = None):
         if client is None:
-            import boto3  # imported lazily: only the real job needs it
+            from awsconfig import s3_client  # imported lazily: only the real job needs boto3
 
-            client = boto3.client("s3", endpoint_url=endpoint_url)
+            client = s3_client(endpoint_url=endpoint_url)
         self._client, self._bucket, self._prefix = client, bucket, prefix
 
     def get_json(self, version: str, name: str) -> Mapping[str, Any]:

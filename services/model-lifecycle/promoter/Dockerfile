@@ -16,6 +16,7 @@ COPY services/model-lifecycle/promoter/*.py /app/promoter/
 COPY services/model-lifecycle/validation/*.py /app/validation/
 COPY libs/preprocessing /app/preprocessing
 COPY libs/observability /app/observability
+COPY libs/awsconfig /app/awsconfig
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin promoter && mkdir /tmp/promoter && chown promoter /tmp/promoter
 USER 10001
 CMD ["python", "-m", "promoter.main"]

@@ -37,10 +37,14 @@ spec:
         app: flink-jobmanager
     spec:
       automountServiceAccountToken: false
+      serviceAccountName: flink
       securityContext:
         runAsNonRoot: true
         runAsUser: 9999
         runAsGroup: 9999
+      volumes:
+        - name: kafka-ca
+          configMap: {name: kafka-ca, optional: true}
       containers:
         - name: jobmanager
           image: flink-pyflink:dev
@@ -74,6 +78,8 @@ spec:
                 name: flink-config
             - configMapRef:
                 name: shared-endpoints
+          volumeMounts:
+            - {name: kafka-ca, mountPath: /etc/kafka-ca, readOnly: true}
           resources:
             requests:
               memory: 1Gi
@@ -141,10 +147,14 @@ spec:
         app: flink-taskmanager
     spec:
       automountServiceAccountToken: false
+      serviceAccountName: flink
       securityContext:
         runAsNonRoot: true
         runAsUser: 9999
         runAsGroup: 9999
+      volumes:
+        - name: kafka-ca
+          configMap: {name: kafka-ca, optional: true}
       containers:
         - name: taskmanager
           image: flink-pyflink:dev
@@ -175,6 +185,8 @@ spec:
                 name: flink-config
             - configMapRef:
                 name: shared-endpoints
+          volumeMounts:
+            - {name: kafka-ca, mountPath: /etc/kafka-ca, readOnly: true}
           resources:
             requests:
               memory: 2Gi

@@ -11,5 +11,7 @@ data:
     provider: local
     online_store:
       type: redis
-      connection_string: feast-redis:6379  # K8s service name
+      # Feast expands ${VAR} in this file. The three variables are always set (feast-config holds the off values),
+      # and the password comes from the optional feast-redis-auth Secret.
+      connection_string: feast-redis:6379,ssl=${FEAST_REDIS_SSL},ssl_ca_certs=${FEAST_REDIS_CA_CERTS},password=${FEAST_REDIS_PASSWORD}
     entity_key_serialization_version: 2

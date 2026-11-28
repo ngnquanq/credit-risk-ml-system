@@ -45,3 +45,10 @@ data:
   FEAST_READINESS_SWEEP_S: "15"          # sweeper interval; claims are atomic, so replicas are safe
   FEAST_READINESS_REDISPATCH_S: "60"     # publish again when a claimed event was never confirmed
   FEAST_READINESS_KEY_TTL_S: "86400"
+
+  # Redis transport security, off by default (feast_repo/redis_security.py, and feature_store.yaml via ${VAR}).
+  # A target overlay sets FEAST_REDIS_SSL to "true" and FEAST_REDIS_CA_CERTS to the mounted CA path;
+  # FEAST_REDIS_PASSWORD comes from the optional feast-redis-auth Secret, never from here.
+  FEAST_REDIS_SSL: "false"
+  FEAST_REDIS_CA_CERTS: ""
+  FEAST_REDIS_PASSWORD: ""

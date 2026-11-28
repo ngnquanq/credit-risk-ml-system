@@ -28,12 +28,23 @@ spec:
                 secretKeyRef:
                   name: cdc-db-secrets
                   key: CDC_DB_PASSWORD
+            # alter-role (default, in-cluster PostgreSQL) or rds (GRANT rds_replication; RDS refuses the REPLICATION attribute).
+            - name: CDC_REPLICATION_MODE
+              valueFrom:
+                configMapKeyRef: {name: cdc-config, key: CDC_REPLICATION_MODE, optional: true}
           command:
             - sh
             - -ec
             - |
+              case "${CDC_REPLICATION_MODE:-alter-role}" in
+                alter-role) export CDC_ROLE_ATTRS="LOGIN REPLICATION" CDC_REPLICATION_SQL="SELECT 1" ;;
+                rds) export CDC_ROLE_ATTRS="LOGIN" CDC_REPLICATION_SQL="GRANT rds_replication TO debezium_cdc" ;;
+                *) echo "CDC_REPLICATION_MODE must be alter-role or rds" >&2; exit 2 ;;
+              esac
               psql -X -v ON_ERROR_STOP=1 -h ops-postgres -U ops_admin -d operations <<'SQL'
               \getenv cdc_password CDC_DB_PASSWORD
+              \getenv role_attrs CDC_ROLE_ATTRS
+              \getenv replication_sql CDC_REPLICATION_SQL
               BEGIN;
               DO $role$
               BEGIN
@@ -42,7 +53,8 @@ spec:
                 END IF;
               END
               $role$;
-              ALTER ROLE debezium_cdc WITH LOGIN REPLICATION NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS PASSWORD :'cdc_password';
+              ALTER ROLE debezium_cdc WITH :role_attrs NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS PASSWORD :'cdc_password';
+              :replication_sql;
               GRANT CONNECT ON DATABASE operations TO debezium_cdc;
               GRANT USAGE ON SCHEMA public TO debezium_cdc;
               GRANT SELECT ON TABLE public.loan_applications TO debezium_cdc;

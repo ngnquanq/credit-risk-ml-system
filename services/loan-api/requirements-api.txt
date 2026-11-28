@@ -17,6 +17,9 @@ loguru==0.7.2
 # Object Storage (MinIO)
 minio==7.2.0
 
+# AWS KMS for PII data keys (APP_PII_KEY_PROVIDER=kms); imported only then
+boto3==1.40.26
+
 # Kafka Integration
 confluent-kafka==2.5.3
 kafka-python==2.2.15

@@ -1,0 +1,16 @@
+# Optional: AUTH and TLS on the Feast Redis. Not enabled by default (the base Redis has neither).
+# Enable from an overlay: components: [../../services/feature-store/deploy/components/redis-secure]
+# Needs: cert-manager with the crs-internal-ca issuer, and a Secret feast-redis-server-auth (key password)
+# in feature-registry, the same value clients read from feast-redis-auth (key FEAST_REDIS_PASSWORD).
+# Clients switch on with FEAST_REDIS_SSL=true and FEAST_REDIS_CA_CERTS=/etc/redis-ca/ca.crt in feast-config,
+# and a redis-ca ConfigMap holding the CA certificate (make k8s-transport-ca).
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - certificate.yaml
+patches:
+  - target: {kind: Deployment, name: feast-redis}
+    path: redis-deployment-patch.yaml
+replacements:
+  - source: {kind: ConfigMap, name: shared-endpoints, fieldPath: data.FEAST_REDIS_HOST}
+    targets: [{select: {kind: Certificate, name: feast-redis-tls}, fieldPaths: [spec.dnsNames.3]}]

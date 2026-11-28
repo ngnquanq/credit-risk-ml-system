@@ -2,7 +2,8 @@
 """
 Create the Kafka topics listed in contracts/topics/topics.env, using the Confluent Kafka Admin SDK.
 
-Reads bootstrap servers from KAFKA_BOOTSTRAP_SERVERS (default: localhost:9092). Topic names come from
+Reads bootstrap servers from KAFKA_BOOTSTRAP_SERVERS (default: localhost:9092) and the optional
+KAFKA_SECURITY_PROTOCOL, KAFKA_SASL_* and KAFKA_SSL_CA_LOCATION (libs/transport_security/kafka_security.py). Topic names come from
 TOPIC_* environment variables when set (the cluster Job gets them from the shared-topics ConfigMap), and
 from contracts/topics/topics.env otherwise. Topics that already exist are skipped.
 
@@ -16,8 +17,11 @@ from typing import List
 
 from confluent_kafka.admin import AdminClient, NewTopic
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "libs"))
+from transport_security.kafka_security import kafka_client_config  # noqa: E402
+
 def create_topics(bootstrap: str, topics: List[str], partitions: int = 8, replication_factor: int = 1) -> None:
-    admin = AdminClient({"bootstrap.servers": bootstrap})
+    admin = AdminClient({"bootstrap.servers": bootstrap, **kafka_client_config()})
     # Fetch existing topics once
     cluster_md = admin.list_topics(timeout=10)
     existing = set(cluster_md.topics.keys())

@@ -17,6 +17,7 @@ import asyncio
 from typing import AsyncGenerator
 from loguru import logger
 from .config import settings
+from .dbtls import connect_args
 
 from infrastructure.persistence.models.base import Base
 
@@ -31,7 +32,10 @@ engine = create_async_engine(
     pool_pre_ping=True,
     # Safety net: PostgreSQL ends any transaction left idle for 60 s, so a request that dies mid-way
     # can never hold locks indefinitely (seen locally: TRUNCATE blocked behind an idle transaction).
-    connect_args={"server_settings": {"idle_in_transaction_session_timeout": "60000"}},
+    connect_args={
+        "server_settings": {"idle_in_transaction_session_timeout": "60000"},
+        **connect_args(settings.ops_db_sslmode, settings.ops_db_sslrootcert),
+    },
 )
 
 # Create async session factory

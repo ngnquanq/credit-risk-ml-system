@@ -35,6 +35,16 @@ data:
   CDC_CONNECTOR_NAME: "postgres-application-connector"
   CDC_PLUGIN_NAME: "pgoutput"
   CDC_SNAPSHOT_MODE: "initial"
+  # How the CDC role gets replication (platform/storage/operational-db/cdc-role-job.yaml): alter-role, or rds on RDS.
+  CDC_REPLICATION_MODE: "alter-role"
+---
+# Debezium Connect ServiceAccount (a cloud target attaches a role to it; no token is mounted)
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: debezium-connect
+  namespace: data-services
+automountServiceAccountToken: false
 ---
 # Debezium Connect Deployment
 apiVersion: apps/v1
@@ -55,6 +65,7 @@ spec:
         app: debezium-connect
     spec:
       automountServiceAccountToken: false
+      serviceAccountName: debezium-connect
       securityContext:
         runAsNonRoot: true
         runAsUser: 1001

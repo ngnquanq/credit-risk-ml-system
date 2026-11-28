@@ -187,3 +187,37 @@ class TestReadinessSweep:
             self.proc.run_readiness_sweep()
         timeout.assert_called_once_with("2", ("external",), 2.0)  # soft one publishes nothing
         ready.assert_called_once_with("3")
+
+
+class TestTransportSecurity:
+    def test_kafka_and_redis_options_come_from_the_environment(self, monkeypatch):
+        for k, v in {
+            "KAFKA_SECURITY_PROTOCOL": "SASL_SSL",
+            "KAFKA_SASL_USERNAME": "svc",
+            "KAFKA_SASL_PASSWORD": "pw",
+            "FEAST_REDIS_SSL": "true",
+            "FEAST_REDIS_PASSWORD": "rpw",
+        }.items():
+            monkeypatch.setenv(k, v)
+        stream_processor = _processor_module()
+        with patch.object(stream_processor, "FeatureStore"), \
+             patch.object(stream_processor, "KafkaProducer") as MockKP, \
+             patch.object(stream_processor.redis, "Redis") as MockRedis, \
+             patch.object(stream_processor.ReadinessCoordinator, "from_env"):
+            stream_processor.FeastStreamProcessor(repo_path="/tmp/fake")
+        assert MockKP.call_args.kwargs["security_protocol"] == "SASL_SSL"
+        assert MockKP.call_args.kwargs["sasl_plain_username"] == "svc"
+        assert MockRedis.call_args.kwargs["ssl"] is True
+        assert MockRedis.call_args.kwargs["password"] == "rpw"
+
+    def test_defaults_pass_no_security_arguments(self, monkeypatch):
+        for k in ("KAFKA_SECURITY_PROTOCOL", "FEAST_REDIS_SSL", "FEAST_REDIS_PASSWORD"):
+            monkeypatch.delenv(k, raising=False)
+        stream_processor = _processor_module()
+        with patch.object(stream_processor, "FeatureStore"), \
+             patch.object(stream_processor, "KafkaProducer") as MockKP, \
+             patch.object(stream_processor.redis, "Redis") as MockRedis, \
+             patch.object(stream_processor.ReadinessCoordinator, "from_env"):
+            stream_processor.FeastStreamProcessor(repo_path="/tmp/fake")
+        assert "security_protocol" not in MockKP.call_args.kwargs
+        assert "ssl" not in MockRedis.call_args.kwargs and "password" not in MockRedis.call_args.kwargs

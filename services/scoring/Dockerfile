@@ -27,6 +27,7 @@ COPY services/scoring/__init__.py services/scoring/app.py services/scoring/bundl
      services/scoring/triton.py ./scoring/
 COPY libs/preprocessing ./preprocessing
 COPY libs/observability ./observability
+COPY libs/awsconfig ./awsconfig
 USER 10001
 EXPOSE 8080
 CMD ["uvicorn", "--factory", "scoring.app:build_app", "--host", "0.0.0.0", "--port", "8080"]

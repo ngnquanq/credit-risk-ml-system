@@ -32,15 +32,9 @@ class Storage(Protocol):
 class S3Storage:
     def __init__(self, model: str, models_bucket: str, bundles_bucket: str, endpoint_url: str | None = None, client=None):
         if client is None:
-            import boto3
-            from botocore.config import Config
+            from awsconfig import s3_client
 
-            client = boto3.client(
-                "s3",
-                endpoint_url=endpoint_url,
-                region_name="us-east-1",
-                config=Config(s3={"addressing_style": "path"}, retries={"max_attempts": 3}),
-            )
+            client = s3_client(endpoint_url=endpoint_url)
         self._s3 = client
         self._model = model
         self._models = models_bucket

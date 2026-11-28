@@ -14,6 +14,8 @@ WORKDIR /app
 COPY services/model-lifecycle/monitoring/*.py /app/monitoring/
 COPY services/model-lifecycle/validation/*.py /app/validation/
 COPY libs/observability /app/observability
+COPY libs/transport_security /app/transport_security
+COPY libs/awsconfig /app/awsconfig
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin monitoring && mkdir /tmp/monitoring && chown monitoring /tmp/monitoring
 USER 10001
 CMD ["python", "-m", "monitoring.main"]

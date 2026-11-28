@@ -23,6 +23,7 @@ from core.log_setup import setup_logging
 
 from decisions.recorder import DecisionRecorder
 from decisions.status_log import PostgresStatusLogWriter
+from transport_security.kafka_security import kafka_client_config
 
 SCORING_TOPIC = os.getenv("SCORING_TOPIC", "hc.scoring")
 TIMEOUT_TOPIC = os.getenv("TIMEOUT_TOPIC", "hc.feature_timeout")
@@ -70,13 +71,15 @@ def dispatch(recorder: DecisionRecorder, msg) -> str:
 def main() -> None:
     setup_logging("decision-recorder")
     bootstrap = os.getenv("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092")
+    security = kafka_client_config()
     consumer = Consumer({
         "bootstrap.servers": bootstrap,
         "group.id": os.getenv("CONSUMER_GROUP_ID", "decision-recorder"),
         "auto.offset.reset": "earliest",
         "enable.auto.commit": False,
+        **security,
     })
-    producer = Producer({"bootstrap.servers": bootstrap, "acks": "all"})
+    producer = Producer({"bootstrap.servers": bootstrap, "acks": "all", **security})
     recorder = DecisionRecorder(PostgresStatusLogWriter(_connect))
     consumer.subscribe([SCORING_TOPIC, TIMEOUT_TOPIC, SCORING_DLQ_TOPIC])
 

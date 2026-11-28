@@ -1,0 +1,84 @@
+# Optional: SASL/SCRAM over TLS for Debezium Connect (worker, its producer, consumer and admin clients).
+# Not enabled by default. Needs Secret kafka-client-credentials (KAFKA_SASL_USERNAME, KAFKA_SASL_PASSWORD) in
+# data-services and, for a private CA, a kafka-ca ConfigMap (key ca.crt, PEM). The image maps CONNECT_* variables to
+# worker properties; the producer., consumer. and admin. prefixes cover the clients Connect creates itself.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - target: {kind: Deployment, name: debezium-connect}
+    patch: |-
+      - op: add
+        path: /spec/template/spec/volumes
+        value:
+          - name: kafka-ca
+            configMap: {name: kafka-ca, optional: true}
+      - op: add
+        path: /spec/template/spec/containers/0/volumeMounts
+        value:
+          - {name: kafka-ca, mountPath: /etc/kafka-ca, readOnly: true}
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: KAFKA_SASL_USERNAME, valueFrom: {secretKeyRef: {name: kafka-client-credentials, key: KAFKA_SASL_USERNAME}}}
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: KAFKA_SASL_PASSWORD, valueFrom: {secretKeyRef: {name: kafka-client-credentials, key: KAFKA_SASL_PASSWORD}}}
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: CONNECT_SECURITY_PROTOCOL, value: "SASL_SSL"}
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: CONNECT_SASL_MECHANISM, value: "SCRAM-SHA-512"}
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: CONNECT_SASL_JAAS_CONFIG, value: "org.apache.kafka.common.security.scram.ScramLoginModule required username=\"$(KAFKA_SASL_USERNAME)\" password=\"$(KAFKA_SASL_PASSWORD)\";"}
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: CONNECT_SSL_TRUSTSTORE_TYPE, value: "PEM"}
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: CONNECT_SSL_TRUSTSTORE_LOCATION, value: "/etc/kafka-ca/ca.crt"}
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: CONNECT_PRODUCER_SECURITY_PROTOCOL, value: "SASL_SSL"}
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: CONNECT_PRODUCER_SASL_MECHANISM, value: "SCRAM-SHA-512"}
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: CONNECT_PRODUCER_SASL_JAAS_CONFIG, value: "org.apache.kafka.common.security.scram.ScramLoginModule required username=\"$(KAFKA_SASL_USERNAME)\" password=\"$(KAFKA_SASL_PASSWORD)\";"}
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: CONNECT_PRODUCER_SSL_TRUSTSTORE_TYPE, value: "PEM"}
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: CONNECT_PRODUCER_SSL_TRUSTSTORE_LOCATION, value: "/etc/kafka-ca/ca.crt"}
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: CONNECT_CONSUMER_SECURITY_PROTOCOL, value: "SASL_SSL"}
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: CONNECT_CONSUMER_SASL_MECHANISM, value: "SCRAM-SHA-512"}
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: CONNECT_CONSUMER_SASL_JAAS_CONFIG, value: "org.apache.kafka.common.security.scram.ScramLoginModule required username=\"$(KAFKA_SASL_USERNAME)\" password=\"$(KAFKA_SASL_PASSWORD)\";"}
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: CONNECT_CONSUMER_SSL_TRUSTSTORE_TYPE, value: "PEM"}
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: CONNECT_CONSUMER_SSL_TRUSTSTORE_LOCATION, value: "/etc/kafka-ca/ca.crt"}
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: CONNECT_ADMIN_SECURITY_PROTOCOL, value: "SASL_SSL"}
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: CONNECT_ADMIN_SASL_MECHANISM, value: "SCRAM-SHA-512"}
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: CONNECT_ADMIN_SASL_JAAS_CONFIG, value: "org.apache.kafka.common.security.scram.ScramLoginModule required username=\"$(KAFKA_SASL_USERNAME)\" password=\"$(KAFKA_SASL_PASSWORD)\";"}
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: CONNECT_ADMIN_SSL_TRUSTSTORE_TYPE, value: "PEM"}
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: CONNECT_ADMIN_SSL_TRUSTSTORE_LOCATION, value: "/etc/kafka-ca/ca.crt"}

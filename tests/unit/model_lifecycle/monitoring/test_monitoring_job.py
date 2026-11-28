@@ -184,3 +184,32 @@ def test_dir_bundle_store_reads_version_folder(tmp_path):
     (tmp_path / "3").mkdir()
     (tmp_path / "3" / "x.json").write_text('{"k": 1}')
     assert bundles.DirBundleStore(str(tmp_path)).get_json("3", "x.json") == {"k": 1}
+
+
+def test_kafka_event_source_applies_client_security(monkeypatch):
+    import sys
+    import types
+    from datetime import datetime, timezone
+
+    seen = {}
+
+    class FakeConsumer:
+        def __init__(self, config):
+            seen.update(config)
+
+        def list_topics(self, topic, timeout):
+            raise RuntimeError("stop")
+
+        def close(self):
+            pass
+
+    fake = types.SimpleNamespace(Consumer=FakeConsumer, TopicPartition=lambda *a: a)
+    monkeypatch.setitem(sys.modules, "confluent_kafka", fake)
+    monkeypatch.setenv("KAFKA_SECURITY_PROTOCOL", "SASL_SSL")
+    monkeypatch.setenv("KAFKA_SASL_USERNAME", "u")
+    monkeypatch.setenv("KAFKA_SASL_PASSWORD", "p")
+    now = datetime.now(timezone.utc)
+    with pytest.raises(RuntimeError):
+        list(events.KafkaEventSource("b:9092", "t", now, now).read())
+    assert seen["security.protocol"] == "SASL_SSL" and seen["sasl.username"] == "u"
+    assert seen["bootstrap.servers"] == "b:9092"

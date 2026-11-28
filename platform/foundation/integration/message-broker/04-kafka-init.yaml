@@ -9,8 +9,22 @@ data:
     import os
     from confluent_kafka.admin import AdminClient, NewTopic
 
+    def security_config():
+        # Same variables as libs/transport_security/kafka_security.py; unset means PLAINTEXT, as before.
+        protocol = os.getenv("KAFKA_SECURITY_PROTOCOL", "PLAINTEXT").upper()
+        if protocol == "PLAINTEXT":
+            return {}
+        cfg = {"security.protocol": protocol}
+        if protocol.startswith("SASL"):
+            cfg["sasl.mechanism"] = os.getenv("KAFKA_SASL_MECHANISM", "SCRAM-SHA-512")
+            cfg["sasl.username"] = os.environ["KAFKA_SASL_USERNAME"]
+            cfg["sasl.password"] = os.environ["KAFKA_SASL_PASSWORD"]
+        if os.getenv("KAFKA_SSL_CA_LOCATION"):
+            cfg["ssl.ca.location"] = os.environ["KAFKA_SSL_CA_LOCATION"]
+        return cfg
+
     def create_topics(bootstrap, topics):
-        admin = AdminClient({"bootstrap.servers": bootstrap})
+        admin = AdminClient({"bootstrap.servers": bootstrap, **security_config()})
         cluster_md = admin.list_topics(timeout=10)
         existing = set(cluster_md.topics.keys())
         to_create = [t for t in topics if t not in existing]
@@ -34,6 +48,13 @@ data:
     topics = sorted(v for k, v in os.environ.items() if k.startswith("TOPIC_"))
     create_topics(bootstrap, topics)
 ---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: kafka-create-topics
+  namespace: data-services
+automountServiceAccountToken: false
+---
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -43,6 +64,7 @@ spec:
   template:
     spec:
       automountServiceAccountToken: false
+      serviceAccountName: kafka-create-topics
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
@@ -53,11 +75,14 @@ spec:
         command: ["/bin/bash", "-c"]
         args:
           - |
-            python -m pip install --no-cache-dir --target /tmp/site-packages confluent-kafka
+            python -m pip install --no-cache-dir --target /tmp/site-packages confluent-kafka==2.5.3
             PYTHONPATH=/tmp/site-packages python /scripts/create_topics.py
         envFrom:
         - configMapRef:
             name: shared-topics
+        # Optional: absent means PLAINTEXT. See docs/security/configuration-and-secrets.md (Transport security).
+        - configMapRef: {name: kafka-client-security, optional: true}
+        - secretRef: {name: kafka-client-credentials, optional: true}
         env:
         - name: KAFKA_BOOTSTRAP_SERVERS
           valueFrom:
@@ -65,9 +90,12 @@ spec:
         volumeMounts:
         - name: script
           mountPath: /scripts
+        - {name: kafka-ca, mountPath: /etc/kafka-ca, readOnly: true}
       volumes:
       - name: script
         configMap:
           name: kafka-create-topics-script
+      - name: kafka-ca
+        configMap: {name: kafka-ca, optional: true}
       restartPolicy: OnFailure
   backoffLimit: 4

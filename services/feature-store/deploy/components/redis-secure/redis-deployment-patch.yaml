@@ -1,0 +1,30 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: feast-redis
+spec:
+  template:
+    spec:
+      volumes:
+        - name: tls
+          secret: {secretName: feast-redis-tls}
+      containers:
+        - name: redis
+          # TLS only on 6379 (plain port off); every client must present the password.
+          command: ["sh", "-c"]
+          args:
+            - >-
+              exec redis-server --io-threads 4 --io-threads-do-reads yes
+              --port 0 --tls-port 6379 --tls-auth-clients no
+              --tls-cert-file /tls/tls.crt --tls-key-file /tls/tls.key --tls-ca-cert-file /tls/ca.crt
+              --requirepass "$REDIS_PASSWORD"
+          env:
+            - name: REDIS_PASSWORD
+              valueFrom: {secretKeyRef: {name: feast-redis-server-auth, key: password}}
+          volumeMounts:
+            - {name: tls, mountPath: /tls, readOnly: true}
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "REDISCLI_AUTH=\"$REDIS_PASSWORD\" redis-cli --tls --cacert /tls/ca.crt ping"]
+          livenessProbe:
+            tcpSocket: {port: 6379}

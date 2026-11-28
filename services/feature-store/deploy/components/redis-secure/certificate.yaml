@@ -1,0 +1,16 @@
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: feast-redis-tls
+  namespace: feature-registry
+spec:
+  secretName: feast-redis-tls
+  duration: 2160h      # 90 days
+  renewBefore: 720h
+  privateKey: {algorithm: ECDSA, size: 256}
+  dnsNames:
+    - feast-redis
+    - feast-redis.feature-registry
+    - feast-redis.feature-registry.svc
+    - set-by-kustomize   # FEAST_REDIS_HOST from shared-endpoints (see kustomization.yaml)
+  issuerRef: {name: crs-internal-ca, kind: ClusterIssuer, group: cert-manager.io}

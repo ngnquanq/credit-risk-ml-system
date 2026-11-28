@@ -1,0 +1,15 @@
+# External Secrets Operator v2.15.0 (release manifest vendored unchanged, version in the file name), moved from the
+# "default" namespace the release file is rendered for into external-secrets. The certificate controller is told the
+# new namespace through its arguments (the namespace transformer does not touch arguments).
+# Stores and ExternalSecrets are separate kustomizations because they need the CRDs: stores/, secret-mappings/.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: external-secrets
+resources:
+  - namespace.yaml
+  - vendor/v2.15.0-external-secrets.yaml
+patches:
+  - target: {kind: Deployment, name: external-secrets-cert-controller}
+    patch: |-
+      - {op: replace, path: /spec/template/spec/containers/0/args/3, value: --service-namespace=external-secrets}
+      - {op: replace, path: /spec/template/spec/containers/0/args/5, value: --secret-namespace=external-secrets}

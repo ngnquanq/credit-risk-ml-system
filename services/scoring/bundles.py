@@ -41,18 +41,18 @@ class S3BundleStore:
 
     def __init__(self, *, endpoint_url: str, bucket: str, prefix: str, access_key_id: Optional[str],
                  secret_access_key: Optional[str], region: str):
-        import boto3  # imported here: only the running service needs it
-        from botocore.config import Config
+        from awsconfig import s3_client  # imported here: only the running service needs boto3
 
         self._bucket = bucket
         self._prefix = prefix.strip("/")
-        self._client = boto3.client(
-            "s3",
+        self._client = s3_client(
             endpoint_url=endpoint_url,
-            aws_access_key_id=access_key_id,
-            aws_secret_access_key=secret_access_key,
-            region_name=region,
-            config=Config(signature_version="s3v4", connect_timeout=3, read_timeout=10, retries={"max_attempts": 2}),
+            region=region,
+            access_key_id=access_key_id,
+            secret_access_key=secret_access_key,
+            connect_timeout=3,
+            read_timeout=10,
+            max_attempts=2,
         )
 
     def read(self, version: str, name: str) -> bytes:

@@ -7,6 +7,7 @@ the route that calls ``reveal`` authorizes and audits it first.
 
 from __future__ import annotations
 
+import asyncio
 import secrets
 from dataclasses import dataclass
 
@@ -42,6 +43,10 @@ class IdentityRepository:
         self._db = db
         self._cipher = cipher
 
+    async def _crypt(self, fn, *args):
+        """Key-service calls are blocking network I/O: keep them off the event loop."""
+        return await asyncio.to_thread(fn, *args) if self._cipher.is_remote else fn(*args)
+
     async def customer_ref_for(self, citizen_id: str) -> str | None:
         row = await self._by_hmac(self._cipher.citizen_id_hmac(citizen_id))
         return row.customer_ref if row else None
@@ -60,9 +65,9 @@ class IdentityRepository:
         row = ApplicantIdentity(
             customer_ref=await self._new_customer_ref(),
             citizen_id_hmac=digest,
-            full_name_enc=self._cipher.encrypt("full_name", " ".join(full_name.split())),
-            citizen_id_enc=self._cipher.encrypt("citizen_id", citizen_id),
-            phone_enc=self._cipher.encrypt("phone", phone),
+            full_name_enc=await self._crypt(self._cipher.encrypt, "full_name", " ".join(full_name.split())),
+            citizen_id_enc=await self._crypt(self._cipher.encrypt, "citizen_id", citizen_id),
+            phone_enc=await self._crypt(self._cipher.encrypt, "phone", phone),
             citizen_id_last3=citizen_id[-3:],
             phone_last3=phone[-3:],
             key_id=self._cipher.active_key_id,
@@ -76,7 +81,7 @@ class IdentityRepository:
         if row is None:
             return None
         return MaskedIdentity(
-            full_name=self._cipher.decrypt("full_name", row.full_name_enc),
+            full_name=await self._crypt(self._cipher.decrypt, "full_name", row.full_name_enc),
             citizen_id_masked=mask_citizen_id(row.citizen_id_last3),
             phone_masked=mask_phone(row.phone_last3),
         )
@@ -86,9 +91,9 @@ class IdentityRepository:
         if row is None:
             return None
         return {
-            "full_name": self._cipher.decrypt("full_name", row.full_name_enc),
-            "citizen_id": self._cipher.decrypt("citizen_id", row.citizen_id_enc),
-            "phone": self._cipher.decrypt("phone", row.phone_enc),
+            "full_name": await self._crypt(self._cipher.decrypt, "full_name", row.full_name_enc),
+            "citizen_id": await self._crypt(self._cipher.decrypt, "citizen_id", row.citizen_id_enc),
+            "phone": await self._crypt(self._cipher.decrypt, "phone", row.phone_enc),
         }
 
     async def _by_hmac(self, digest: str) -> ApplicantIdentity | None:

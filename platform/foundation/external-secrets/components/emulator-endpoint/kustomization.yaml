@@ -1,0 +1,29 @@
+# Optional, for the test environment only: point the controller at the AWS Emulator instead of real AWS.
+# The ClusterSecretStore has no endpoint or CA field; the controller reads them from its environment
+# (docs/03-handoff/aws-emulator-compatibility.md, section 6; the CA part is inferred from the SDK, not yet run).
+# Needs, in the external-secrets namespace:
+#   ConfigMap eso-aws-endpoints  keys SECRETSMANAGER_ENDPOINT and STS_ENDPOINT (https URLs of the emulator)
+#   ConfigMap emulator-ca        key ca.crt (the emulator CA certificate, public)
+# Real AWS omits this component.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - target: {kind: Deployment, name: external-secrets}
+    patch: |-
+      - op: add
+        path: /spec/template/spec/volumes
+        value:
+          - name: emulator-ca
+            configMap: {name: emulator-ca}
+      - op: add
+        path: /spec/template/spec/containers/0/volumeMounts
+        value:
+          - {name: emulator-ca, mountPath: /etc/emulator-ca, readOnly: true}
+      - op: add
+        path: /spec/template/spec/containers/0/env
+        value:
+          - name: AWS_SECRETSMANAGER_ENDPOINT
+            valueFrom: {configMapKeyRef: {name: eso-aws-endpoints, key: SECRETSMANAGER_ENDPOINT}}
+          - name: AWS_STS_ENDPOINT
+            valueFrom: {configMapKeyRef: {name: eso-aws-endpoints, key: STS_ENDPOINT}}
+          - {name: AWS_CA_BUNDLE, value: /etc/emulator-ca/ca.crt}

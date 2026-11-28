@@ -7,6 +7,8 @@
 - Exact-match lookup of the citizen ID uses HMAC-SHA256 with a separate key, never a plain hash.
 - Plain values never leave this module except through ``decrypt``; callers log and audit masks only.
 
+The wrapping step is a ``KeyWrapper`` (``LocalKeyring`` here, ``KmsKeyWrapper`` in ``keywrap.py``).
+
 Token format (ASCII): ``v1.<key_id>.<wrap_nonce>.<wrapped_dek>.<nonce>.<ciphertext>``, base64url parts.
 """
 
@@ -18,6 +20,7 @@ import hmac
 import os
 import re
 from collections.abc import Mapping
+from typing import NamedTuple, Protocol
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
@@ -70,40 +73,95 @@ def mask_phone(last3: str) -> str:
     return f"•••• ••• {last3}"
 
 
-class PiiCipher:
-    def __init__(self, keyring: Mapping[str, bytes], hmac_key: bytes):
+class WrappedKey(NamedTuple):
+    key_id: str
+    nonce: bytes  # wrap nonce for LocalKeyring; empty for KMS
+    blob: bytes
+
+
+class KeyWrapper(Protocol):
+    remote: bool  # True when wrap/unwrap perform network calls (callers keep them off the event loop)
+
+    @property
+    def active_key_id(self) -> str: ...
+
+    def knows(self, key_id: str) -> bool: ...
+
+    def wrap(self, field: str, dek: bytes) -> WrappedKey: ...
+
+    def unwrap(self, field: str, key_id: str, nonce: bytes, blob: bytes) -> bytes:
+        """Raises ValueError for an unknown ``key_id``."""
+        ...
+
+
+class LocalKeyring:
+    remote = False
+
+    def __init__(self, keyring: Mapping[str, bytes]):
         if not keyring:
             raise ValueError("At least one KEK is required")
-        if len(hmac_key) < 32:
-            raise ValueError("HMAC key must be at least 32 bytes")
         self._keyring = dict(keyring)
         self._active = next(iter(self._keyring))
-        self._hmac_key = hmac_key
-
-    @classmethod
-    def from_settings(cls, keks: str, hmac_key_b64: str) -> PiiCipher:
-        return cls(parse_keyring(keks), _unb64(hmac_key_b64))
 
     @property
     def active_key_id(self) -> str:
         return self._active
 
+    def knows(self, key_id: str) -> bool:
+        return key_id in self._keyring
+
+    def wrap(self, field: str, dek: bytes) -> WrappedKey:
+        nonce = os.urandom(12)
+        blob = AESGCM(self._keyring[self._active]).encrypt(nonce, dek, self._active.encode())
+        return WrappedKey(self._active, nonce, blob)
+
+    def unwrap(self, field: str, key_id: str, nonce: bytes, blob: bytes) -> bytes:
+        if key_id not in self._keyring:
+            raise ValueError("Unknown token version or key")
+        return AESGCM(self._keyring[key_id]).decrypt(nonce, blob, key_id.encode())
+
+
+class PiiCipher:
+    def __init__(self, wrapper: KeyWrapper | Mapping[str, bytes], hmac_key: bytes):
+        """``wrapper`` protects the data keys; a plain ``{key_id: key}`` mapping means ``LocalKeyring``."""
+        if isinstance(wrapper, Mapping):
+            wrapper = LocalKeyring(wrapper)
+        if len(hmac_key) < 32:
+            raise ValueError("HMAC key must be at least 32 bytes")
+        self._wrapper = wrapper
+        self._hmac_key = hmac_key
+
+    @classmethod
+    def from_settings(cls, keks: str, hmac_key_b64: str) -> PiiCipher:
+        return cls(LocalKeyring(parse_keyring(keks)), _unb64(hmac_key_b64))
+
+    @property
+    def active_key_id(self) -> str:
+        return self._wrapper.active_key_id
+
+    @property
+    def is_remote(self) -> bool:
+        """True when encrypt/decrypt call out to a key service and must not run on the event loop."""
+        return self._wrapper.remote
+
     def encrypt(self, field: str, plaintext: str) -> str:
         dek = AESGCM.generate_key(bit_length=256)
-        nonce, wrap_nonce = os.urandom(12), os.urandom(12)
+        nonce = os.urandom(12)
         ciphertext = AESGCM(dek).encrypt(nonce, plaintext.encode(), field.encode())
-        wrapped = AESGCM(self._keyring[self._active]).encrypt(wrap_nonce, dek, self._active.encode())
-        return ".".join([_VERSION, self._active, _b64(wrap_nonce), _b64(wrapped), _b64(nonce), _b64(ciphertext)])
+        wrapped = self._wrapper.wrap(field, dek)
+        return ".".join(
+            [_VERSION, wrapped.key_id, _b64(wrapped.nonce), _b64(wrapped.blob), _b64(nonce), _b64(ciphertext)]
+        )
 
     def decrypt(self, field: str, token: str) -> str:
         version, key_id, wrap_nonce, wrapped, nonce, ciphertext = token.split(".")
-        if version != _VERSION or key_id not in self._keyring:
+        if version != _VERSION or not self._wrapper.knows(key_id):
             raise ValueError("Unknown token version or key")
-        dek = AESGCM(self._keyring[key_id]).decrypt(_unb64(wrap_nonce), _unb64(wrapped), key_id.encode())
+        dek = self._wrapper.unwrap(field, key_id, _unb64(wrap_nonce), _unb64(wrapped))
         return AESGCM(dek).decrypt(_unb64(nonce), _unb64(ciphertext), field.encode()).decode()
 
     def needs_rotation(self, token: str) -> bool:
-        return token.split(".", 2)[1] != self._active
+        return token.split(".", 2)[1] != self.active_key_id
 
     def citizen_id_hmac(self, citizen_id: str) -> str:
         return hmac.new(self._hmac_key, normalize_citizen_id(citizen_id).encode(), hashlib.sha256).hexdigest()

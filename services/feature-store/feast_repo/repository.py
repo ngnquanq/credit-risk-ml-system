@@ -91,12 +91,17 @@ def apply():
             serialized = registry_proto.SerializeToString()
 
             # Upload to S3
+            # Same client settings as libs/awsconfig (s3v4, path style, region from config). Repeated here
+            # because this image is built from this folder only and cannot include libs/.
+            from botocore.config import Config
+
             s3_client = boto3.client(
                 "s3",
                 endpoint_url=s3_endpoint,
                 aws_access_key_id=os.getenv("AWS_ACCESS_KEY_ID"),
                 aws_secret_access_key=os.getenv("AWS_SECRET_ACCESS_KEY"),
-                region_name=os.getenv("AWS_DEFAULT_REGION", "us-east-1"),
+                region_name=os.getenv("AWS_DEFAULT_REGION") or os.getenv("AWS_REGION") or "us-east-1",
+                config=Config(signature_version="s3v4", s3={"addressing_style": "path"}, retries={"max_attempts": 3}),
             )
 
             s3_client.put_object(Bucket=bucket, Key=key, Body=serialized)

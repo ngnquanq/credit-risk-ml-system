@@ -19,15 +19,24 @@ spec:
         app: bureau-consumer
     spec:
       automountServiceAccountToken: false
+      serviceAccountName: bureau-consumer
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
         runAsGroup: 10001
+      volumes:
+      - name: kafka-ca
+        configMap: {name: kafka-ca, optional: true}
       containers:
       - name: consumer
         image: ngnquanq/credit-risk-consumers:dev
         imagePullPolicy: Never
         command: ["python", "entrypoints/bureau_consumer.py"]
+        envFrom:
+        - configMapRef: {name: kafka-client-security, optional: true}
+        - secretRef: {name: kafka-client-credentials, optional: true}
+        volumeMounts:
+        - {name: kafka-ca, mountPath: /etc/kafka-ca, readOnly: true}
         env:
         - name: KAFKA_BOOTSTRAP_SERVERS
           valueFrom:
@@ -86,15 +95,24 @@ spec:
         app: feature-consumer
     spec:
       automountServiceAccountToken: false
+      serviceAccountName: feature-consumer
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
         runAsGroup: 10001
+      volumes:
+      - name: kafka-ca
+        configMap: {name: kafka-ca, optional: true}
       containers:
       - name: consumer
         image: ngnquanq/credit-risk-consumers:dev
         imagePullPolicy: Never
         command: ["python", "entrypoints/feature_consumer.py"]
+        envFrom:
+        - configMapRef: {name: kafka-client-security, optional: true}
+        - secretRef: {name: kafka-client-credentials, optional: true}
+        volumeMounts:
+        - {name: kafka-ca, mountPath: /etc/kafka-ca, readOnly: true}
         env:
         - name: KAFKA_BOOTSTRAP_SERVERS
           valueFrom:

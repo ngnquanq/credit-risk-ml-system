@@ -18,11 +18,15 @@ spec:
         job: bureau-aggregation-etl
     spec:
       automountServiceAccountToken: false
+      serviceAccountName: flink-submit
       securityContext:
         runAsNonRoot: true
         runAsUser: 9999
         runAsGroup: 9999
       restartPolicy: OnFailure
+      volumes:
+        - name: kafka-ca
+          configMap: {name: kafka-ca, optional: true}
       containers:
         - name: submit-bureau
           image: flink-pyflink:dev
@@ -55,6 +59,10 @@ spec:
                 name: flink-config
             - configMapRef:
                 name: shared-endpoints
+            - configMapRef: {name: kafka-client-security, optional: true}
+            - secretRef: {name: kafka-client-credentials, optional: true}
+          volumeMounts:
+            - {name: kafka-ca, mountPath: /etc/kafka-ca, readOnly: true}
           resources:
             requests:
               memory: 512Mi

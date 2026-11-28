@@ -16,6 +16,7 @@ components:
 
 # Resources to deploy
 resources:
+  - serviceaccounts.yaml
   - redis-deployment.yaml
   - feast-configmap.yaml
   - feast-store-config.yaml

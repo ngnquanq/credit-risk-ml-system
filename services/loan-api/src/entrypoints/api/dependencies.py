@@ -22,6 +22,13 @@ async def get_submit_loan_workflow(
     return SubmitLoanWorkflow(repo)
 
 
+def _db_tls() -> dict:
+    from core import settings
+    from core.dbtls import connect_args
+
+    return connect_args(settings.ops_db_sslmode, settings.ops_db_sslrootcert)
+
+
 @lru_cache(maxsize=1)
 def _audit_writer() -> AuditWriter:
     from core import settings
@@ -30,7 +37,7 @@ def _audit_writer() -> AuditWriter:
         return LoggingAuditWriter()
     from sqlalchemy.ext.asyncio import create_async_engine
 
-    return PostgresAuditWriter(create_async_engine(settings.audit_database_url.get_secret_value(), pool_size=5))
+    return PostgresAuditWriter(create_async_engine(settings.audit_database_url.get_secret_value(), pool_size=5, connect_args=_db_tls()))
 
 
 async def get_audit_writer() -> AuditWriter:
@@ -46,7 +53,7 @@ def _audit_reader() -> AuditReader | None:
         return None
     from sqlalchemy.ext.asyncio import create_async_engine
 
-    return PostgresAuditReader(create_async_engine(settings.audit_reader_database_url.get_secret_value(), pool_size=2))
+    return PostgresAuditReader(create_async_engine(settings.audit_reader_database_url.get_secret_value(), pool_size=2, connect_args=_db_tls()))
 
 
 async def get_audit_reader() -> AuditReader | None:
@@ -65,11 +72,9 @@ async def get_profile_provider():
 @lru_cache(maxsize=1)
 def _pii_cipher():
     from core import settings
-    from identity import PiiCipher
+    from identity import build_pii_cipher
 
-    if settings.pii_keks is None or settings.pii_hmac_key is None:
-        raise RuntimeError("APP_PII_KEKS and APP_PII_HMAC_KEY are required (ADR-0014)")
-    return PiiCipher.from_settings(settings.pii_keks.get_secret_value(), settings.pii_hmac_key.get_secret_value())
+    return build_pii_cipher(settings)
 
 
 async def get_pii_cipher():

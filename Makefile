@@ -580,3 +580,19 @@ k8s-logging: ## Deploy ECK logging stack (Elasticsearch + Kibana + Filebeat)
 	@echo "ECK logging stack deployed (namespace: logging)"
 	@echo "Port-forward Kibana: kubectl port-forward -n logging svc/elastic-stack-eck-kibana-kb-http 5601:5601"
 	@echo "Default password: kubectl get secret elasticsearch-es-elastic-user -n logging -o=jsonpath='{.data.elastic}' | base64 -d"
+
+.PHONY: k8s-external-secrets k8s-transport-ca
+k8s-external-secrets: ## Install External Secrets Operator (pinned v2.15.0), the AWS Secrets Manager store and the ExternalSecrets (needs Secret external-secrets/aws-credentials; not part of any other target)
+	kubectl apply --server-side -k platform/foundation/external-secrets/
+	kubectl wait --for=condition=established --timeout=120s crd/clustersecretstores.external-secrets.io crd/externalsecrets.external-secrets.io
+	kubectl rollout status deployment/external-secrets -n external-secrets --timeout=180s
+	kubectl rollout status deployment/external-secrets-webhook -n external-secrets --timeout=180s
+	for ns in data-services api-gateway feature-registry model-serving kserve portals identity; do kubectl create ns $$ns --dry-run=client -o yaml | kubectl apply -f -; done
+	kubectl apply -k platform/foundation/external-secrets/stores/
+	kubectl apply -k platform/foundation/external-secrets/secret-mappings/
+
+k8s-transport-ca: ## Publish the internal CA certificate as the kafka-ca and redis-ca ConfigMaps that clients mount (needs make k8s-certificates)
+	@ca="$$(kubectl get secret crs-internal-ca-root -n cert-manager -o jsonpath='{.data.tls\.crt}' | base64 -d)" && test -n "$$ca" && \
+	for pair in data-services:kafka-ca api-gateway:kafka-ca feature-registry:kafka-ca feature-registry:redis-ca; do \
+		kubectl create configmap $${pair##*:} -n $${pair%%:*} --from-literal=ca.crt="$$ca" --dry-run=client -o yaml | kubectl apply -f - ; \
+	done
