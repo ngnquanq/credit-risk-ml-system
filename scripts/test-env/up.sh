@@ -21,13 +21,14 @@ fi
 kubectl cluster-info >/dev/null 2>&1 || die "kubectl cannot reach the cluster after minikube start"
 
 log "2/9 AWS Emulator"
-bash infra/emulator/run.sh start
+# run.sh wants the parent of the per-port state directory (EMULATOR_STATE_DIR here already ends in the port)
+EMULATOR_STATE_DIR="$(dirname "$EMULATOR_STATE_DIR")" bash infra/emulator/run.sh start
 for _ in $(seq 1 60); do
   [ -s "$EMULATOR_STATE_DIR/ca.pem" ] && [ -s "$EMULATOR_STATE_DIR/emulator_credentials" ] && break
   sleep 2
 done
 [ -s "$EMULATOR_STATE_DIR/ca.pem" ] || die "emulator state not found in $EMULATOR_STATE_DIR after 120 s"
-bash infra/emulator/run.sh ca >/dev/null
+EMULATOR_STATE_DIR="$(dirname "$EMULATOR_STATE_DIR")" bash infra/emulator/run.sh ca >/dev/null
 emulator_env
 
 log "3/9 Terraform (var-file test.tfvars; auto-approve is for this test target only)"
