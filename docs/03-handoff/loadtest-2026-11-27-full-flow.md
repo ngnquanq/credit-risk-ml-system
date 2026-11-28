@@ -1,5 +1,7 @@
 # Full-flow load test, 2026-11-27
 
+Re-run after the bottleneck fixes (stable at 100/s, ClickHouse no longer first): [Full-flow load test after the fixes, 2026-11-28](loadtest-2026-11-28-after-fixes.md).
+
 ## Outcome
 
 The highest tested stable rate was **50 requests/s** through the authenticated self-service API. A 5-minute diagnostic at 75 requests/s and the 10-minute 100 requests/s step both accumulated upstream consumer lag and rising submit-to-decision delay. The first hard resource ceiling was ClickHouse at its 4-core container limit, feeding the bureau and feature query consumers. Its tables have no sorting key (`ORDER BY tuple()`), so every point lookup by `SK_ID_CURR` scans the whole table.
