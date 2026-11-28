@@ -16,7 +16,9 @@ The test environment is one Minikube cluster (profile `mlops`) plus the AWS Emul
 
 Requirements: `PYTHON` must point at an interpreter with `boto3` (on the lab: `PYTHON=~/crs-train-venv/bin/python
 make -s test-env-up TARGET=eks-oss`); `up.sh` stops early with a clear message otherwise. Kubernetes on the lab is
-v1.32.0 (`MINIKUBE_K8S_VERSION`); changing the version resets the Minikube cluster, so treat it as a rebuild.
+v1.32.0 (`MINIKUBE_K8S_VERSION`); changing the version resets the Minikube cluster, so treat it as a rebuild. `make k8s-up` starts the profile with the
+lab flags (`MINIKUBE_GPUS=all`, `MINIKUBE_CNI=calico`, `MINIKUBE_NETWORK=mlops`); metallb is not enabled because no
+Service on the lab needs an external IP (kourier stays `<pending>`).
 
 ## e2e checks
 

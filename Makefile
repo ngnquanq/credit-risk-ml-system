@@ -15,6 +15,9 @@ MINIKUBE_K8S_VERSION ?= v1.32.0
 MINIKUBE_CPUS ?= 20
 MINIKUBE_MEMORY ?= 24000
 MINIKUBE_DISK ?= 80g
+MINIKUBE_GPUS ?= all
+MINIKUBE_CNI ?= calico
+MINIKUBE_NETWORK ?= mlops
 K8S_CONTEXT ?= $(MINIKUBE_PROFILE)
 
 PYTHON ?= $(shell command -v python 2>/dev/null || command -v python3 2>/dev/null)
@@ -126,11 +129,14 @@ cleanup-load-test-soft: ## Reset offsets after a load test, preserving CDC slot/
 	@test -n "$(TEST_START_TS)" || (echo "TEST_START_TS is required, e.g. make cleanup-load-test-soft TEST_START_TS=2026-04-27T12:00:00Z" && exit 2)
 	./scripts/cleanup_load_test.sh --mode soft --test-start-ts "$(TEST_START_TS)"
 
-k8s-up: ## Start Minikube profile for ML platform (with addons)
-	minikube start -p $(MINIKUBE_PROFILE) --kubernetes-version=$(MINIKUBE_K8S_VERSION) --driver=$(MINIKUBE_DRIVER) --cpus=$(MINIKUBE_CPUS) --memory=$(MINIKUBE_MEMORY) --disk-size=$(MINIKUBE_DISK)
+k8s-up: ## Start the Minikube profile exactly as the lab runs it (GPUs, Calico, network mlops; empty MINIKUBE_GPUS= for no GPU)
+	@echo "WARNING: changing MINIKUBE_K8S_VERSION on an existing profile resets the cluster; see docs/03-handoff/test-env-runbook.md"
+	minikube start -p $(MINIKUBE_PROFILE) --kubernetes-version=$(MINIKUBE_K8S_VERSION) --driver=$(MINIKUBE_DRIVER) --container-runtime=docker --cpus=$(MINIKUBE_CPUS) --memory=$(MINIKUBE_MEMORY) --disk-size=$(MINIKUBE_DISK) $(if $(MINIKUBE_GPUS),--gpus=$(MINIKUBE_GPUS)) --cni=$(MINIKUBE_CNI) --network=$(MINIKUBE_NETWORK)
 	minikube -p $(MINIKUBE_PROFILE) addons enable ingress
-	minikube -p $(MINIKUBE_PROFILE) addons enable metallb
 	minikube -p $(MINIKUBE_PROFILE) addons enable metrics-server
+	minikube -p $(MINIKUBE_PROFILE) addons enable storage-provisioner
+	minikube -p $(MINIKUBE_PROFILE) addons enable default-storageclass
+	$(if $(MINIKUBE_GPUS),minikube -p $(MINIKUBE_PROFILE) addons enable nvidia-device-plugin)
 
 build-api: ## Build the API Docker image for K8s (loads into Minikube if driver=docker)
 	@echo "Building API image for System..."

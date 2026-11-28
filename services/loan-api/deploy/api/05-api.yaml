@@ -6,7 +6,7 @@ metadata:
   labels:
     app: api-service
 spec:
-  replicas: 2
+  replicas: 3   # HPA (06-api-hpa.yaml) takes over above this floor
   selector:
     matchLabels:
       app: api-service
@@ -15,6 +15,7 @@ spec:
       labels:
         app: api-service
     spec:
+      terminationGracePeriodSeconds: 45
       automountServiceAccountToken: false
       serviceAccountName: api-service
       securityContext:
@@ -43,25 +44,45 @@ spec:
         - name: MINIO_ENDPOINT
           valueFrom:
             configMapKeyRef: {name: shared-endpoints, key: DATA_MINIO_ENDPOINT}
+        # E13: audit events go to the audit database only when Secret audit-secrets exists (make k8s-audit);
+        # without it the API logs them. A missing Secret or key leaves the variable unset.
+        - name: APP_AUDIT_DATABASE_URL
+          valueFrom:
+            secretKeyRef: {name: audit-secrets, key: writer-url, optional: true}
+        - name: APP_AUDIT_READER_DATABASE_URL
+          valueFrom:
+            secretKeyRef: {name: audit-secrets, key: reader-url, optional: true}
         resources:
           limits:
-            memory: "512Mi"
-            cpu: "500m"
+            memory: "768Mi"
+            cpu: "1"
           requests:
             memory: "256Mi"
-            cpu: "100m"
+            cpu: "500m"
+        # Scale-down and rollouts: keep serving for 10 s after SIGTERM so the endpoint removal reaches every client first
+        # (without it the last requests of a terminating pod got ConnectionRefusedError, 0.16% in a 50/s run).
+        lifecycle:
+          preStop:
+            exec:
+              command: ["sh", "-c", "sleep 10"]
+        # Readiness stays strict: a busy pod leaves the Service for a moment and comes back.
         readinessProbe:
           httpGet:
             path: /health
             port: http
           initialDelaySeconds: 10
-          periodSeconds: 10
+          periodSeconds: 5
+          timeoutSeconds: 2
+          failureThreshold: 3
+        # Liveness is lenient: a CPU-saturated pod answers slowly, and killing it (exit 137) made things worse at 150/s.
         livenessProbe:
           httpGet:
             path: /health
             port: http
           initialDelaySeconds: 30
           periodSeconds: 20
+          timeoutSeconds: 10
+          failureThreshold: 6
 ---
 apiVersion: v1
 kind: Service

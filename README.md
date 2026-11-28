@@ -22,34 +22,34 @@ Diagrams and the verified component views are in the [C4 model](docs/architectur
 
 ## Results
 
-| Measure | Value | Source |
-|---|---|---|
-| Model | XGBoost, 300 trees, depth 4, learning rate 0.05; AUC about 0.77 on the Kaggle training table | [`notebook/model_evaluation.ipynb`](notebook/model_evaluation.ipynb) |
-| Data | 307,511 applications, 8.1% default rate | [`notebook/`](notebook/) |
-| Load test, baseline | stable at 50 applications/s through the authenticated API; ClickHouse saturated first | [2026-11-27](docs/03-handoff/loadtest-2026-11-27-full-flow.md) |
-| Load test, after fixes | stable at 100 applications/s over 10 min; first decision p50 3.17 s, p95 3.86 s; exactly one decision row per application | [2026-11-28](docs/03-handoff/loadtest-2026-11-28-after-fixes.md) |
-| Limit found | 150/s is not sustainable: the API tier (2 pods, 0.5 CPU each) saturates first | [2026-11-28](docs/03-handoff/loadtest-2026-11-28-after-fixes.md) |
-| Serving latency | Triton GPU and CPU latency, throughput and submit-to-decision time | [model serving](docs/architecture/model-serving.md) |
+| Measure                | Value                                                                                                                     | Source                                                                |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| Model                  | XGBoost, 300 trees, depth 4, learning rate 0.05; AUC about 0.77 on the Kaggle training table                              | [`notebook/model_evaluation.ipynb`](notebook/model_evaluation.ipynb) |
+| Data                   | 307,511 applications, 8.1% default rate                                                                                   | [`notebook/`](notebook/)                                             |
+| Load test, baseline    | stable at 50 applications/s through the authenticated API; ClickHouse saturated first                                     | [2026-11-27](docs/03-handoff/loadtest-2026-11-27-full-flow.md)         |
+| Load test, after fixes | stable at 100 applications/s over 10 min; first decision p50 3.17 s, p95 3.86 s; exactly one decision row per application | [2026-11-28](docs/03-handoff/loadtest-2026-11-28-after-fixes.md)       |
+| Limit found            | 150/s is not sustainable: the API tier (2 pods, 0.5 CPU each) saturates first                                             | [2026-11-28](docs/03-handoff/loadtest-2026-11-28-after-fixes.md)       |
+| Serving latency        | Triton GPU and CPU latency, throughput and submit-to-decision time                                                        | [model serving](docs/architecture/model-serving.md)                    |
 
 All load numbers come from one shared lab host (single-node Minikube) and are capacity results, not an SLA.
 
 ## Repository layout
 
-| Path | Contents |
-|---|---|
-| `services/` | One folder per deployable: `loan-api`, `stream-features`, `feature-store`, `scoring`, `model-lifecycle` ([services/README.md](services/README.md)) |
-| `contracts/` | What services share: OpenAPI, topics, telemetry, `reason_map.json`, `feature_catalog/` |
-| `libs/` | Shared libraries: `awsconfig`, `observability`, `preprocessing`, `transport_security` |
-| `portals/` | Next.js applicant and staff portals and their manifests |
-| `ml_data_mart/` | dbt project for the ClickHouse marts |
-| `platform/` | Kubernetes manifests by plane: `foundation` (certificates, external-secrets, identity, integration, observability), `storage`, `analytics`, `ml`, `config`, `environments`, `targets` ([ADR-0017](docs/adr/0017-platform-foundation-layout.md)) |
-| `infra/` | `terraform/{modules,targets/{eks-oss,aws-managed},probe}` and `emulator/` (the AWS Emulator image and probes) |
-| `scripts/` | `local/` demo stack, `test-env/`, `ops/` (key rotation, PII rewrap, DLQ replay, password policy), `e2e/`, `bench/`, `chaos/`, `uat/`, `lab/`, `parity/` |
-| `security/` | `pip-audit-ignore.txt` for the CI security gate |
-| `tests/` | `unit/`, `integration/`, `test_load/` (Locust) |
-| `notebook/` | EDA and modelling notebooks; production code never imports from them |
-| `docs/` | Business, product, architecture, ADRs, handoff, security, runbooks, release, blog |
-| `make/` | Area makefiles included by the `Makefile` (`make/*.mk`) |
+| Path              | Contents                                                                                                                                                                                                                                                     |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `services/`     | One folder per deployable: `loan-api`, `stream-features`, `feature-store`, `scoring`, `model-lifecycle` ([services/README.md](services/README.md))                                                                                                  |
+| `contracts/`    | What services share: OpenAPI, topics, telemetry, `reason_map.json`, `feature_catalog/`                                                                                                                                                                   |
+| `libs/`         | Shared libraries: `awsconfig`, `observability`, `preprocessing`, `transport_security`                                                                                                                                                                |
+| `portals/`      | Next.js applicant and staff portals and their manifests                                                                                                                                                                                                      |
+| `ml_data_mart/` | dbt project for the ClickHouse marts                                                                                                                                                                                                                         |
+| `platform/`     | Kubernetes manifests by plane: `foundation` (certificates, external-secrets, identity, integration, observability), `storage`, `analytics`, `ml`, `config`, `environments`, `targets` ([ADR-0017](docs/adr/0017-platform-foundation-layout.md)) |
+| `infra/`        | `terraform/{modules,targets/{eks-oss,aws-managed},probe}` and `emulator/` (the AWS Emulator image and probes)                                                                                                                                            |
+| `scripts/`      | `local/` demo stack, `test-env/`, `ops/` (key rotation, PII rewrap, DLQ replay, password policy), `e2e/`, `bench/`, `chaos/`, `uat/`, `lab/`, `parity/`                                                                                    |
+| `security/`     | `pip-audit-ignore.txt` for the CI security gate                                                                                                                                                                                                            |
+| `tests/`        | `unit/`, `integration/`, `test_load/` (Locust)                                                                                                                                                                                                         |
+| `notebook/`     | EDA and modelling notebooks; production code never imports from them                                                                                                                                                                                         |
+| `docs/`         | Business, product, architecture, ADRs, handoff, security, runbooks, release, blog                                                                                                                                                                            |
+| `make/`         | Area makefiles included by the `Makefile` (`make/*.mk`)                                                                                                                                                                                                  |
 
 ## How to run
 
@@ -84,9 +84,10 @@ make local-ui-down                    # stop and wipe
 Needs Docker, kubectl and Minikube. The Makefile starts the profile `mlops` with the settings `MINIKUBE_CPUS=20`, `MINIKUBE_MEMORY=24000` (MB), `MINIKUBE_DISK=80g` and Kubernetes `MINIKUBE_K8S_VERSION` (set in the `Makefile`; override on the command line). Secrets come from environment variables (see `.env.example`); no target reads secrets from git. Run `make -n <target>` to see what a target does.
 
 ```bash
-make k8s-up                                        # Minikube + ingress, metallb, metrics-server
+make k8s-up                                        # Minikube as on the lab (GPU, Calico, network mlops) + ingress, metrics-server, storage; MINIKUBE_GPUS= for none
 make build-api build-consumers                     # images into the Minikube Docker daemon
 make k8s-core                                      # PostgreSQL, PgBouncer, Kafka, Debezium, ClickHouse, MinIO, API, decision recorder
+scripts/lab/hostpath_ownership.sh                  # fresh cluster only: run after the StatefulSets exist, so non-root pods can write their hostpath volumes
 make k8s-kafka-topics
 make k8s-streaming                                 # Flink and the bureau and feature consumers
 make k8s-load-dwh                                  # CSVs into ClickHouse, dbt marts (mounts data/)
@@ -129,10 +130,10 @@ Integration tests use in-memory SQLite and need no infrastructure. Portal tests:
 
 Two AWS targets share one trunk of manifests and services ([ADR-0020](docs/adr/0020-two-deployment-targets-one-trunk.md)):
 
-| Target | Terraform | Kustomize | What runs where |
-|---|---|---|---|
-| `eks-oss` (A) | [`infra/terraform/targets/eks-oss`](infra/terraform/targets/eks-oss) | [`platform/targets/eks-oss`](platform/targets/eks-oss) | EKS runs the open-source components (PostgreSQL, Kafka, Redis, ClickHouse, Keycloak, Triton, Flink) |
-| `aws-managed` (B) | [`infra/terraform/targets/aws-managed`](infra/terraform/targets/aws-managed) | [`platform/targets/aws-managed`](platform/targets/aws-managed) | RDS, MSK and ElastiCache; ClickHouse, Keycloak and Triton on EKS |
+| Target              | Terraform                                                                     | Kustomize                                                       | What runs where                                                                                     |
+| ------------------- | ----------------------------------------------------------------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `eks-oss` (A)     | [`infra/terraform/targets/eks-oss`](infra/terraform/targets/eks-oss)         | [`platform/targets/eks-oss`](platform/targets/eks-oss)         | EKS runs the open-source components (PostgreSQL, Kafka, Redis, ClickHouse, Keycloak, Triton, Flink) |
+| `aws-managed` (B) | [`infra/terraform/targets/aws-managed`](infra/terraform/targets/aws-managed) | [`platform/targets/aws-managed`](platform/targets/aws-managed) | RDS, MSK and ElastiCache; ClickHouse, Keycloak and Triton on EKS                                    |
 
 Shared Terraform modules are in [`infra/terraform/modules`](infra/terraform/modules). Make targets: `target-eks-oss-render`, `target-eks-oss-put-secrets`, `k8s-target-eks-oss`, `k8s-target-eks-oss-eso`, `target-aws-managed-plan`, `target-aws-managed-apply`, `target-aws-managed-render`, `target-aws-managed-put-secrets`, `k8s-target-aws-managed`.
 
@@ -149,16 +150,16 @@ Environments ([ADR-0021](docs/adr/0021-environments-dev-test-on-aws-emulator-pro
 
 ## Documentation index
 
-| Where | What |
-|---|---|
-| [`docs/README.md`](docs/README.md) | Reading order: why, what, how, build next |
-| [`docs/adr/`](docs/adr/README.md) | Architecture decision records (0001 to 0022) |
+| Where                                                   | What                                                                                                                                                                                                                 |
+| ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`docs/README.md`](docs/README.md)                     | Reading order: why, what, how, build next                                                                                                                                                                            |
+| [`docs/adr/`](docs/adr/README.md)                      | Architecture decision records (0001 to 0022)                                                                                                                                                                         |
 | [`docs/architecture/`](docs/architecture/c4/README.md) | C4 model, [domain model](docs/architecture/domain-model.md), [model serving](docs/architecture/model-serving.md), [environments](docs/architecture/environments.md), [authn and authz](docs/architecture/authn-authz.md) |
-| [`docs/03-handoff/`](docs/03-handoff/README.md) | Handoff packages per epic, load-test reports, emulator compatibility, test-env runbook |
-| [`docs/security/`](docs/security/threat-model.md) | Threat model, key management, NIST mapping, CI gate |
-| [`docs/runbooks/`](docs/runbooks/README.md) | Failover, DLQ redrive, broker loss, Keycloak and scoring outages |
-| [`docs/release/`](docs/release/checklist.md) | Release checklist and UAT sign-off template |
-| [`docs/blog/`](docs/blog/README.md) | Blog outline: two ways to run a credit risk platform on AWS |
+| [`docs/03-handoff/`](docs/03-handoff/README.md)        | Handoff packages per epic, load-test reports, emulator compatibility, test-env runbook                                                                                                                               |
+| [`docs/security/`](docs/security/threat-model.md)      | Threat model, key management, NIST mapping, CI gate                                                                                                                                                                  |
+| [`docs/runbooks/`](docs/runbooks/README.md)            | Failover, DLQ redrive, broker loss, Keycloak and scoring outages                                                                                                                                                     |
+| [`docs/release/`](docs/release/checklist.md)           | Release checklist and UAT sign-off template                                                                                                                                                                          |
+| [`docs/blog/`](docs/blog/README.md)                    | Blog outline: two ways to run a credit risk platform on AWS                                                                                                                                                          |
 
 ## Troubleshooting
 

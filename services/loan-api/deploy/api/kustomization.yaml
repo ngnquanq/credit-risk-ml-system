@@ -5,6 +5,7 @@ resources:
   - serviceaccount.yaml
   - 01-api-config.yaml
   - 05-api.yaml
+  - 06-api-hpa.yaml
   - 06-ingress.yaml
 components:
   - ../../../../platform/config/endpoints

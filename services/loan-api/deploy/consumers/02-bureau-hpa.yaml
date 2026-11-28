@@ -9,7 +9,10 @@ spec:
     kind: Deployment
     name: bureau-consumer
   minReplicas: 2
-  maxReplicas: 6
+  # Pinned at 2 (min = max): scaling a Kafka consumer group by CPU makes every scale-down and scale-up rebalance the group,
+  # and a removed member leaves its partitions unread until the session times out (30 to 50 s first-decision spikes in the
+  # 2026-11-29 run). One consumer used at most 0.3 of its 2 cores at 200 applications/s. Autoscale on lag, not CPU, if ever needed.
+  maxReplicas: 2
   metrics:
   - type: Resource
     resource:

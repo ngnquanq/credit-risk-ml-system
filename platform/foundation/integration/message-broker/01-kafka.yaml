@@ -85,13 +85,13 @@ spec:
             - name: KAFKA_LOG_DIRS
               value: "/var/lib/kafka/data"
             - name: KAFKA_HEAP_OPTS
-              value: "-Xms512m -Xmx1g"
+              value: "-Xms1g -Xmx1536m"
           resources:
             requests:
               memory: 1536Mi
               cpu: 500m
             limits:
-              memory: 2560Mi
+              memory: 4Gi
               cpu: 2
           volumeMounts:
             - name: kafka-data

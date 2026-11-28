@@ -1,5 +1,7 @@
 # Full-flow load test after the bottleneck fixes, 2026-11-28
 
+> Follow-up: [150 applications/s, capacity changes and a final profile up to 200/s](loadtest-2026-11-29-150.md).
+
 ## Outcome
 
 The platform now sustains **100 applications/s** through the authenticated API, twice the baseline ([2026-11-27](loadtest-2026-11-27-full-flow.md), stable at 50/s). At 100/s over 10 minutes the first-decision p50/p95/max was 3.17/3.86/4.85 s and did not change between the first and last third of the step (3.18 s both). The baseline needed 319.69/510.20 s at the same rate. ClickHouse peaked at 1.24 of its 4 cores (baseline: pinned at 4.0), and every consumer lag stayed below 260 messages apart from one Knative group that sits at a constant floor.

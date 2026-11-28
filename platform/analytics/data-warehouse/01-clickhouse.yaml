@@ -59,6 +59,7 @@ data:
             <database>system</database>
             <table>query_log</table>
             <flush_interval_milliseconds>7500</flush_interval_milliseconds>
+            <ttl>event_date + INTERVAL 1 DAY DELETE</ttl>
         </query_log>
 
         <metric_log>
@@ -95,6 +96,9 @@ data:
                 <use_uncompressed_cache>0</use_uncompressed_cache>
                 <load_balancing>in_order</load_balancing>
                 <log_queries>1</log_queries>
+                <!-- 300 lookups/s at 150 applications/s: logging all of them made query_log merges push the server past its
+                     memory limit (code 241). Keep 5% as a sample for timings. -->
+                <log_queries_probability>0.05</log_queries_probability>
             </default>
         </profiles>
 
@@ -191,7 +195,7 @@ spec:
               memory: 2Gi
               cpu: 2000m
             limits:
-              memory: 4Gi
+              memory: 6Gi
               cpu: 4
           readinessProbe:
             httpGet:
