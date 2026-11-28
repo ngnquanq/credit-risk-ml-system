@@ -14,6 +14,10 @@ The test environment is one Minikube cluster (profile `mlops`) plus the AWS Emul
 
 `TEST_ENV_RESET_PII=1 make test-env-up` deletes the test applications whose PII was wrapped by an earlier emulator (see below). `TRITON_DEVICE=gpu` and `SKIP_ESO=1` pass through to the target.
 
+Requirements: `PYTHON` must point at an interpreter with `boto3` (on the lab: `PYTHON=~/crs-train-venv/bin/python
+make -s test-env-up TARGET=eks-oss`); `up.sh` stops early with a clear message otherwise. Kubernetes on the lab is
+v1.32.0 (`MINIKUBE_K8S_VERSION`); changing the version resets the Minikube cluster, so treat it as a rebuild.
+
 ## e2e checks
 
 1. `api_flow.py` passes every check.

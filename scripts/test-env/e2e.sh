@@ -40,7 +40,8 @@ DLQ0="$(topic_end_offset "$TOPIC_DLQ")"
 kubectl port-forward -n api-gateway svc/api-service 18000:80 >/dev/null 2>&1 & PF_API=$!
 sleep 3
 log "scripts/e2e/api_flow.py"
-API_URL=http://127.0.0.1:18000 TOKEN="$(cat "$TOKEN_FILE")" "$PYTHON" "$ROOT/scripts/e2e/api_flow.py" | tee "$WORK/api_flow.out"
+# The presigned upload URLs point at the emulator's S3 endpoint (https, its own CA), so the client must trust that CA.
+SSL_CERT_FILE="$EMULATOR_STATE_DIR/ca.pem" API_URL=http://127.0.0.1:18000 TOKEN="$(cat "$TOKEN_FILE")" "$PYTHON" "$ROOT/scripts/e2e/api_flow.py" | tee "$WORK/api_flow.out"
 echo "${PIPESTATUS[0]}" > "$WORK/api_flow.rc"
 
 log "waiting for the decisions (up to 120 s)"

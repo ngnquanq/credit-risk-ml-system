@@ -11,6 +11,7 @@ target_dirs
 PYTHON="${PYTHON:-$(command -v python3 || command -v python)}"
 TRITON_DEVICE="${TRITON_DEVICE:-cpu}"
 cd "$ROOT"
+"$PYTHON" -c 'import boto3' 2>/dev/null || die "$PYTHON has no boto3 (put_secrets.py needs it); run with PYTHON=<interpreter with boto3>, e.g. make test-env-up PYTHON=~/crs-train-venv/bin/python"
 
 log "1/9 Minikube ($MINIKUBE_PROFILE)"
 if minikube status -p "$MINIKUBE_PROFILE" --format '{{.Host}}/{{.APIServer}}' 2>/dev/null | grep -q '^Running/Running$'; then
@@ -32,16 +33,17 @@ EMULATOR_STATE_DIR="$(dirname "$EMULATOR_STATE_DIR")" bash infra/emulator/run.sh
 emulator_env
 
 log "3/9 Terraform (var-file test.tfvars; auto-approve is for this test target only)"
+# FRESH: the emulator holds no resources before this apply (it was restarted, or never had any), whatever the Terraform
+# state says. Keying it on the state alone missed the case where the state was removed together with the emulator.
 FRESH=0
-if [ "$(cd "$TARGET_TF" && terraform state list 2>/dev/null | wc -l | tr -d ' ')" -gt 0 ] \
-   && ! aws s3api list-buckets --query 'Buckets[].Name' --output text 2>/dev/null | grep -q .; then
+if ! aws s3api list-buckets --query 'Buckets[].Name' --output text 2>/dev/null | grep -q .; then
   FRESH=1
 fi
 ( cd "$TARGET_TF" && terraform init -input=false >/dev/null && terraform apply -input=false -auto-approve -var-file=test.tfvars )
 if [ "$FRESH" = 1 ]; then
   cat <<MSG
-NOTICE: the emulator had no resources while Terraform state still listed them, so it was restarted since the last run.
-        Terraform just recreated everything, with NEW emulator KMS keys. PII that the API wrapped with the old keys
+NOTICE: the emulator had no resources, so it was restarted (or is new) since the last run.
+        Terraform just created everything, with NEW emulator KMS keys. PII that the API wrapped with the old keys
         (applicant_identity rows with key_id kms*) can no longer be decrypted. That data is disposable test data.
         See the listing below; TEST_ENV_RESET_PII=1 deletes those test applications.
 MSG

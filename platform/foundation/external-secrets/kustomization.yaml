@@ -13,3 +13,6 @@ patches:
     patch: |-
       - {op: replace, path: /spec/template/spec/containers/0/args/3, value: --service-namespace=external-secrets}
       - {op: replace, path: /spec/template/spec/containers/0/args/5, value: --secret-namespace=external-secrets}
+  - target: {kind: Deployment, name: external-secrets-webhook}
+    patch: |-
+      - {op: replace, path: /spec/template/spec/containers/0/args/2, value: --dns-name=external-secrets-webhook.external-secrets.svc}
