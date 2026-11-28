@@ -1,0 +1,27 @@
+# Scrape targets the stack does not discover on its own. The API and the consumers expose no /metrics endpoint today
+# (see docs/03-handoff/loadtest-2026-11-29-150.md, Diagnostic runs), so their health comes from kube-state and cAdvisor
+# metrics and from the Kafka exporter. NetworkPolicies of triton and scoring already allow the monitoring namespace.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: triton
+  namespace: model-serving
+  labels: {release: kube-prometheus-stack}
+spec:
+  selector:
+    matchLabels: {app: triton}
+  endpoints:
+    - {port: metrics, interval: 30s}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: scoring
+  namespace: kserve
+  labels: {release: kube-prometheus-stack}
+spec:
+  selector:
+    matchLabels: {serving.knative.dev/service: scoring}
+  podMetricsEndpoints:
+    - {port: user-port, path: /metrics, interval: 30s}
+    - {port: http-autometric, path: /metrics, interval: 30s}

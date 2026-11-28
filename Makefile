@@ -556,16 +556,27 @@ k8s-feature-registry: build-feast-repo ## Deploy Feast feature registry + Redis 
 	kubectl apply -k ./services/feature-store/deploy/
 	@echo "Feast feature registry deployed (namespace: feature-registry)"
 
-k8s-monitoring: ## Deploy Prometheus + Grafana monitoring stack
+GRAFANA_ENV_FILE ?= $(HOME)/crs-lab-grafana.env
+
+k8s-monitoring: ## Deploy Prometheus + Grafana monitoring stack (Grafana admin password generated into Secret grafana-admin and GRAFANA_ENV_FILE, never printed)
 	@echo "Deploying monitoring stack (Prometheus + Grafana)..."
 	kubectl create namespace monitoring || true
+	@if ! kubectl get secret grafana-admin -n monitoring >/dev/null 2>&1; then \
+	  umask 077; p=$$(openssl rand -hex 18); \
+	  printf 'export GRAFANA_ADMIN_USER=admin\nexport GRAFANA_ADMIN_PASSWORD=%s\n' "$$p" > "$(GRAFANA_ENV_FILE)"; chmod 600 "$(GRAFANA_ENV_FILE)"; \
+	  kubectl create secret generic grafana-admin -n monitoring --from-literal=admin-user=admin --from-literal=admin-password="$$p" >/dev/null; \
+	  echo "Secret grafana-admin created; credentials written to $(GRAFANA_ENV_FILE) (mode 600)"; \
+	else echo "Secret grafana-admin already exists (kept)"; fi
 	cd platform/foundation/observability/monitoring && \
 		helm upgrade --install kube-prometheus-stack ./kube-prometheus-stack \
 		-n monitoring \
 		-f kube-prometheus-stack/values.custom.yaml
+	kubectl apply -f platform/foundation/observability/monitoring/dashboards/
+	kubectl apply -k platform/foundation/observability/monitoring/monitors/
 	@echo "Monitoring stack deployed (namespace: monitoring)"
 	@echo "Port-forward Grafana: kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80"
-	@echo "Default credentials: admin/prom-operator"
+	@echo "Grafana login: user and password are in $(GRAFANA_ENV_FILE) (source it; the password is not printed)"
+	@echo "Port-forward Prometheus: kubectl port-forward -n monitoring svc/kube-prometheus-stack-prometheus 9090:9090"
 
 k8s-pgbouncer: ## Deploy PgBouncer connection pooler in front of ops-postgres
 	@test -n "$(OPS_DB_PASSWORD)" || (echo "OPS_DB_PASSWORD is required. Copy .env.example to .env or export it." && exit 2)
