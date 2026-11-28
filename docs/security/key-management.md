@@ -44,11 +44,11 @@ rotations and compromise actions (today the same person; kept separate in the ta
 | Internal CA key (`cert-manager/crs-internal-ca-root`) | signs service certificates | ECDSA P-256 | Platform | Secret in `cert-manager` (lab: etcd, unencrypted) | not delivered; the CA certificate (public) is copied to `api-gateway/auth-ca` | 2 years, renewed 60 days before expiry, new key each time (`rotationPolicy: Always`) | automated by cert-manager | `platform/foundation/certificates/issuers/issuers.yaml`, `tests/unit/infra/test_certificates.py` |
 | Login host certificate (`identity/auth-tls`) | TLS for `AUTH_HOST` at the ingress | ECDSA P-256, signed by the internal CA | Platform | Secret `auth-tls` in `identity` | read by ingress-nginx, not by our pods | 90 days, renewed 30 days before expiry | automated by cert-manager | `platform/foundation/identity/03-certificate.yaml`; lab: re-issued with a new serial after the Secret was deleted, API unaffected |
 | `kserve/serving-cert` | KServe webhook | set by the KServe manifest (not checked here) | Platform | Secret `kserve-webhook-server-cert` | read by the KServe controller | set by the KServe manifest (not checked here) | automated by cert-manager | `kubectl get certificate -A` |
-| Keycloak token signing keys (realms `staff`, `customers`) | sign access and ID tokens | Keycloak default `rsa-generated` (RSA, size set by Keycloak) | Security | Keycloak database (`keycloak-db`) | not delivered; the API reads the public key from the JWKS URL | target 6 months. Today: **no rotation** | **not automated yet** (S1 batch 2, W2) | `services/loan-api/src/entrypoints/api/security.py` (JWKS cache 300 s, refetch on unknown `kid`) |
+| Keycloak token signing keys (realms `staff`, `customers`) | sign access and ID tokens | Keycloak default `rsa-generated` (RSA, size set by Keycloak) | Security | Keycloak database (`keycloak-db`) | not delivered; the API reads the public key from the JWKS URL | 6 months. Declared in the realm files (`rsa-generated`, priority 100, 2048 bits, RS256) | script `scripts/ops/rotate_signing_key.py` in four checked steps (add, passivate, disable, delete), dry run by default; **an operator starts it**, nothing schedules it yet | `scripts/ops/rotate_signing_key.py`, `tests/unit/infra/test_signing_keys.py`, `tests/unit/api/test_token_verifier_rotation.py`, `security.py` (JWKS cache 300 s, refetch on unknown `kid`); lab run in the section below |
 | PII key-encryption keys (`APP_PII_KEKS`, ids `k2`, `k1`, ...) | wrap each field's data key | AES-256-GCM, 32 random bytes | Security | Secret `api-secrets` in `api-gateway`; operator's `.env` | environment variable of the API and decision recorder | active 1 year, then retired | manual: prepend a new `id:key` to the keyring, restart; **re-wrap job not built** (W3) | `services/loan-api/src/identity/crypto.py`, ADR-0014 |
 | PII KMS key map (`APP_PII_KEY_PROVIDER=kms`, `APP_PII_KMS_KEYS`, e.g. `kms1:alias/pii-v1`) | with provider `kms`, KMS wraps each field's data key (Encrypt/Decrypt with an encryption context naming the field) instead of the local keyring; the stored key id is the short alias, the map holds the KMS key id, ARN or alias | KMS-managed (key material never leaves KMS) | Security | ConfigMap of the API (aliases are configuration, not secrets); IAM role of the pod (IRSA) for `kms:Encrypt` and `kms:Decrypt` | environment variable | KMS key rotation, or a new alias at the front of the map | add a new alias first in `APP_PII_KMS_KEYS`; existing tokens keep decrypting under their alias; re-wrap job not built | `services/loan-api/src/identity/keywrap.py` |
 | PII data keys (DEK) | encrypt one field value | AES-256-GCM, 32 random bytes, one per value | the API | inside each stored token, wrapped by a KEK | never delivered | used once | re-wrapped when the KEK retires | `crypto.py` (token format `v1.<key_id>.<wrap_nonce>.<wrapped_dek>.<nonce>.<ciphertext>`) |
-| Citizen-ID blind-index key (`APP_PII_HMAC_KEY`) | exact-match lookup by HMAC-SHA256 | HMAC-SHA256, 32 bytes | Security | Secret `api-secrets` | environment variable | target 2 years. Today: **unversioned, no rotation** | **not automated yet** (W3 adds versions and a recompute job) | `crypto.py` |
+| Citizen-ID blind-index key (`APP_PII_HMAC_KEY`) | exact-match lookup by HMAC-SHA256 | HMAC-SHA256, 32 bytes | Security | Secret `api-secrets` | environment variable | target 2 years. Versioned `<id>:<digest>` (legacy bare digest = `h1`), keyring `h2:<b64>,h1:<b64>` | `scripts/ops/rewrap_pii.py --apply --recompute-hmac` (W3) | `crypto.py` |
 
 ### Passwords, client secrets and access keys
 
@@ -70,6 +70,71 @@ read-only file mounts).
 | `audit-secrets` (`verifier-dsn`) | audit verification job to the audit database | Platform | Secret `api-gateway`, delivered by an `ExternalSecret` of the same name | change the source value; External Secrets refreshes hourly | runbook R7 |
 | `ops-db-credentials` (`username`, `password`) | operational database bootstrap (CloudNativePG) | Platform | Secret in `data-services`, delivered by an `ExternalSecret` only (not created by `make`) | change the source value; External Secrets refreshes hourly | runbook R7 |
 | Lab applicant password (`~/crs-lab-user.env`) | test user for `scripts/lab/api_flow_identity.sh` | the person running the lab | file on the lab machine, mode 600 | regenerated by deleting the file | delete the user (`down` turns off the password grant) |
+
+## Token signing key rotation (W2)
+
+`scripts/ops/rotate_signing_key.py <step> --realm <staff|customers> [--apply]` drives Keycloak through `kcadm` inside the pod
+`identity/keycloak-0`. The admin login uses the pod's own environment (Secret `keycloak-admin`), so no credential reaches the
+script. The script reads only `id`, `name`, `providerId` and the three settings `priority`, `enabled`, `active` of each provider,
+never a key, and prints provider names, key ids and states.
+
+| Step | Effect | Allowed when |
+|---|---|---|
+| `status` | lists the RSA signing providers | always |
+| `add` | creates `rsa-<UTC time>` with priority = highest + 100. Keycloak signs new tokens with the highest-priority active key at once; the old key stays active and in the JWKS | exactly one active provider and no passive one |
+| `passivate` | older active providers become passive: still in the JWKS (they verify), never sign | the newest provider is at least WAIT old |
+| `disable` | passive providers leave the JWKS; their tokens fail verification | WAIT after passivation, and an active key remains |
+| `delete` | the disabled provider is removed | GRACE after disabling, and an active key remains |
+
+WAIT is `max(accessTokenLifespan, ssoSessionMaxLifespan)` of the realm (300 s and 28800 s today, so 8 h), read from Keycloak.
+GRACE defaults to the same value. The state is kept in the provider name (`rsa-<created>`, then `-passive-<time>`, then
+`-disabled-<time>`; the provider that comes from the realm file is `rsa-generated`), so a step needs no other storage and an
+interrupted run can be repeated. `--wait-seconds` and `--grace-seconds` exist for lab tests and are shown in the output when used.
+Each run prints one JSON audit line (`key.rotation`, realm, step, key ids, result) to stderr; writing it to the E13 audit trail
+is part of W7.
+
+How the API follows: it caches the JWKS for 300 s and refetches once when a token carries an unknown `kid` (unit test
+`test_token_verifier_rotation.py`). So a new key is accepted at once without a restart. A key removed from the JWKS is still
+accepted by an API pod that holds the old set, for at most 300 s. For a planned rotation this does not matter, because disable
+happens long after the last token signed by the old key has expired. For a compromise it does: see the
+[runbook](key-compromise-runbook.md) (R3).
+
+Realm files: `platform/foundation/identity/realms/{staff,customers}.json` declare the provider, so a new realm starts with a known
+signing key. Realm files are imported only when a realm does not exist, so an existing realm already has Keycloak's default
+provider with the same name and priority; the rotation script works on both.
+
+Lab verification, 2026-11-28, realm `customers` (Keycloak 26.0.7, API behind the internal CA):
+
+1. A token minted before the rotation (kid `NeRvKw7d...`): API answers 200.
+2. `add` dry run lists the action and changes nothing. `add --apply`: new provider `rsa-20261128T111602Z`, priority 200,
+   kid `A9uEutgS...`; two active signing keys in the JWKS.
+3. Right after: the old token still gets 200; a token minted now carries the new kid and gets 200.
+4. `passivate` with the natural WAIT (8 h) is refused ("too early: 6 s old"). With `--wait-seconds 60` after 70 s it is applied:
+   the old provider is passive, still in the JWKS. The old token still gets 200 and a fresh token still carries the new kid.
+5. Left as is: new key active, old key passive. `disable` and `delete` were not run on the lab; their rules are unit-tested only.
+
+### Rotating a PII key encryption key (KEK) (W3)
+1. Put the new key first and keep every older id behind it: `APP_PII_KEKS="k2:...,k1:..."` (local), or
+   `APP_PII_KMS_KEYS="kms2:alias/pii-v2,kms1:..."` plus `APP_PII_LEGACY_KEKS="k1:..."` (KMS provider, local keys kept for
+   reading). Ids must be unique across both lists; the API refuses to start otherwise. Deploy.
+2. Dry run in the API image: `python scripts/ops/rewrap_pii.py` prints token counts per key id and changes nothing.
+3. `python scripts/ops/rewrap_pii.py --apply`: batched, resumable (`--after-id`, `--max-rows`), safe to repeat. Only
+   data keys are re-wrapped; no value is decrypted. Each run is recorded in the audit trail as `pii_rewrap`.
+4. When a full run lists the old id in `safe_to_remove`, remove it from the configuration and deploy. Never remove an
+   id that still appears in `tokens_after` (those rows become unreadable: the lab lost 27 rows on `k1` this way).
+5. Destroy the old key material only after the backup retention of databases written under it has expired.
+
+### Rotating the citizen-id HMAC key (W3)
+Apply migration 008, set `APP_PII_HMAC_KEY="h2:<new b64>,h1:<old b64>"` and deploy: new rows get `h2:<digest>` and
+lookups try both keys. Run `rewrap_pii.py --apply --recompute-hmac`; when `safe_to_remove_hmac` lists `h1`, drop it.
+`owner_tag` uses the oldest key, so uploaded objects must be re-keyed before `h1` is dropped (open item).
+
+### Nonce budget (W3, O3)
+Local KEK wraps use random 96-bit nonces, so each key is limited to 2^32 wraps (SP 800-38D). `identity.crypto.WRAP_COUNTER`
+counts wraps per KEK id in each process without a database write; it logs `kek_wrap_count` every 1M and
+`kek_wrap_count_high` from 2^28. Sum it across pods and restarts and rotate a KEK well before 2^30 in total. KMS wraps
+are exempt. Emulator-KMS data is disposable (P0): reset it rather than re-wrap it.
+
 
 ## Where keys are protected, and where they are not
 
@@ -96,10 +161,10 @@ read-only file mounts).
 |---|---|---|
 | O1 | Offline, encrypted backup of the PII KEKs and the HMAC key; restore drill | W3 |
 | O2 | Move KEKs, HMAC key and client secrets from environment variables to read-only file mounts | W4 |
-| O3 | Wrap counter per KEK id and an alert well below 2^32 | W3 |
+| O3 | Wrap counter per KEK id (done as a log counter; an alert needs a metrics library) | W3, partly done |
 | O4 | Audit events for key operations and the Keycloak master realm | W7 |
-| O5 | Token signing key rotation script | W2 |
-| O6 | Re-wrap job, versioned HMAC key | W3 |
+| O5 | Token signing key rotation script: **built (W2)**. Left: a schedule (a CronJob or a cloud scheduler calling the add step every 6 months), and the audit event goes to stderr, not yet to the E13 audit trail (W7) | W2, W7 |
+| O6 | Re-wrap job, versioned HMAC key (done: `rewrap_pii.py`, migration 008; real KMS not exercised) | W3, done |
 | O7 | Etcd encryption at rest in the lab; FIPS validated KMS in the cloud | W4, W8 |
 | O8 | Distribute the internal CA bundle automatically (trust-manager or equivalent): today `auth-ca` is copied once by `scripts/lab/api_flow_identity.sh`, so when the root CA renews with a new key (every 2 years, `rotationPolicy: Always`) the API stops trusting the auth host until the copy is repeated | W1 follow-up |
 

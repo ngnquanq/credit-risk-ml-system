@@ -54,15 +54,34 @@ Impact: someone can impersonate the login page for the exposure window, until th
 Impact: an attacker can mint tokens that the API accepts, including staff tokens with any role, until the key is removed
 from the JWKS.
 
-Not automated yet (W2 builds `scripts/ops/rotate_signing_key.py`). Manual procedure in the admin console or with `kcadm`:
+Planned rotation (not a compromise): `scripts/ops/rotate_signing_key.py add`, then `passivate`, `disable`, `delete` in this
+order, each a dry run until `--apply`, each refused when it is too early (see
+[key management](key-management.md), section "Token signing key rotation"). Nothing logs users out and no API restart is needed.
+
+Compromise: the script's waits protect a planned rotation, so they do not fit here. Use the script for `add` (and `status` to
+check), then do the revoke in the admin console or with `kcadm`, because the script's
+`disable` always waits:
 
 1. Stop: in the realm, Realm settings, Keys, add a new `rsa-generated` provider with a higher priority, so new tokens use it.
 2. Revoke: set the compromised provider to **disabled** (not passive) so its key leaves the JWKS and tokens signed with it fail.
-   Passive is only for a planned rotation; for a compromise, disable at once.
+   Passive is only for a planned rotation; for a compromise, disable at once. Each API pod keeps its cached JWKS for up to
+   300 s, so tokens signed with the compromised key can still pass for that long; restart the API pods
+   (`kubectl rollout restart deployment/api-service -n api-gateway`) to close the window at once.
 3. Re-protect: end all sessions of the realm (Sessions, Sign out all active sessions) so every user logs in again with the
    new key. The API refetches the JWKS on an unknown `kid` and caches for 300 s, so it follows without a restart.
 4. Destroy: delete the disabled provider after the incident record is complete.
-5. Check: a token signed with the old key gets 401, a fresh token gets 200.
+5. Check: a token signed with the old key gets 401, a fresh token gets 200. Not yet exercised on the lab for the disable path;
+   the lab run covered add and passivate only.
+
+- **PII KEK suspected compromised (W3):** add a new active KEK, deploy, run `scripts/ops/rewrap_pii.py --apply`, then remove
+  the compromised id once `safe_to_remove` lists it. Re-wrapping does not change the encrypted values, but whoever holds
+  the old KEK and an old database backup can still unwrap the data keys in that backup: treat those backups as exposed
+  until they expire or are destroyed. If the data keys themselves may have leaked, the values must be re-encrypted (a
+  separate job, not built).
+- **HMAC key compromised:** the digests allow offline guessing of citizen ids (12-digit space). Rotate as in
+  key-management.md and recompute; a digest set that already left the database stays guessable, which drives the
+  notification decision.
+- **Emulator-KMS data (P0):** disposable; reset it instead of re-wrapping.
 
 ## R4. PII key-encryption key (`APP_PII_KEKS`)
 

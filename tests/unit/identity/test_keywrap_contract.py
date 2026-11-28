@@ -1,11 +1,11 @@
-"""One contract, every key wrapper: LocalKeyring and KmsKeyWrapper (fake KMS) run the same cases."""
+"""One contract, every key wrapper: LocalKeyring, KmsKeyWrapper (fake KMS) and the composite run the same cases."""
 
 import base64
 import os
 
 import pytest
 from cryptography.exceptions import InvalidTag
-from identity import KmsKeyWrapper, LocalKeyring, PiiCipher
+from identity import CompositeKeyWrapper, KmsKeyWrapper, LocalKeyring, PiiCipher
 from identity.keywrap import parse_kms_keys
 
 
@@ -34,7 +34,7 @@ class FakeKms:
         return {"Plaintext": plaintext, "KeyId": key_id}
 
 
-@pytest.fixture(params=["local", "kms"])
+@pytest.fixture(params=["local", "kms", "composite"])
 def make_wrapper(request):
     """Factory: wrapper for an ordered list of key aliases (first is active)."""
     kms = FakeKms()
@@ -45,7 +45,11 @@ def make_wrapper(request):
             for a in aliases:
                 local_keys.setdefault(a, _key())
             return LocalKeyring({a: local_keys[a] for a in aliases})
-        return KmsKeyWrapper(kms, {a: f"alias/{a}" for a in aliases})
+        kms_wrapper = KmsKeyWrapper(kms, {a: f"alias/{a}" for a in aliases})
+        if request.param == "kms":
+            return kms_wrapper
+        # composite: KMS active, an unrelated local keyring kept for reading old tokens
+        return CompositeKeyWrapper(kms_wrapper, LocalKeyring({"legacy": local_keys.setdefault("legacy", _key())}))
 
     make.kind = request.param
     make.kms = kms
@@ -99,7 +103,7 @@ def test_cipher_rotation_flag(make_wrapper):
 
 
 def test_remote_flag_matches_adapter(make_wrapper):
-    assert PiiCipher(make_wrapper("k1"), _key()).is_remote is (make_wrapper.kind == "kms")
+    assert PiiCipher(make_wrapper("k1"), _key()).is_remote is (make_wrapper.kind != "local")
 
 
 def test_kms_sends_field_as_encryption_context_and_stores_alias():

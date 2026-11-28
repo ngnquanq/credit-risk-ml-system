@@ -141,3 +141,43 @@ The sources say nothing about Vietnamese law. That includes Decree 13/2023/NĐ-C
 - Design: [E11 handoff package](../03-handoff/E11-identity-access.md) and [how sign-in and permissions work](../architecture/authn-authz.md).
 - The sections Deciders, Serves, Compliance and Notes were added on 2026-11-24 to trace this decision to its outcomes and epics. The decision itself is unchanged.
 - Code paths named above predate [ADR-0015](0015-services-layout-high-cohesion-low-coupling.md): `application/authz/policy.py` is now `services/loan-api/src/authz/policy.py`.
+
+## Amendment 2026-11-28: key lifecycle (rotation, mixed keyrings, re-wrap, versioned blind index)
+
+The decision above is unchanged. This amendment records how keys are rotated, after a lab run in which 27 rows
+wrapped by the local key `k1` became unreadable once the KMS provider was switched on.
+
+**Cause and rule.** A token names the key that wrapped its data key (`v1.<key_id>....`). Switching the provider
+(`APP_PII_KEY_PROVIDER=local` to `kms`) used to drop the old keyring, so every older token pointed at a key the
+process no longer knew. Rule: a key id leaves the configuration only when no stored token carries it.
+
+**Mixed keyrings.** `CompositeKeyWrapper` wraps new data keys with the active key of the configured provider and
+unwraps by the id in the token, from the KMS aliases or from the local keyring. With `kms`, the local keyring is
+read from `APP_PII_LEGACY_KEKS`, or from `APP_PII_KEKS` when that is unset. Key ids must be unique across both
+providers; a clash stops the process at start-up (a duplicate would route a token to the wrong key).
+
+**Rotation procedure** (KEK to KEK, or local to KMS):
+1. Add the new key first in the keyring, keep the old ones behind it. Deploy. New values use the new key, old values still read.
+2. Run `scripts/ops/rewrap_pii.py` (dry run, counts per key id), then `--apply`. It unwraps each data key with the key
+   in the token and wraps it with the active key. The value is not decrypted or re-encrypted (envelope encryption), so
+   the cost is one wrap call per field and nothing else moves. It is batched, resumable, idempotent, and one transaction
+   per batch. Every run prints counts and key ids only, and is appended to the audit trail (stdout when no audit database is set).
+3. When a full run reports the old id under `safe_to_remove`, remove it from the configuration and deploy. If a row
+   still carries it, removal fails on the first read of that row; the dry run is the check before removing.
+4. Destroy or schedule deletion of the old key material only after the backup retention for databases written under it has passed.
+
+**HMAC blind index.** The citizen-id lookup digest is versioned: `h2:<64 hex>`. `APP_PII_HMAC_KEY` takes a keyring
+(`h2:<b64>,h1:<b64>`); the first key computes new values, and lookups try every key, so rows can move one at a time.
+A bare base64 value is still accepted and means the legacy key `h1`, whose digests are the existing unversioned
+64-character hex values. `rewrap_pii.py --recompute-hmac` decrypts the citizen id in memory and stores the digest under
+the active key; when every row is on it, the old key can go. Migration 008 widens `citizen_id_hmac` to 80 characters
+and must be applied before a versioned key is made first. `owner_tag` (the prefix of uploaded object keys) keeps using
+the oldest HMAC key so that stored objects stay reachable; retiring that key means re-keying the objects first.
+
+**Nonce budget.** A data-key wrap under a local KEK uses a random 96-bit nonce, so NIST SP 800-38D limits one key to
+2^32 wraps. A per-process counter per KEK id (`WrapCounter`, no database write) logs every million wraps and warns
+from 2^28; sum the log line across pods and restarts. KMS wraps are not subject to the limit.
+
+**Emulator data is disposable.** Rows written while the KMS provider pointed at the AWS emulator (P0) are wrapped by
+keys that exist only in that container. They are test data: reset them rather than re-wrapping, and never treat an
+emulator alias as a key that production data can depend on. Real-data rotation runs against real KMS.

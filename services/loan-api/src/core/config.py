@@ -130,7 +130,16 @@ class Settings(BaseSettings):
     # Applicant personal data (ADR-0014): field encryption keyring and the lookup HMAC key.
     # Keyring format: "k2:<base64 32 bytes>,k1:<...>" (first = active). Required outside debug mode.
     pii_keks: Optional[SecretStr] = Field(default=None, description="Key-encryption keys for applicant data")
-    pii_hmac_key: Optional[SecretStr] = Field(default=None, description="Base64 key (>= 32 bytes) for citizen-id lookup")
+    pii_hmac_key: Optional[SecretStr] = Field(
+        default=None,
+        description="Base64 key (>= 32 bytes) for citizen-id lookup, or a keyring 'h2:<b64>,h1:<b64>' "
+        "(first computes new values, all are tried on lookup; 'h1' is the unversioned legacy form)",
+    )
+    pii_legacy_keks: Optional[SecretStr] = Field(
+        default=None,
+        description="Local KEK keyring that stays readable when APP_PII_KEY_PROVIDER=kms (default: APP_PII_KEKS). "
+        "Remove an id once scripts/ops/rewrap_pii.py reports zero tokens on it.",
+    )
     # Where the data keys are wrapped: "local" (APP_PII_KEKS keyring) or "kms" (APP_PII_KMS_KEYS).
     pii_key_provider: Literal["local", "kms"] = Field(default="local", description="PII data-key wrapper: local or kms")
     pii_kms_keys: Optional[str] = Field(

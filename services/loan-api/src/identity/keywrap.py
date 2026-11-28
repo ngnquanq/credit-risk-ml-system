@@ -19,7 +19,7 @@ from typing import Any
 
 from .crypto import KeyWrapper, LocalKeyring, WrappedKey
 
-__all__ = ["KeyWrapper", "KmsKeyWrapper", "LocalKeyring", "WrappedKey", "parse_kms_keys"]
+__all__ = ["CompositeKeyWrapper", "KeyWrapper", "KmsKeyWrapper", "LocalKeyring", "WrappedKey", "parse_kms_keys"]
 
 _ALIAS = re.compile(r"[A-Za-z0-9_-]{1,16}")
 
@@ -64,6 +64,9 @@ class KmsKeyWrapper:
     def active_key_id(self) -> str:
         return self._active
 
+    def key_ids(self) -> frozenset[str]:
+        return frozenset(self._keys)
+
     def knows(self, key_id: str) -> bool:
         return key_id in self._keys
 
@@ -80,3 +83,37 @@ class KmsKeyWrapper:
             KeyId=self._keys[key_id], CiphertextBlob=blob, EncryptionContext={"field": field}
         )
         return out["Plaintext"]
+
+
+class CompositeKeyWrapper:
+    """Wraps with the ``primary`` provider; unwraps by key id from the primary or the ``legacy`` one.
+
+    Moving from local KEKs to KMS (or back) leaves rows wrapped by the old provider. Reading them needs
+    the old keys for as long as any token carries their id; ``scripts/ops/rewrap_pii.py`` moves them to
+    the active key and reports when none is left. Key ids are what routes a token, so they must be unique
+    across both providers; a clash is refused at start-up instead of failing on some later read.
+    """
+
+    def __init__(self, primary: KeyWrapper, legacy: KeyWrapper):
+        clash = primary.key_ids() & legacy.key_ids()
+        if clash:
+            raise ValueError(f"Key ids must be unique across providers; used twice: {', '.join(sorted(clash))}")
+        self._primary, self._legacy = primary, legacy
+        self.remote = primary.remote or legacy.remote
+
+    @property
+    def active_key_id(self) -> str:
+        return self._primary.active_key_id
+
+    def key_ids(self) -> frozenset[str]:
+        return self._primary.key_ids() | self._legacy.key_ids()
+
+    def knows(self, key_id: str) -> bool:
+        return self._primary.knows(key_id) or self._legacy.knows(key_id)
+
+    def wrap(self, field: str, dek: bytes) -> WrappedKey:
+        return self._primary.wrap(field, dek)
+
+    def unwrap(self, field: str, key_id: str, nonce: bytes, blob: bytes) -> bytes:
+        provider = self._primary if self._primary.knows(key_id) else self._legacy
+        return provider.unwrap(field, key_id, nonce, blob)

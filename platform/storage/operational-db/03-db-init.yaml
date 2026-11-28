@@ -18,6 +18,7 @@ data:
     \i /schemas/005_case_note.sql
     \i /schemas/006_public_ids_and_identity.sql
     \i /schemas/007_one_automated_decision.sql
+    \i /schemas/008_versioned_blind_index.sql
 
     -- Create CDC publication for Debezium
     CREATE PUBLICATION debezium_pub FOR TABLE loan_applications;
@@ -273,3 +274,16 @@ data:
     ALTER TABLE application_status_log ADD COLUMN IF NOT EXISTS automated_decision BOOLEAN;
     CREATE UNIQUE INDEX IF NOT EXISTS uq_status_log_one_automated_decision
         ON application_status_log(sk_id_curr) WHERE automated_decision;
+
+  008_versioned_blind_index.sql: |
+    -- ADR-0014 amendment: the citizen-id blind index carries the HMAC key version ('h2:<64 hex>', 67 characters).
+    -- Existing values are bare 64-character hex (the unversioned legacy key h1) and stay valid. Widening only;
+    -- no row is rewritten by value (a type change from CHAR to VARCHAR keeps the stored 64 characters).
+    -- Apply before APP_PII_HMAC_KEY lists a new first key.
+    DO $$
+    BEGIN
+        IF (SELECT character_maximum_length FROM information_schema.columns
+            WHERE table_name = 'applicant_identity' AND column_name = 'citizen_id_hmac') < 80 THEN
+            ALTER TABLE applicant_identity ALTER COLUMN citizen_id_hmac TYPE VARCHAR(80);
+        END IF;
+    END $$;

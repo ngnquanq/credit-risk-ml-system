@@ -141,7 +141,7 @@ class ApplicantIdentity(Base):
 
     id = Column(BIGINT().with_variant(Integer(), "sqlite"), primary_key=True, autoincrement=True)
     customer_ref = Column(String(255), nullable=False, unique=True)
-    citizen_id_hmac = Column(String(64), nullable=False, unique=True)
+    citizen_id_hmac = Column(String(80), nullable=False, unique=True)  # versioned form <id>:<hex>, migration 008
     full_name_enc = Column(Text, nullable=False)
     citizen_id_enc = Column(Text, nullable=False)
     phone_enc = Column(Text, nullable=False)

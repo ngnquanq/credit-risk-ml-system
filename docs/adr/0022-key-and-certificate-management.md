@@ -86,8 +86,8 @@ Residual risk after this decision, to accept or fix later:
 
 - Keycloak behind the ingress is plain HTTP, and Kafka, Postgres, ClickHouse and Redis are plaintext (NetworkPolicies limit
   it; decision D2 and D3 of the plan are open).
-- Token signing and PII key rotation are procedures, not scripts, until W2 and W3.
-- One Role grants `get, list` on all Secrets of namespace `kserve`.
+- Token signing (W2, `scripts/ops/rotate_signing_key.py`) and PII key rotation (W3, `scripts/ops/rewrap_pii.py`) are scripts now; neither is scheduled, and real KMS has not been exercised.
+- (Fixed in P1: the Knative Role now grants `get` on one Secret only.)
 - Not FIPS 140 validated, so SP 800-53 SC-13 is not met in the lab.
 
 ## Compliance

@@ -48,7 +48,7 @@ class IdentityRepository:
         return await asyncio.to_thread(fn, *args) if self._cipher.is_remote else fn(*args)
 
     async def customer_ref_for(self, citizen_id: str) -> str | None:
-        row = await self._by_hmac(self._cipher.citizen_id_hmac(citizen_id))
+        row = await self._by_hmacs(self._cipher.citizen_id_hmacs(citizen_id))
         return row.customer_ref if row else None
 
     async def resolve_or_create(self, full_name: str, citizen_id: str, phone: str) -> str:
@@ -59,7 +59,7 @@ class IdentityRepository:
         """
         citizen_id, phone = normalize_citizen_id(citizen_id), normalize_phone(phone)
         digest = self._cipher.citizen_id_hmac(citizen_id)
-        existing = await self._by_hmac(digest)
+        existing = await self._by_hmacs(self._cipher.citizen_id_hmacs(citizen_id))
         if existing is not None:
             return existing.customer_ref
         row = ApplicantIdentity(
@@ -96,9 +96,10 @@ class IdentityRepository:
             "phone": await self._crypt(self._cipher.decrypt, "phone", row.phone_enc),
         }
 
-    async def _by_hmac(self, digest: str) -> ApplicantIdentity | None:
+    async def _by_hmacs(self, digests: list[str]) -> ApplicantIdentity | None:
+        """Lookup under every HMAC key (the active one first): rows move to the active key during a migration."""
         return (await self._db.execute(
-            select(ApplicantIdentity).where(ApplicantIdentity.citizen_id_hmac == digest)
+            select(ApplicantIdentity).where(ApplicantIdentity.citizen_id_hmac.in_(digests))
         )).scalar_one_or_none()
 
     async def _by_ref(self, customer_ref: str) -> ApplicantIdentity | None:

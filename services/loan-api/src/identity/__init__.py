@@ -8,6 +8,6 @@ from .crypto import (
     normalize_phone,
 )
 from .factory import build_pii_cipher
-from .keywrap import KeyWrapper, KmsKeyWrapper, LocalKeyring
+from .keywrap import CompositeKeyWrapper, KeyWrapper, KmsKeyWrapper, LocalKeyring
 
-__all__ = ["build_pii_cipher", "KeyWrapper", "KmsKeyWrapper", "LocalKeyring", "PiiCipher", "mask_citizen_id", "mask_phone", "normalize_citizen_id", "normalize_phone"]
+__all__ = ["build_pii_cipher", "CompositeKeyWrapper", "KeyWrapper", "KmsKeyWrapper", "LocalKeyring", "PiiCipher", "mask_citizen_id", "mask_phone", "normalize_citizen_id", "normalize_phone"]
