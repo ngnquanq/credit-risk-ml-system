@@ -11,12 +11,20 @@ variable "kms_key_arns" {
   type        = map(string)
   description = "purpose -> KMS key ARN (needs pii-kek, s3, secrets)"
 }
+variable "secrets_path_arns" {
+  type        = list(string)
+  default     = []
+  description = "ARN patterns of the Secrets Manager entries the external-secrets role reads, e.g. arn:aws:secretsmanager:<region>:<account>:secret:crs/*"
+}
 variable "secrets_path_arn" {
   type        = string
-  description = "ARN pattern of the Secrets Manager entries, arn:aws:secretsmanager:<region>:<account>:secret:crs/*"
+  default     = null
+  description = "Deprecated, use secrets_path_arns. A single pattern; it is added to the list for one release."
 }
 
 locals {
+  secrets_path_arns = distinct(concat(var.secrets_path_arns, var.secrets_path_arn == null ? [] : [var.secrets_path_arn]))
+
   # access: read = get and list, rw = read + put and delete (never bucket deletion)
   s3_access = {
     api-service  = { namespace = "api-gateway", sa = "api-service", buckets = { "loan-documents" = "rw" } }
@@ -40,6 +48,13 @@ locals {
     local.s3_access,
     { external-secrets = { namespace = "external-secrets", sa = "external-secrets", buckets = {} } },
   )
+}
+
+check "secrets_path_given" {
+  assert {
+    condition     = length(local.secrets_path_arns) > 0
+    error_message = "Set secrets_path_arns (the external-secrets role needs at least one secret path)."
+  }
 }
 
 data "aws_iam_policy_document" "trust" {
@@ -119,7 +134,7 @@ data "aws_iam_policy_document" "access" {
     content {
       sid       = "ReadPlatformSecrets"
       actions   = ["secretsmanager:GetSecretValue", "secretsmanager:DescribeSecret"]
-      resources = [var.secrets_path_arn]
+      resources = local.secrets_path_arns
     }
   }
 

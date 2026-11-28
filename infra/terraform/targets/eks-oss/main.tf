@@ -163,5 +163,5 @@ module "iam" {
   oidc_host         = module.eks.oidc_host
   bucket_arns       = module.storage.bucket_arns
   kms_key_arns      = module.kms.key_arns
-  secrets_path_arn  = "arn:aws:secretsmanager:${var.region}:${data.aws_caller_identity.current.account_id}:secret:crs/*"
+  secrets_path_arns = ["arn:aws:secretsmanager:${var.region}:${data.aws_caller_identity.current.account_id}:secret:crs/*"]
 }

@@ -17,7 +17,7 @@ variable "name_prefix" {
 variable "secret_prefix" {
   type        = string
   default     = "crs"
-  description = "Path prefix of the Secrets Manager entries Terraform writes (<prefix>/<namespace>/<secret>). The shared secret-store module always uses crs."
+  description = "Path prefix of the Secrets Manager entries Terraform writes (<prefix>/<namespace>/<secret>). Keep crs: put_secrets.py and the ExternalSecrets in platform/foundation/external-secrets/secret-mappings read crs/<namespace>/<secret>, so a different prefix needs those changed too; create_secret_containers=false stays the way to share one account."
 }
 variable "create_secret_containers" {
   type        = bool
@@ -241,6 +241,8 @@ module "network" {
 module "kms" {
   source      = "../../modules/kms"
   name_prefix = var.name_prefix
+  # Dedicated keys for the managed services, so each can be revoked or audited on its own.
+  dedicated_keys = ["rds", "msk", "elasticache"]
 }
 
 module "eks" {
@@ -276,6 +278,7 @@ module "secrets" {
   count        = var.create_secret_containers ? 1 : 0
   source       = "../../modules/secret-store"
   secret_names = local.secret_names
+  name_prefix  = "${var.secret_prefix}/"
   kms_key_arn  = module.kms.key_arns["secrets"]
 }
 
@@ -286,17 +289,17 @@ module "iam" {
   oidc_host         = module.eks.oidc_host
   bucket_arns       = module.storage.bucket_arns
   kms_key_arns      = module.kms.key_arns
-  secrets_path_arn  = "arn:aws:secretsmanager:${var.region}:${data.aws_caller_identity.current.account_id}:secret:${var.secret_prefix}/*"
+  secrets_path_arns = ["arn:aws:secretsmanager:${var.region}:${data.aws_caller_identity.current.account_id}:secret:${var.secret_prefix}/*"]
 }
 
-# The three managed services use the EBS key (storage of RDS and MSK, at rest of ElastiCache) and the secrets key (secrets).
+# Each managed service has its own KMS key (rds, msk, elasticache); the Kafka and Redis secrets use the secrets key.
 module "rds" {
   source                     = "../../modules/rds"
   name                       = var.name
   vpc_id                     = module.network.vpc_id
   subnet_ids                 = module.network.private_subnet_ids
   ingress_security_group_ids = [module.network.nodes_security_group_id]
-  kms_key_arn                = module.kms.key_arns["ebs"]
+  kms_key_arn                = module.kms.key_arns["rds"]
   master_password            = var.rds_master_password
   master_password_version    = var.rds_master_password_version
   instance_class             = var.rds_instance_class
@@ -314,7 +317,7 @@ module "msk" {
   vpc_id                      = module.network.vpc_id
   client_subnet_ids           = slice(module.network.private_subnet_ids, 0, min(var.msk_broker_count, length(module.network.private_subnet_ids)))
   ingress_security_group_ids  = [module.network.nodes_security_group_id]
-  kms_key_arn                 = module.kms.key_arns["ebs"]
+  kms_key_arn                 = module.kms.key_arns["msk"]
   secrets_kms_key_arn         = module.kms.key_arns["secrets"]
   broker_count                = var.msk_broker_count
   instance_type               = var.msk_instance_type
@@ -333,7 +336,7 @@ module "elasticache" {
   vpc_id                      = module.network.vpc_id
   subnet_ids                  = module.network.private_subnet_ids
   ingress_security_group_ids  = [module.network.nodes_security_group_id]
-  kms_key_arn                 = module.kms.key_arns["ebs"]
+  kms_key_arn                 = module.kms.key_arns["elasticache"]
   secrets_kms_key_arn         = module.kms.key_arns["secrets"]
   node_type                   = var.redis_node_type
   num_cache_clusters          = var.redis_num_cache_clusters

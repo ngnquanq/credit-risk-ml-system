@@ -1,4 +1,13 @@
 variable "name_prefix" { type = string }
+variable "dedicated_keys" {
+  type        = set(string)
+  default     = []
+  description = "Optional dedicated keys for managed services: any of rds, msk, elasticache. None by default (target A creates none)."
+  validation {
+    condition     = length(setsubtract(var.dedicated_keys, ["rds", "msk", "elasticache"])) == 0
+    error_message = "dedicated_keys may contain rds, msk and elasticache only."
+  }
+}
 
 data "aws_caller_identity" "current" {}
 
@@ -19,13 +28,19 @@ data "aws_iam_policy_document" "key" {
 }
 
 locals {
-  keys = {
+  base_keys = {
     ebs         = "EBS volumes of the data node group"
     eks-secrets = "EKS envelope encryption of Kubernetes Secrets"
     pii-kek     = "Key-encryption key for applicant personal data (APP_PII_KMS_KEYS)"
     s3          = "S3 default encryption of the platform buckets"
     secrets     = "Secrets Manager entries crs/*"
   }
+  optional_keys = {
+    rds         = "RDS for PostgreSQL storage, snapshots and logs"
+    msk         = "MSK broker storage"
+    elasticache = "ElastiCache at-rest encryption"
+  }
+  keys = merge(local.base_keys, { for k, v in local.optional_keys : k => v if contains(var.dedicated_keys, k) })
 }
 
 resource "aws_kms_key" "this" {
