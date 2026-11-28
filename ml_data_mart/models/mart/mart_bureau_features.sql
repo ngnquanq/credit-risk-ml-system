@@ -173,7 +173,7 @@ bb_client_final AS (
     FROM bb_client
 )
 SELECT
-    r.SK_ID_CURR AS SK_ID_CURR,  /* without the alias the column is named "r.SK_ID_CURR" */
+    assumeNotNull(r.SK_ID_CURR) AS SK_ID_CURR,  /* the sorting key cannot be Nullable; the alias keeps the column named SK_ID_CURR */
     r.* EXCEPT (SK_ID_CURR),
     a.* EXCEPT (SK_ID_CURR),
     c.* EXCEPT (SK_ID_CURR)

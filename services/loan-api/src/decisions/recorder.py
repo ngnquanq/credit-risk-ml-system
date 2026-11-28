@@ -38,7 +38,9 @@ class DecisionRecorder:
 
     def handle_timeout(self, event: dict) -> RecordResult:
         decision = fallback.for_timeout(event.get("missing_groups", ()))
-        return self._fallback(event, decision)
+        # The readiness coordinator publishes {sk_id_curr, missing_groups, first_seen_ts} without an event id.
+        event_id = event.get("event_id") or f"timeout:{event['sk_id_curr']}"
+        return self._fallback({**event, "event_id": event_id}, decision)
 
     def handle_dead_letter(self, event: dict, event_id: str) -> RecordResult:
         decision = fallback.for_dead_letter(event.get("error"))

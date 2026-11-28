@@ -85,12 +85,16 @@ spec:
                 secretKeyRef:
                   name: cdc-db-secrets
                   key: CDC_DB_PASSWORD
+            # The image default is -Xmx2G, above the container limit: the JVM grew until the kernel OOM-killed the
+            # pod at about 50 applications/s (2026-11-28 load test). Keep the heap below the limit.
+            - name: KAFKA_HEAP_OPTS
+              value: "-Xms256M -Xmx1G"
           resources:
             requests:
               memory: 512Mi
               cpu: 250m
             limits:
-              memory: 1Gi
+              memory: 1536Mi
               cpu: 500m
           readinessProbe:
             httpGet:

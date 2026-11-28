@@ -10,6 +10,7 @@ distributed Flink streaming job for production scalability.
 
 import os
 from pyflink.table import EnvironmentSettings, TableEnvironment
+from startup_mode import scan_startup_mode
 
 # Import custom UDFs for CDC data transformations
 from cdc_udfs import (
@@ -23,6 +24,7 @@ from cdc_udfs import (
 
 def main():
     bootstrap = os.getenv("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092")
+    startup_mode = scan_startup_mode()
     source_topic = os.getenv(
         "CDC_SOURCE_TOPIC", "hc.applications.public.loan_applications"
     )
@@ -114,7 +116,7 @@ def main():
             'topic' = '{source_topic}',
             'properties.bootstrap.servers' = '{bootstrap}',
             'properties.group.id' = 'flink-cdc-applications',
-            'scan.startup.mode' = 'earliest-offset',
+            'scan.startup.mode' = '{startup_mode}',
             'format' = 'debezium-json',
             'debezium-json.schema-include' = 'true',
             'debezium-json.ignore-parse-errors' = 'true'

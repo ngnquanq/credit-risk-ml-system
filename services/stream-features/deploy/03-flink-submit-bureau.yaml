@@ -42,6 +42,14 @@ spec:
                 -py /opt/app/jobs/bureau_aggregation_etl.py \
                 -pyfs /opt/app/jobs
               echo "✅ Bureau Aggregation ETL job submitted"
+          env:
+            # Unset keeps earliest-offset; latest-offset avoids a full CDC replay on a resubmit without checkpoints.
+            - name: FLINK_SCAN_STARTUP_MODE
+              valueFrom:
+                configMapKeyRef:
+                  name: flink-config
+                  key: FLINK_SCAN_STARTUP_MODE
+                  optional: true
           envFrom:
             - configMapRef:
                 name: flink-config

@@ -17,10 +17,12 @@ Architecture:
 import os
 from pyflink.table import EnvironmentSettings, TableEnvironment
 from bureau_aggregation_udfs import aggregate_bureau_features
+from startup_mode import scan_startup_mode
 
 
 def main():
     bootstrap = os.getenv("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092")
+    startup_mode = scan_startup_mode()
     source_topic = os.getenv("RAW_TOPIC_EXT", "hc.application_ext_raw")
     sink_topic = os.getenv("SINK_TOPIC_EXT", "hc.application_ext")
 
@@ -56,7 +58,7 @@ def main():
             'topic' = '{source_topic}',
             'properties.bootstrap.servers' = '{bootstrap}',
             'properties.group.id' = 'flink-bureau-aggregation',
-            'scan.startup.mode' = 'earliest-offset',
+            'scan.startup.mode' = '{startup_mode}',
             'format' = 'raw',
             'raw.charset' = 'UTF-8'
         )

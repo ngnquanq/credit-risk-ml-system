@@ -60,6 +60,13 @@ def test_timeout_goes_to_manual_review(writer):
     assert row.metadata == {"reasons": ["features_incomplete"], "missing_groups": ["dwh", "external"]}
 
 
+def test_timeout_from_the_coordinator_has_no_event_id(writer):
+    payload = {"sk_id_curr": "100002", "missing_groups": ["external"], "first_seen_ts": 1795844962.8}
+    assert DecisionRecorder(writer).handle_timeout(payload) is RecordResult.INSERTED
+    row = writer.rows[0]
+    assert (row.event_id, row.status) == ("timeout:100002", "manual_review")
+
+
 def test_dead_letter_goes_to_manual_review(writer):
     DecisionRecorder(writer).handle_dead_letter({"sk_id_curr": "100002", "error": "502"}, "dlq:0:42")
     row = writer.rows[0]
