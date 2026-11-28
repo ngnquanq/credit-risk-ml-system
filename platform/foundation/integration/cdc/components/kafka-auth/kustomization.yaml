@@ -4,6 +4,8 @@
 # worker properties; the producer., consumer. and admin. prefixes cover the clients Connect creates itself.
 apiVersion: kustomize.config.k8s.io/v1alpha1
 kind: Component
+components:
+  - ../../../../external-secrets/components/kafka-credentials-data-services
 patches:
   - target: {kind: Deployment, name: debezium-connect}
     patch: |-

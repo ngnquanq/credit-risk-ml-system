@@ -10,3 +10,4 @@ components:
   - ../../rendered/managed-endpoints
   - ../../rendered/kafka-topics
   - ../../components/kafka-client-security
+  - ../../../../foundation/external-secrets/components/kafka-credentials-data-services

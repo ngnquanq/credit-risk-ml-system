@@ -23,3 +23,13 @@ def test_every_schema_file_is_listed_in_the_init_script():
     init = render_db_init.init_entry(render_db_init.CONFIGMAP.read_text(encoding="utf-8"))
     for path in sorted(render_db_init.SCHEMA_DIR.glob("*.sql")):
         assert f"\\i /schemas/{path.name}" in init, f"{path.name} is not applied by init-ops-database.sql"
+
+
+def test_migration_009_backfills_idempotently_and_is_in_the_init_configmap():
+    sql = (render_db_init.SCHEMA_DIR / "009_backfill_automated_decision.sql").read_text(encoding="utf-8")
+    assert "NOT EXISTS" in sql and "decision-recorder" in sql  # guarded: only unflagged applications, recorder rows only
+    code = "\n".join(x for x in sql.splitlines() if not x.startswith("--")).upper()
+    assert "DELETE" not in code and "INSERT" not in code
+    cm = yaml.safe_load(render_db_init.CONFIGMAP.read_text(encoding="utf-8"))["data"]
+    assert "\\i /schemas/009_backfill_automated_decision.sql" in cm["init-ops-database.sql"]
+    assert "009_backfill_automated_decision.sql" in cm

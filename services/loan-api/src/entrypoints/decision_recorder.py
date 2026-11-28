@@ -13,6 +13,7 @@ the Kafka offset only after the row is written. Malformed events go to hc.decisi
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import signal
@@ -50,17 +51,35 @@ def _header(msg, name: str) -> str | None:
     return None
 
 
+def _ce_header(msg, name: str) -> str | None:
+    return _header(msg, f"ce_{name}") or _header(msg, f"ce-{name}")
+
+
+def record_event_id(msg, fallback_id: str) -> str:
+    """Stable id of one Kafka record: hash of (ce-source or topic) and (ce-id or fallback_id).
+
+    The Knative KafkaSource ce-id is ``partition:N/offset:M``, which repeats when a topic is recreated,
+    so it is never used alone. A redelivery of the same record has the same source and id and maps to the
+    same value (idempotent); the same partition/offset from another source or topic does not. 'ev:' plus
+    40 hex characters fits event_id VARCHAR(64).
+    """
+    source = _ce_header(msg, "source") or msg.topic()
+    base = _ce_header(msg, "id") or fallback_id
+    return "ev:" + hashlib.sha256(f"{source}\x00{base}".encode()).hexdigest()[:40]
+
+
 def dispatch(recorder: DecisionRecorder, msg) -> str:
     """Route one Kafka message to the recorder; returns the RecordResult name."""
     event = json.loads(msg.value())
     topic = msg.topic()
     if topic == SCORING_TOPIC:
+        event["event_id"] = record_event_id(msg, f"{event.get('event_id')}@{msg.partition()}:{msg.offset()}")
         result = recorder.handle_decision(event)
     elif topic == TIMEOUT_TOPIC:
         result = recorder.handle_timeout(event)
     elif topic == SCORING_DLQ_TOPIC:
         # Dead letters carry the original feature_ready payload; derive a stable id from the message.
-        event_id = _header(msg, "ce_id") or _header(msg, "ce-id") or f"dlq:{msg.partition()}:{msg.offset()}"
+        event_id = record_event_id(msg, f"dlq:{msg.partition()}:{msg.offset()}")
         event.setdefault("error", _header(msg, "ce_knativeerrordata") or _header(msg, "ce_knativeerrorcode"))
         result = recorder.handle_dead_letter(event, event_id)
     else:  # pragma: no cover - subscription guarantees the topic

@@ -8,6 +8,7 @@ resources:
 components:
   - ../../rendered/managed-endpoints
   - ../../components/kafka-client-security
+  - ../../../../foundation/external-secrets/components/kafka-credentials-api-gateway
 patches:
   - target: {kind: Deployment, name: decision-recorder}
     patch: |-

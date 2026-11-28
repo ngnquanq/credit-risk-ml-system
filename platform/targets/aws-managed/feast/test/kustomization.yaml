@@ -8,4 +8,5 @@ resources:
 components:
   - ../../rendered/managed-endpoints
   - ../../components/kafka-client-security
+  - ../../../../foundation/external-secrets/components/kafka-credentials-feature-registry
   - ../../components/kafka-emulator-ca

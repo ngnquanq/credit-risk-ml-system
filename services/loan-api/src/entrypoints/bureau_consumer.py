@@ -9,7 +9,6 @@ import os
 import time
 from typing import Any, Dict, Optional
 
-from clickhouse_connect.driver.exceptions import InterfaceError, OperationalError
 from confluent_kafka import Consumer, Producer, TopicPartition
 from loguru import logger
 from opentelemetry.propagate import inject
@@ -17,6 +16,7 @@ from opentelemetry.propagate import inject
 from core.log_setup import setup_logging
 from core.tracing import extract_or_create_trace_context, setup_tracing
 from infrastructure.external.bureau_client import fetch_bureau_by_loan_id, fetch_external_scores
+from infrastructure.external.clickhouse_errors import TRANSIENT_LOOKUP_ERRORS, is_transient_lookup_error  # noqa: F401
 from transport_security.kafka_security import kafka_client_config
 
 if __name__ == "__main__":
@@ -25,7 +25,6 @@ if __name__ == "__main__":
 tracer = setup_tracing("external-bureau-service", sampling_rate=0.1)
 
 TRACE_HEADERS = frozenset({"traceparent", "tracestate", "baggage"})
-TRANSIENT_LOOKUP_ERRORS = (TimeoutError, ConnectionError, OSError, InterfaceError, OperationalError)
 
 
 class TransientLookupFailure(RuntimeError):
@@ -181,7 +180,7 @@ class ExternalBureauService:
                 data, headers = await self._process_single(sk_id_curr, parent_context)
                 return data, headers, None, attempt
             except Exception as exc:
-                retry = isinstance(exc, TRANSIENT_LOOKUP_ERRORS) and attempt < self.max_attempts
+                retry = is_transient_lookup_error(exc) and attempt < self.max_attempts
                 if not retry:
                     return None, {}, exc, attempt
                 delay = self.retry_base_s * (2 ** (attempt - 1))
@@ -240,7 +239,7 @@ class ExternalBureauService:
             *(self._lookup_with_retry(sk_id, context) for _, sk_id, context in lookups)
         )
 
-        transient = [error for _, _, error, _ in results if isinstance(error, TRANSIENT_LOOKUP_ERRORS)]
+        transient = [error for _, _, error, _ in results if is_transient_lookup_error(error)]
         if transient:
             # Produce nothing and commit nothing: run() rewinds to the batch start and retries after a pause.
             raise TransientLookupFailure(f"{len(transient)} lookups failed, first: {type(transient[0]).__name__}")

@@ -197,3 +197,25 @@ async def test_run_rewinds_and_replays_the_batch_after_an_outage(service):
     seek = service.consumer.seek.call_args.args[0]
     assert (seek.topic, seek.partition, seek.offset) == ("source-topic", 1, 8)
     assert service._process_batch.await_count == 2
+
+
+async def test_clickhouse_memory_limit_is_replayed_not_dead_lettered(service):
+    from clickhouse_connect.driver.exceptions import DatabaseError
+
+    service.max_attempts = 1
+    service._process_single = AsyncMock(side_effect=DatabaseError("Code: 241. DB::Exception: memory limit"))
+
+    with pytest.raises(TransientLookupFailure):
+        await service._process_batch([FakeMessage(cdc_value())])
+
+    service.producer.produce.assert_not_called()
+
+
+async def test_clickhouse_unknown_table_is_dead_lettered(service):
+    from clickhouse_connect.driver.exceptions import DatabaseError
+
+    service._process_single = AsyncMock(side_effect=DatabaseError("Code: 60. DB::Exception: UNKNOWN_TABLE"))
+
+    assert await service._process_batch([FakeMessage(cdc_value())]) is True
+    service._process_single.assert_awaited_once()
+    service.producer.produce.assert_called_once()

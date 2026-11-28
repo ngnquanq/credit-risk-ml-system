@@ -79,7 +79,9 @@ def test_emulator_credentials_replace_every_s3_key_pair_only():
 def test_every_secret_of_the_mappings_has_a_source_entry_and_a_terraform_container():
     import re
 
-    mappings = (TF.parents[3] / "platform/foundation/external-secrets/secret-mappings/external-secrets.yaml").read_text()
+    es = TF.parents[3] / "platform/foundation/external-secrets"
+    mappings = (es / "secret-mappings/external-secrets.yaml").read_text() + "".join(
+        p.read_text() for p in sorted((es / "components").glob("*/external-secret.yaml")))
     wanted = set(re.findall(r"key: crs/([a-z0-9-]+/[a-z0-9-]+)", mappings))
     assert wanted == set(put_secrets.SOURCES)
     tf = (TF / "main.tf").read_text()

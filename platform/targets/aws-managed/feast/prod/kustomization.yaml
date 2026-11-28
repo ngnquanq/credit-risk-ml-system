@@ -7,4 +7,5 @@ resources:
 components:
   - ../../rendered/managed-endpoints
   - ../../components/kafka-client-security
+  - ../../../../foundation/external-secrets/components/kafka-credentials-feature-registry
   - ../../components/redis-tls-feast

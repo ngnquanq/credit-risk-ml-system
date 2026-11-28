@@ -84,11 +84,24 @@ def test_every_workload_that_talks_to_kafka_or_aws_has_its_own_service_account()
     assert declared >= set().union(*expected.values())
 
 
+def _all_external_secrets():
+    """The always-on mappings plus the optional ExternalSecrets of the components that switch a feature on."""
+    out = list(_docs("platform/foundation/external-secrets/secret-mappings/external-secrets.yaml"))
+    for path in sorted((ROOT / "platform/foundation/external-secrets/components").glob("*/external-secret.yaml")):
+        out.extend(_docs(str(path.relative_to(ROOT))))
+    return out
+
+
+def test_optional_external_secrets_are_not_in_the_always_on_mappings():
+    always = {d["spec"]["target"]["name"] for d in _docs("platform/foundation/external-secrets/secret-mappings/external-secrets.yaml")}
+    assert not always & {"kafka-client-credentials", "knative-kafka-auth", "feast-redis-auth", "feast-redis-server-auth", "audit-secrets"}
+
+
 def test_external_secrets_cover_the_secrets_in_the_docs_table():
     doc = (ROOT / "docs/security/configuration-and-secrets.md").read_text()
     table = doc.split("## Secrets today")[1].split("##")[0]
     rows = re.findall(r"^\| `([a-z0-9-]+)`(?:, `[a-z0-9-]+`)* \|", table, re.M)
-    produced = {d["spec"]["target"]["name"] for d in _docs("platform/foundation/external-secrets/secret-mappings/external-secrets.yaml")}
+    produced = {d["spec"]["target"]["name"] for d in _all_external_secrets()}
     missing = {r for r in rows if r not in produced}
     assert not missing, f"no ExternalSecret for {sorted(missing)}"
     assert {"audit-secrets", "ops-db-credentials"} <= produced
@@ -96,7 +109,7 @@ def test_external_secrets_cover_the_secrets_in_the_docs_table():
 
 def test_external_secrets_keep_the_keys_pods_read():
     by_name = {}
-    for d in _docs("platform/foundation/external-secrets/secret-mappings/external-secrets.yaml"):
+    for d in _all_external_secrets():
         by_name.setdefault(d["spec"]["target"]["name"], set()).update(x["secretKey"] for x in d["spec"]["data"])
     assert by_name["api-secrets"] == {"OPS_DB_PASSWORD", "MINIO_ACCESS_KEY", "MINIO_SECRET_KEY", "APP_PII_KEKS", "APP_PII_HMAC_KEY"}
     assert by_name["audit-secrets"] == {"verifier-dsn"}

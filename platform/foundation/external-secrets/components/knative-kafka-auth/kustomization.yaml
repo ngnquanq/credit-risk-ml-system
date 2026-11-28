@@ -1,0 +1,7 @@
+# Optional ExternalSecret, only for deployments that switch the feature on: SCRAM credentials and CA of the Knative KafkaSource and KafkaSinks in kserve. Included by platform/ml/k8s/knative/components/kafka-auth.
+# Moved out of secret-mappings, which holds only the Secrets that always exist (an ExternalSecret whose Secrets Manager
+# entry is missing stays in error).
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - external-secret.yaml

@@ -4,6 +4,8 @@
 # FEAST_REDIS_HOST of shared-endpoints. Database 0 (online store) and 1 (readiness coordination) both exist on non-cluster Redis.
 apiVersion: kustomize.config.k8s.io/v1alpha1
 kind: Component
+components:
+  - ../../../../foundation/external-secrets/components/feast-redis-auth
 patches:
   - target: {kind: ConfigMap, name: feast-config}
     patch: |-

@@ -6,6 +6,9 @@
 # and a redis-ca ConfigMap holding the CA certificate (make k8s-transport-ca).
 apiVersion: kustomize.config.k8s.io/v1alpha1
 kind: Component
+components:
+  - ../../../../../platform/foundation/external-secrets/components/feast-redis-auth
+  - ../../../../../platform/foundation/external-secrets/components/feast-redis-server-auth
 resources:
   - certificate.yaml
 patches:

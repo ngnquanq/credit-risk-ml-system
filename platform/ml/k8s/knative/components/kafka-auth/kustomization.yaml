@@ -12,6 +12,8 @@
 # The Role kafka-source-role (platform/ml/k8s/knative/kafka-rbac.yaml) allows get on this one Secret only.
 apiVersion: kustomize.config.k8s.io/v1alpha1
 kind: Component
+components:
+  - ../../../../../foundation/external-secrets/components/knative-kafka-auth
 patches:
   - target: {kind: KafkaSource}
     patch: |-
