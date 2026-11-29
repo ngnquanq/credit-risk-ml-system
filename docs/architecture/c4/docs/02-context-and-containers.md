@@ -12,13 +12,12 @@
 | Home Credit Default Risk dataset | CSVs mounted into Minikube and read by notebooks | Stands in for **both** the lender's internal history and the external credit bureau. The applicant's `sk_id_curr` must match a Kaggle `SK_ID_CURR` for any history or bureau feature to exist. |
 | Public container registries | Image pulls | `ngnquanq/credit-risk-api`, `-consumers`, `feast-repo:v18` are pushed by the author. `flink-pyflink`, `dbt-clickhouse` and the scoring images are built into Minikube's Docker daemon. |
 | GitHub | Source, CI, and a build-time dependency | The bento-builder Job clones the repo during every promotion, so a model rollout depends on GitHub being reachable. |
-| Decision consumer (not built) | Should read `hc.scoring` | Missing (F-04). |
 
 ## 2.2 Containers (L2)
 
 ![L2 all containers](images/L2-All.svg)
 
-The overview is dense on purpose. Read it plane by plane:
+The overview shows only the main containers. Open each plane for the rest:
 
 | Plane | View |
 |---|---|
@@ -40,7 +39,7 @@ Namespaces and workload kinds are from `platform/**/k8s`. "Owns" means the conta
 |---|---|---|---|---|
 | Ingress controller | ingress-nginx (Minikube addon) | addon | routes `/` and `/api/*` | `platform/core/k8s/06-ingress.yaml`, `08-frontend-ingress.yaml` |
 | Loan application UI | Streamlit :8501 | Deployment `frontend-service` ×1 | n/a | `application/frontend/` |
-| Loan Application API | FastAPI, SQLAlchemy async, asyncpg :8000 | Deployment `api-service` ×2 | rows in `loan_applications` | `application/entrypoints/api/`, `workflows/`, `domain/`, `infrastructure/` |
+| Loan Application API | FastAPI, SQLAlchemy async, asyncpg :8000 | Deployment `api-service` ×2 | rows in `loan_applications` | `services/loan-api/src/entrypoints/api/`, `workflows/`, `domain/`, `infrastructure/` |
 
 ### Operational data (ns `data-services`)
 
@@ -58,9 +57,9 @@ Namespaces and workload kinds are from `platform/**/k8s`. "Owns" means the conta
 
 | Container | Technology | Workload | Consumes → Produces | Code |
 |---|---|---|---|---|
-| Stream processing cluster | Flink 1.17 PyFlink, JM ×1, TM ×2 × 8 slots | Deployments + submit Jobs | CDC → `hc.application_features`; `hc.application_ext_raw` → `hc.application_ext` | `application/flink/jobs/` |
-| External bureau service | Python asyncio, confluent-kafka | Deployment `bureau-consumer`, HPA 2–6 | CDC → `hc.application_ext_raw` | `application/entrypoints/bureau_consumer.py` |
-| DWH features service | Python asyncio, confluent-kafka | Deployment `feature-consumer`, HPA 2–6 | CDC → `hc.application_dwh` | `application/entrypoints/feature_consumer.py` |
+| Stream processing cluster | Flink 1.17 PyFlink, JM ×1, TM ×2 × 8 slots | Deployments + submit Jobs | CDC → `hc.application_features`; `hc.application_ext_raw` → `hc.application_ext` | `services/stream-features/flink/jobs/` |
+| External bureau service | Python asyncio, confluent-kafka | Deployment `bureau-consumer`, HPA 2–6 | CDC → `hc.application_ext_raw` | `services/loan-api/src/entrypoints/bureau_consumer.py` |
+| DWH features service | Python asyncio, confluent-kafka | Deployment `feature-consumer`, HPA 2–6 | CDC → `hc.application_dwh` | `services/loan-api/src/entrypoints/feature_consumer.py` |
 
 ### Warehouse (ns `data-services`)
 
@@ -79,7 +78,7 @@ All three databases run in the same pod, `clickhouse-server-0`.
 | Container | Technology | Workload | Notes |
 |---|---|---|---|
 | Feature registration job | Feast 0.40 `feast apply` | Job `feast-apply` | entity `customer` (`sk_id_curr`, STRING); views `application_features` (TTL 1d), `external_features` (7d), `dwh_features` (7d); service `realtime_scoring_v1` |
-| Feast stream materialiser | kafka-python, Feast SDK, redis-py | Deployment `feast-stream`, HPA 2–6 | `application/feast_repo/stream_processor.py` |
+| Feast stream materialiser | kafka-python, Feast SDK, redis-py | Deployment `feast-stream`, HPA 2–6 | `services/feature-store/feast_repo/stream_processor.py` |
 | Online store | Redis 7 | Deployment `feast-redis` ×1 | DB 0 holds features, DB 1 holds completeness sets |
 
 The `StreamFeatureView` Kafka sources in `feature_views.py` are **metadata only**. Feast does not run its own ingestion here; the custom materialiser pushes rows with `write_to_online_store`. The declared offline `FileSource`s are never populated, and training does not use the Feast offline store.
@@ -108,10 +107,11 @@ The `StreamFeatureView` Kafka sources in `feature_views.py` are **metadata only*
 | Promotion watcher | Python poller, 10 s | creates the bento-builder Job |
 | Bento builder job | Python, BentoML, boto3 | one Job per promotion |
 
-### Observability (ns `monitoring`, `logging`)
+### Observability (namespaces `monitoring`, `logging`, `observability`)
 
 | Container | Technology | Notes |
 |---|---|---|
 | Metrics / dashboards | kube-prometheus-stack (Prometheus, Grafana) | `make k8s-monitoring` |
 | Log store and search | ECK (Elasticsearch, Kibana, Filebeat) | `make k8s-logging`; often Pending on small machines |
-| Trace collector | Jaeger, OTLP NodePort 30317 | chart present, **no Makefile target**; all services sample 10% and export to it |
+| Trace collector | Jaeger, OTLP gRPC | `make k8s-tracing`; workloads export to the in-cluster collector service |
+| Drift metrics | Pushgateway and Prometheus rules | `make k8s-model-monitoring` connects the daily report to Prometheus |

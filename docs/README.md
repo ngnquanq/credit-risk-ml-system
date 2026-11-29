@@ -9,6 +9,7 @@ Read top-down: why → what → how it is built → what to build next.
 | 3. How it is built | [`architecture/c4/`](architecture/c4/README.md) | C4 model (as-built + planned), sequences, data flow, deployment, findings |
 | | [`architecture/domain-model.md`](architecture/domain-model.md) | Vocabulary, UML class diagrams, lifecycle state machines |
 | 4. Build next | [`03-handoff/`](03-handoff/README.md) | Handoff packages per epic (C4 target view, UML, sequences, contracts, tests) |
+| | [Delivery reconciliation](03-handoff/delivery-reconciliation.md) | Current evidence and remaining acceptance work for O1–O8 |
 | 5. Release | [`release/checklist.md`](release/checklist.md), [`release/uat-signoff-template.md`](release/uat-signoff-template.md) | Go/no-go gates with evidence; UAT record ([E16 UAT and release](02-product/epics.md#e16-uat-and-release-readiness)) |
 | Security | [`security/threat-model.md`](security/threat-model.md) | STRIDE per trust boundary for the target design |
 | Decisions | [`adr/`](adr/README.md) | Architecture Decision Records |

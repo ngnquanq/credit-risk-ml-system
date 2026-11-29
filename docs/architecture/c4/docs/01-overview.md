@@ -1,29 +1,29 @@
 # 1. Overview
 
-This is the C4 description of the Credit Risk Decisioning Platform **as it is built in this repository**: the Kubernetes (Minikube) path that the `Makefile` deploys. It was checked against the code on 2026-11-21 (commit `7605340`). Where the design and the code disagree, these documents follow the code and record the difference in [Findings](07-findings.md).
+This is the C4 description of the current Credit Risk Decisioning Platform runtime and its deployment targets. It is grounded in the service code, Kubernetes manifests, Makefile targets and Terraform/Kustomize configuration. The lab runs Minikube with an AWS Emulator; `eks-oss` and `aws-managed` describe production configurations and are not claims that production is deployed or verified.
 
 The model lives in [`workspace.dsl`](../workspace.dsl). Every diagram here is generated from it, so change the DSL rather than the pictures.
 
-> The original Minikube views describe the baseline before the Streamlit retirement. For the current web entry points, see [the applicant and staff portals](../../../../portals/README.md).
+The Streamlit form is retired. Current web entry points are the [applicant and staff portals](../../../../portals/README.md).
 
 ## What the system does
 
-1. A loan application is submitted through a Streamlit UI and stored in PostgreSQL by a FastAPI service.
-2. Debezium turns the committed row into a change event on Kafka.
+1. An applicant or staff member authenticates through Keycloak and submits an application through a Next.js portal. The FastAPI service stores it in PostgreSQL.
+2. Debezium turns the committed row into the Kafka CDC event; the API does not publish a second scoring event.
 3. Three branches run in parallel and each produce one feature group:
    - **Applicant features.** A PyFlink job derives them from the application itself.
    - **Bureau features.** A Python service fetches the applicant's bureau history from ClickHouse, and a second PyFlink job aggregates it into about 60 `BUREAU_*` features.
    - **Internal-history features.** A Python service looks up the applicant's previous-loan, POS and credit-card aggregates in the dbt marts.
-4. A Feast stream materialiser writes all three groups to Redis. A Redis Lua script records which groups have arrived, and when all three are present it emits `hc.feature_ready`.
-5. Knative Eventing delivers that event through a Sequence to a KServe InferenceService running a BentoML scoring service. The service reads the features from Feast, runs an XGBoost pipeline and returns a decision, which a KafkaSink writes to `hc.scoring`.
-6. Separately, models are trained (locally or with Kubeflow and Ray) and registered in MLflow. Promoting a version to `Production` builds a new Bento and image, creates a new InferenceService and re-points the Sequence at it, with no manual step.
+4. The Feast materialiser writes all groups to Redis. A Redis Lua coordinator publishes `hc.feature_ready` once all groups arrive, and publishes `hc.feature_timeout` at the hard deadline when a group is missing.
+5. Knative Eventing delivers ready events through a Sequence to the Triton-backed scoring service. A KafkaSink writes results to `hc.scoring`; the decision recorder persists decisions and routes scoring failures or timeouts to manual review.
+6. Models are trained (locally or with Kubeflow and Ray) and registered in MLflow. The promoter verifies the champion bundle and Triton parity before updating champion/challenger routing. A failed check leaves the active route unchanged.
 
 ## Scope
 
 | In scope | Out of scope / superseded |
 |---|---|
-| Everything under `application/`, `platform/*/k8s/`, `ml_data_mart/`, the `Makefile` targets `k8s-*`, `tests/test_load/` | The Docker Compose stacks (Airflow, DataHub, Superset, Vault, Spark, Jenkins, nginx gateway). ADR-0005 moved the platform to Kubernetes, and the Compose files were deleted on 2026-11-21 (recoverable from git history). |
-| Runtime, data, deployment and model-lifecycle views | Business rules engine, authentication, OCR (listed as future work in the README) |
+| Services under `services/`, `platform/`, `ml_data_mart/`, the `Makefile` deployment targets, and Terraform under `infra/terraform/targets/` | Historical Docker Compose stacks and unimplemented business capabilities such as OCR. |
+| Current lab runtime, data flows, production-target configuration and model lifecycle | Live production runtime verification (not available in this repository view) |
 
 ## How to read the views
 
@@ -31,17 +31,17 @@ The model lives in [`workspace.dsl`](../workspace.dsl). Every diagram here is ge
 |---|---|---|
 | L0 | `L0-Landscape` | What exists around the platform? |
 | L1 | `L1-Context` | Who uses it, and which external systems does it depend on? |
-| L2 | `L2-All` | Every container and how they connect (dense; use the per-plane views to read it) |
-| L2 | `L2-1-Intake` | UI, API, operational database, documents, hand-off to CDC |
+| L2 | `L2-All` | The main containers and how they connect, at a glance. The per-plane views open each part up |
+| L2 | `L2-1-Intake` | Applicant/staff portals, API, operational database, documents and CDC hand-off |
 | L2 | `L2-2-Feature-Pipeline` | One CDC topic → three feature topics → online store → readiness event |
-| L2 | `L2-3-Scoring` | Readiness event → Knative → KServe → decision topic, and what changes the predictor |
+| L2 | `L2-3-Scoring` | Readiness, timeout and failure paths through Knative/Triton to recorded decisions or manual review |
 | L2 | `L2-4-Warehouse` | CSVs → ClickHouse → dbt marts → training snapshot |
-| L2 | `L2-5-Model-Lifecycle` | Train → register → promote → build → deploy |
+| L2 | `L2-5-Model-Lifecycle` | Train → register → validate → promote and update serving routes |
 | L2 | `L2-6-Ops` | Observability and the load-test harness |
 | L2 | `L2-7-Kafka-Topology` | Every producer and consumer of every topic |
 | L3 | `L3-API`, `L3-Flink`, `L3-Bureau-Service`, `L3-DWH-Service`, `L3-Feast-Materialiser`, `L3-Scoring-Service`, `L3-Training-Pipeline`, `L3-dbt` | The internals of each custom-code container |
 | Dynamic | `D1` … `D8` | Numbered runtime flows (see [Runtime sequences](04-runtime-sequences.md) for full sequence diagrams) |
-| Deployment | `Deploy-Minikube-All`, `Deploy-Minikube-RealTime` | Namespaces, workloads, replica counts |
+| Deployment | `Deploy-Lab`, `Deploy-EKS-OSS`, `Deploy-AWS-Managed` | Lab topology and two AWS target configurations, with verification status |
 
 ## Notation
 
@@ -66,7 +66,7 @@ Relationships point in the direction of **dependency** (who initiates). A consum
 | Item | Value | Source |
 |---|---|---|
 | Training data | 307,511 applications, 8.1% default | Kaggle Home Credit Default Risk |
-| Model | XGBoost, 300 trees, depth 4, lr 0.05, 24 features (19 numeric, 5 categorical), threshold 0.3 | `application/training/train_register.py` |
+| Model | XGBoost, 300 trees, depth 4, lr 0.05, 24 features (19 numeric, 5 categorical), threshold 0.3 | `services/model-lifecycle/training/train_register.py` |
 | Test AUC | ~0.77 | README |
 | Kafka | 1 broker, 8 platform topics × 4 partitions, RF 1 | `platform/data/k8s/message-broker/04-kafka-init.yaml` |
 | Latest load test | 29.4 insert RPS for 3 min; only 17.5% of events reached `hc.scoring` in the window; bottleneck is KafkaChannel → KServe delivery | `tests/test_load/RESULTS.md` |

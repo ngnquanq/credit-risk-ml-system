@@ -147,3 +147,20 @@ jobs:
             --cov=entrypoints.api --cov=infrastructure.persistence \
             --cov-fail-under=60 \
             --tb=short -q
+
+  # ── Gate 7: Model lifecycle, deployment contracts and decision recorder ──
+  lifecycle-deployment-recorder:
+    name: "Lifecycle, Deployment & Recorder"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -e ".[test]"
+      - run: pip install "boto3==1.44.12"
+      - name: Run lifecycle, deployment and recorder tests
+        run: |
+          pytest tests/unit/model_lifecycle tests/unit/infra tests/unit/decisions tests/unit/training/test_validation.py \
+            --tb=short -q

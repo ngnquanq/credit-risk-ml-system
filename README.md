@@ -111,7 +111,7 @@ Every target and its description: `grep '##' Makefile make/*.mk`. The same flow,
 One lab machine: Minikube as the cluster, the AWS Emulator container as the AWS API (S3, KMS, Secrets Manager, and the control plane of other services). Terraform and External Secrets run against it. See [environments](docs/architecture/environments.md) and the [runbook](docs/03-handoff/test-env-runbook.md).
 
 ```bash
-make test-env-up TARGET=eks-oss      # or TARGET=aws-managed; idempotent, safe after a reboot
+make test-env-up TARGET=eks-oss ENV=test  # default lab target; TARGET=aws-managed selects target B
 make test-env-e2e                    # API flow plus one decision per application, readiness, DLQ, PII and Triton checks
 make test-env-status
 make test-env-down                   # stops the emulator; STOP_MINIKUBE=1 also stops Minikube
@@ -128,7 +128,7 @@ Integration tests use in-memory SQLite and need no infrastructure. Portal tests:
 
 ## Deployment targets and environments
 
-Two AWS targets share one trunk of manifests and services ([ADR-0020](docs/adr/0020-two-deployment-targets-one-trunk.md)):
+Two AWS targets share one trunk of manifests and services. Identify a deployment by its target and environment, such as `eks-oss` with `ENV=test` or `aws-managed` with `ENV=prod`. Both targets support an AWS production deployment. [Target decision](docs/adr/0020-two-deployment-targets-one-trunk.md), [delivery evidence audit](docs/03-handoff/delivery-reconciliation.md).
 
 | Target              | Terraform                                                                     | Kustomize                                                       | What runs where                                                                                     |
 | ------------------- | ----------------------------------------------------------------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |

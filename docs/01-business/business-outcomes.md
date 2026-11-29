@@ -1,6 +1,6 @@
 # Business outcomes
 
-This is the top of the documentation chain, and it describes the **target state**: what the platform delivers when it is finished. It does not describe what is built today. Progress is tracked in the [handoff packages](../03-handoff/README.md) and the [findings log](../architecture/c4/docs/07-findings.md).
+This is the top of the documentation chain and defines the platform's **target state**. The [delivery evidence audit](../03-handoff/delivery-reconciliation.md) tracks the evidence and remaining acceptance work for O1–O8. See the [handoff packages](../03-handoff/README.md) and the [findings log](../architecture/c4/docs/07-findings.md) for epic and architecture details.
 
 ```mermaid
 flowchart LR

@@ -6,6 +6,8 @@ import json
 import os
 from dataclasses import dataclass, field
 
+from validation.gate import Thresholds
+
 
 def _float(name: str, default: float) -> float:
     return float(os.getenv(name, str(default)))
@@ -39,6 +41,35 @@ class Settings:
         if device not in ("gpu", "cpu"):
             raise ValueError(f"TRITON_DEVICE must be gpu or cpu, got {device!r}")
         d = cls()
+        try:
+            validation_thresholds = json.loads(os.getenv("VALIDATION_THRESHOLDS", "{}"))
+        except json.JSONDecodeError as exc:
+            raise ValueError("VALIDATION_THRESHOLDS must be a JSON object") from exc
+        if not isinstance(validation_thresholds, dict):
+            raise ValueError("VALIDATION_THRESHOLDS must be a JSON object")
+
+        # The explicit settings override the JSON map, which in turn overrides defaults.
+        direct_overrides = {
+            "min_auc": "VALIDATION_MIN_AUC",
+            "max_calibration_gap": "VALIDATION_MAX_CALIBRATION_GAP",
+            "require_approval": "VALIDATION_REQUIRE_APPROVAL",
+        }
+        for key, env_name in direct_overrides.items():
+            if env_name in os.environ:
+                raw = os.environ[env_name]
+                if key == "require_approval":
+                    if raw.strip().lower() not in ("true", "false"):
+                        raise ValueError(f"{env_name} must be 'true' or 'false'")
+                    validation_thresholds[key] = raw.strip().lower() == "true"
+                else:
+                    try:
+                        validation_thresholds[key] = float(raw)
+                    except ValueError as exc:
+                        raise ValueError(f"{env_name} must be a number") from exc
+        try:
+            validation_thresholds = vars(Thresholds.from_mapping(validation_thresholds))
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"Invalid validation threshold configuration: {exc}") from exc
         return cls(
             mlflow_model_name=os.getenv("MLFLOW_MODEL_NAME", d.mlflow_model_name),
             triton_model=os.getenv("TRITON_MODEL", d.triton_model),
@@ -56,7 +87,7 @@ class Settings:
             load_timeout_seconds=_float("LOAD_TIMEOUT_SECONDS", d.load_timeout_seconds),
             request_timeout_seconds=_float("REQUEST_TIMEOUT_SECONDS", d.request_timeout_seconds),
             batch_rows=int(os.getenv("PARITY_BATCH_ROWS", str(d.batch_rows))),
-            validation_thresholds=json.loads(os.getenv("VALIDATION_THRESHOLDS", "{}")),
+            validation_thresholds=validation_thresholds,
             workdir=os.getenv("WORKDIR", d.workdir),
             heartbeat_path=os.getenv("HEARTBEAT_PATH", d.heartbeat_path),
         )

@@ -177,8 +177,10 @@ def test_every_service_account_of_the_terraform_iam_module_exists_in_the_repo_or
 
 def test_scoring_prod_patch_removes_exactly_the_key_pair_entries():
     base = yaml.safe_load((ROOT / "services/scoring/deploy/scoring-service.yaml").read_text())
-    env = base["spec"]["template"]["spec"]["containers"][0]["env"]
-    removed = [env[i]["name"] for i in (16, 15, 9, 8)]
+    env = list(base["spec"]["template"]["spec"]["containers"][0]["env"])
+    overlay = yaml.safe_load((TARGET / "scoring/prod/kustomization.yaml").read_text())
+    operations = yaml.safe_load(overlay["patches"][0]["patch"])
+    removed = [env.pop(int(op["path"].rsplit("/", 1)[1]))["name"] for op in operations]
     assert removed == ["AWS_SECRET_ACCESS_KEY", "AWS_ACCESS_KEY_ID", "SCORING_BUNDLE_SECRET_ACCESS_KEY", "SCORING_BUNDLE_ACCESS_KEY_ID"]
 
 

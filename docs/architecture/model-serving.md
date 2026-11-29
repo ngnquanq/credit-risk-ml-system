@@ -183,7 +183,7 @@ A champion needs all of these:
 | `val_auc` at least | 0.70 | This project's starting value, not from a source |
 | `abs(val_mean_pred - val_observed_rate)` at most | 0.02 | This project's starting value, not from a source |
 
-Discrimination and calibration are checked separately because a model can rank well and still be badly calibrated (Siddiqi, via NotebookLM). The thresholds are configuration in `validation/gate.py` (`VALIDATION_MIN_AUC`, `VALIDATION_MAX_CALIBRATION_GAP`, `VALIDATION_REQUIRE_APPROVAL`). In the code as built the promoter does not yet read these variables and uses the defaults.
+Discrimination and calibration are checked separately because a model can rank well and still be badly calibrated (Siddiqi, via NotebookLM). The thresholds are configuration in `validation/gate.py` (`VALIDATION_MIN_AUC`, `VALIDATION_MAX_CALIBRATION_GAP`, `VALIDATION_REQUIRE_APPROVAL`). The promoter validates its configuration at startup. Explicit individual variables override JSON settings in `VALIDATION_THRESHOLDS`, which override the built-in defaults.
 
 ## One scoring request
 

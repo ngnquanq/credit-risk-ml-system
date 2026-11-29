@@ -4,10 +4,11 @@ Two environments, two AWS targets. Decisions: [ADR-0020](../adr/0020-two-deploym
 [ADR-0021](../adr/0021-environments-dev-test-on-aws-emulator-prod-on-aws.md). Source of the test-environment details:
 [aws-emulator-compatibility.md](../03-handoff/aws-emulator-compatibility.md).
 
-- **dev/test (lab):** one machine, Minikube as the cluster, AWS Emulator v1.0.757 as the AWS API. Development and test are the same
-  environment.
-- **prod target A, `eks-oss`:** real AWS, EKS runs the open-source components.
-- **prod target B, `aws-managed`:** real AWS, managed data services; ClickHouse, Keycloak and Triton on EKS.
+- **`ENV=test` (lab):** one machine, Minikube as the cluster, AWS Emulator v1.0.757 as the AWS API. Development and test are the same environment. The lab entry point defaults to `TARGET=eks-oss`.
+- **`ENV=prod`, target A (`eks-oss`):** real AWS, EKS runs the open-source components.
+- **`ENV=prod`, target B (`aws-managed`):** real AWS, managed data services with ClickHouse, Keycloak and Triton on EKS.
+
+Specify both the target and `ENV` in deployment instructions and validation records. See the [delivery evidence audit](../03-handoff/delivery-reconciliation.md) for examples and acceptance scope.
 
 "In-cluster" means a pod in the same cluster, as on Minikube today. "Control plane only" means Terraform creates the resource on
 the emulator but workloads do not use it.
@@ -42,6 +43,4 @@ by the pre-prod run on real AWS (IAM Access Analyzer `validate-policy`), and by 
 
 ## Bring the test environment up
 
-Run `make test-env-up` (being written; see `make help` for the current target list and its output for the emulator version and
-any control-plane-only services). Personal data written while the emulator KMS is the key wrapper is disposable: a restart loses
-the keys.
+Run `make test-env-up TARGET=eks-oss ENV=test` for the default lab path. See the [lab runbook](../03-handoff/test-env-runbook.md) for prerequisites and E2E checks. The emulator loses its KMS keys on restart, so use disposable test data.

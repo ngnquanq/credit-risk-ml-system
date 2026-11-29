@@ -38,6 +38,17 @@ class Thresholds:
     require_approval: bool = True
     approved_tag: str = APPROVED_TAG
 
+    def __post_init__(self) -> None:
+        for name, value in (("min_auc", self.min_auc), ("max_calibration_gap", self.max_calibration_gap)):
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+                raise ValueError(f"{name} must be a finite number")
+            if not 0 <= value <= 1:
+                raise ValueError(f"{name} must be between 0 and 1")
+        if not isinstance(self.require_approval, bool):
+            raise ValueError("require_approval must be a boolean")
+        if not isinstance(self.approved_tag, str) or not self.approved_tag.strip():
+            raise ValueError("approved_tag must be a non-empty string")
+
     @classmethod
     def from_mapping(cls, values: Mapping[str, Any]) -> "Thresholds":
         known = {"min_auc", "max_calibration_gap", "require_approval", "approved_tag"}

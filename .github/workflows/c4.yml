@@ -1,0 +1,27 @@
+name: C4 architecture
+
+on:
+  pull_request:
+    paths:
+      - "docs/architecture/c4/**"
+      - "scripts/c4_export.py"
+      - ".github/workflows/c4.yml"
+  push:
+    paths:
+      - "docs/architecture/c4/**"
+      - "scripts/c4_export.py"
+      - ".github/workflows/c4.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate-and-check-exports:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate Structurizr workspace and check SVG freshness
+        run: python scripts/c4_export.py --check
