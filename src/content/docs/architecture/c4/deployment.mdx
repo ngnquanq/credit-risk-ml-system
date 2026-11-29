@@ -1,11 +1,11 @@
 ---
 title: Deployment
-description: Which namespace runs what.
+description: Current lab deployment and static Terraform/Kubernetes views of the two AWS target configurations.
 ---
 
 import Zoom from "../../../../components/Zoom.astro";
 
-Everything runs on Kubernetes. The baseline is a single Minikube node (profile `mlops`) with images built into its Docker daemon. The map groups the namespaces by what they do.
+The deployment views separate the current Minikube lab from two production target configurations. The production diagrams represent static Terraform and manifest review; production runtime operation has not been verified.
 
 <pre class="mermaid">{`flowchart LR
   E["Entry<br/>ingress, API,<br/>portals, Keycloak"] --> D["Data services<br/>PostgreSQL, Kafka,<br/>Debezium, Flink"] --> F["Feature store<br/>Feast, Redis,<br/>readiness coordinator"] --> S["Scoring<br/>Knative, scoring service,<br/>Triton FIL"]
@@ -20,16 +20,24 @@ Everything runs on Kubernetes. The baseline is a single Minikube node (profile `
 - **Middle row** is the model path: the model lifecycle registers a bundle, a stateless promoter validates and copies it to MinIO, Triton loads an explicit version, and the promoter updates scoring routing after parity checks.
 - **Observability** includes Prometheus/Grafana and optional centralized logging. The model lifecycle monitoring job checks data and prediction drift signals, shadow comparisons and decision mix.
 
-The two AWS deployment targets share the service and manifest trunk but choose different data services. See the [environment matrix](/credit-risk-ml-system/architecture/environments/) and [ADR-0020](/credit-risk-ml-system/decisions/0020-deployment-targets/). Production AWS resources are created on demand; the repository does not apply them automatically.
+The lab uses Minikube with an AWS Emulator API. The AWS targets share the application and manifest trunk while selecting different data services. The `eks-oss` and `aws-managed` views are static configuration evidence, not proof of a live production deployment. See the [environment matrix](/credit-risk-ml-system/architecture/environments/) and [ADR-0020](/credit-risk-ml-system/decisions/0020-deployment-targets/).
 
 ## Deployment order and sizes
 
 The order the namespaces must come up in, their ports and resource limits are in the [deployment reference](/credit-risk-ml-system/architecture/reference/deployment/). The first deployment run is walked through phase by phase in [Full stack deployment](/credit-risk-ml-system/guide/full-stack-deployment/).
 
-<details>
-<summary>Generated views</summary>
+## Deployment views
 
-<Zoom src="Deploy-Minikube-All.svg" alt="All namespaces" caption="All namespaces, baseline" />
-<Zoom src="Deploy-Minikube-RealTime.svg" alt="Real-time path" caption="Real-time path only" />
+<Zoom src="Deploy-Lab.svg" alt="Current lab deployment with Minikube and the AWS Emulator API" caption="Lab · Minikube and AWS Emulator" />
+
+<Zoom src="Deploy-EKS-OSS.svg" alt="EKS open-source production target configuration" caption="Production target · eks-oss (static configuration review; runtime unverified)" />
+
+<Zoom src="Deploy-AWS-Managed.svg" alt="AWS managed production target configuration" caption="Production target · aws-managed (static configuration review; runtime unverified)" />
+
+<details>
+<summary>Additional Minikube and target-topology views</summary>
+
+<Zoom src="Deploy-Minikube-All.svg" alt="All-namespace Minikube view" caption="Additional Minikube view · all namespaces" />
+<Zoom src="Deploy-Minikube-RealTime.svg" alt="Minikube real-time path view" caption="Additional Minikube view · real-time path" />
 <Zoom src="T-Deploy-Target.svg" alt="Target topology" caption="Target topology for production: separate edge, internal, core, ML and identity zones" />
 </details>

@@ -64,6 +64,7 @@ export const PAGES = {
   "03-handoff/E5-decision-delivery.md": "delivery/e5-decision-delivery",
   "03-handoff/E6-fair-governed-model.md": "delivery/e6-governed-model",
   "03-handoff/E7-model-lineage.md": "delivery/e7-model-lineage",
+  "03-handoff/delivery-reconciliation.md": "delivery/delivery-reconciliation",
   "03-handoff/test-env-runbook.md": "ops/test-environment-runbook",
   "03-handoff/aws-emulator-compatibility.md": "ops/aws-emulator-compatibility",
   "03-handoff/loadtest-2026-11-27-full-flow.md": "ops/loadtest-2026-11-27-full-flow",
@@ -198,6 +199,22 @@ for (const [doc, slug] of Object.entries(PAGES)) {
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, front + body);
   count++;
+}
+// These C4 views are presented through site-only Zoom components rather than
+// image links in the source Markdown, so copy them explicitly.
+for (const image of [
+  "architecture/c4/docs/images/Deploy-Lab.svg",
+  "architecture/c4/docs/images/Deploy-EKS-OSS.svg",
+  "architecture/c4/docs/images/Deploy-AWS-Managed.svg",
+  "architecture/c4/docs/images/L3-Feast-Materialiser.svg",
+  "architecture/c4/docs/images/L3-Scoring-Service.svg",
+  "architecture/c4/docs/images/L3-Training-Pipeline.svg",
+]) {
+  const from = join(SOURCE, image);
+  if (!existsSync(from)) continue;
+  const to = join(ASSETS, image);
+  mkdirSync(dirname(to), { recursive: true });
+  cpSync(from, to);
 }
 const sha = SOURCE_SHA;
 writeFileSync(join(SITE, "src/synced-meta.json"), JSON.stringify({ sha, syncedAt: new Date().toISOString() }, null, 2));

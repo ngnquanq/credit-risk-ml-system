@@ -285,6 +285,7 @@ export default defineConfig({
             ["delivery/business-outcomes", "Business outcomes"],
             ["delivery/business-constraints", "Business constraints"],
             ["delivery/epics", "Epics"],
+            ["delivery/delivery-reconciliation", "Delivery evidence reconciliation"],
             ["delivery/handoff-index", "Handoff packages"],
           ]),
         },
