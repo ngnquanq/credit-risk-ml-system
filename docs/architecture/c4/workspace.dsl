@@ -423,6 +423,7 @@ workspace "Credit Risk Decisioning Platform" "Event-driven loan scoring: CDC -> 
         crs.feastStream.readiness -> crs.redis "SADD/EXPIRE + SET dispatched NX" "Redis Lua"
         crs.feastStream.readiness -> crs.tReady "Publishes once per application" "Kafka"
         crs.feastStream.readiness -> crs.tTimeout "Publishes when hard deadline expires with missing groups" "Kafka"
+        crs.feastStream -> crs.tTimeout "Publishes hard-deadline event for incomplete feature sets" "Kafka"
         crs.scoring.sRoutes -> crs.scoring.sPolicy "decide(score)" "In-process call"
         crs.decisionRecorder -> crs.tScoring "Consumes decisions" "Kafka"
         crs.decisionRecorder -> crs.tTimeout "Consumes timeouts" "Kafka"
@@ -653,55 +654,6 @@ workspace "Credit Risk Decisioning Platform" "Event-driven loan scoring: CDC -> 
             minikube.ws.mk.nsRay.kuberay -> minikube.ws.mk.nsRay.rayc.rayI "Manages head and workers" "KubeRay"
         }
 
-        # ==================================================================
-        # Deployment — TARGET (E11, E12, E15; planned, not deployed)
-        # ==================================================================
-        minikubeTarget = deploymentEnvironment "Minikube-Target" {
-            mkT = deploymentNode "Minikube profile mlops (target)" "Same single node. Replicas protect against pod failures, not node failures." "Minikube, Docker driver" {
-                deploymentNode "ns ingress-nginx" "Two IngressClasses" "Namespace" {
-                    deploymentNode "public ingress" "IngressClass nginx-public: applicant host, rate limits" "ingress-nginx" {
-                        containerInstance crs.ingress
-                    }
-                    deploymentNode "internal ingress" "IngressClass nginx-internal: staff host, source allow-list" "ingress-nginx" {
-                        containerInstance crs.staffIngress
-                    }
-                }
-                deploymentNode "ns identity" "Keycloak and its database" "Namespace" {
-                    deploymentNode "keycloak" "StatefulSet, 2 replicas, clustered cache" "Keycloak" "" 2 {
-                        containerInstance crs.keycloak
-                    }
-                    deploymentNode "keycloak-db" "CloudNativePG Cluster: 1 primary + 1 replica" "PostgreSQL" "" 2 {
-                        containerInstance crs.keycloakDb
-                    }
-                }
-                deploymentNode "ns portals" "Backends-for-frontend" "Namespace" {
-                    deploymentNode "staff-portal" "Deployment, 2 replicas" "Node.js" "" 2 {
-                        containerInstance crs.staffPortal
-                    }
-                    deploymentNode "applicant-portal" "Deployment, 2 replicas" "Node.js" "" 2 {
-                        containerInstance crs.applicantPortal
-                    }
-                }
-                deploymentNode "ns api-gateway (target)" "API and decision recorder" "Namespace" {
-                    deploymentNode "api-service" "Deployment, 2 replicas, PodDisruptionBudget minAvailable 1" "Deployment" "" 2 {
-                        containerInstance crs.api
-                    }
-                    deploymentNode "decision-recorder" "Deployment, 2 replicas in one consumer group" "Deployment" "" 2 {
-                        containerInstance crs.decisionRecorder
-                    }
-                }
-                deploymentNode "ns data-services (target)" "Replicated stateful services" "Namespace" {
-                    deploymentNode "ops-db" "CloudNativePG Cluster: 1 primary + 1 replica, WAL archive to MinIO (PITR)" "PostgreSQL" "" 2 {
-                        containerInstance crs.opsDb
-                        containerInstance crs.auditDb
-                    }
-                    deploymentNode "kafka" "3 brokers (KRaft), RF 3, min.insync.replicas 2" "StatefulSet" "" 3 {
-                        containerInstance crs.kafka
-                    }
-                }
-            }
-        }
-
         // Dev/test is one Minikube cluster backed by an AWS Emulator. The
         // architecture is derived from the deployment manifests; the view does
         // not claim a live cluster conformance check.
@@ -865,7 +817,7 @@ workspace "Credit Risk Decisioning Platform" "Event-driven loan scoring: CDC -> 
         }
 
         container crs "L2-1-Intake" "Applicant and staff portals submit to the API; Debezium alone publishes application CDC." {
-            include applicant loanOfficer crs.ingress crs.staffIngress crs.staffPortal crs.applicantPortal crs.keycloak crs.api crs.opsDb crs.docStore crs.debezium crs.tCdc
+            include applicant loanOfficer crs.ingress crs.staffIngress crs.staffPortal crs.applicantPortal crs.keycloak crs.api crs.opsDb crs.pgbouncer crs.docStore crs.debezium crs.tCdc
             autoLayout lr 140 90
         }
 
@@ -886,7 +838,7 @@ workspace "Credit Risk Decisioning Platform" "Event-driven loan scoring: CDC -> 
         }
 
         container crs "L2-5-Model-Lifecycle" "Train and register in MLflow; the promoter validates bundles and reconciles Triton routing." {
-            include scientist crs.workstationTraining crs.trainingStore crs.kfp crs.ray crs.mlflow crs.mlflowWatcher crs.servingWatcher crs.scoring crs.servingStore
+            include scientist crs.workstationTraining crs.trainingStore crs.kfp crs.ray crs.mlflow crs.mlflowWatcher crs.servingWatcher crs.scoring crs.servingStore crs.imageRegistry
             autoLayout lr 140 90
         }
 
@@ -897,7 +849,7 @@ workspace "Credit Risk Decisioning Platform" "Event-driven loan scoring: CDC -> 
 
         container crs "L2-7-Kafka-Topology" "Every producer and consumer of every topic." {
             include "element.tag==Topic"
-            include crs.api crs.debezium crs.flink crs.bureauConsumer crs.dwhConsumer crs.feastStream crs.kafkaSource crs.outputSink crs.dlqSink crs.loadTest crs.decisionRecorder
+            include crs.api crs.debezium crs.flink crs.bureauConsumer crs.dwhConsumer crs.feastStream crs.kafkaSource crs.outputSink crs.dlqSink crs.loadTest crs.decisionRecorder crs.schemaRegistry crs.kafkaUi
             exclude "element.tag==Planned"
             autoLayout tb 140 90
         }
@@ -973,6 +925,7 @@ workspace "Credit Risk Decisioning Platform" "Event-driven loan scoring: CDC -> 
             crs.feastStream -> crs.tDwh "[C history] Consumes"
             crs.feastStream -> crs.redis "Batch write to DB 0"
             crs.feastStream -> crs.tReady "SCARD == 3 -> publish"
+            crs.feastStream -> crs.tTimeout "Hard deadline expires with one or more groups missing"
             autoLayout tb 140 90
         }
 

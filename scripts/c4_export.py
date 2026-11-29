@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import shutil
 import subprocess
 import tempfile
@@ -28,7 +29,12 @@ def run(command: list[str], *, reject_errors: bool = False) -> str:
 
 
 def docker(*args: str) -> list[str]:
-    return ["docker", "run", "--rm", *args]
+    platform = os.environ.get("C4_DOCKER_PLATFORM")
+    command = ["docker", "run", "--rm"]
+    if platform:
+        command.extend(("--platform", platform))
+    command.extend(args)
+    return command
 
 
 def main() -> int:
@@ -45,6 +51,9 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory(prefix="c4-export-") as temp:
         output = Path(temp)
+        # The official containers run as non-root and must create files in
+        # this bind mount; TemporaryDirectory's default 0700 blocks that user.
+        output.chmod(0o777)
         run(
             docker(
                 "-v",
