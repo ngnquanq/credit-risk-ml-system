@@ -14,11 +14,31 @@ import os
 import re
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
 _RESULT = re.compile(r"^(\d+) of (\d+) checks passed\s*$", re.MULTILINE)
 _APP_ID = re.compile(r"^application ([0-9a-fA-F-]{36})\s*$", re.MULTILINE)
+
+
+class HTTPOnlyRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Prevent API redirects from switching to non-HTTP schemes."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        try:
+            target = urllib.parse.urlsplit(newurl)
+            source = urllib.parse.urlsplit(req.full_url)
+        except ValueError:
+            return None
+        if target.scheme not in {"http", "https"} or not target.netloc:
+            return None
+        if source.scheme == "https" and target.scheme != "https":
+            return None
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+HTTP_OPENER = urllib.request.build_opener(HTTPOnlyRedirectHandler())
 
 
 def parse_api_flow(text: str) -> dict:
@@ -71,10 +91,16 @@ def build_summary(*, api_flow_text: str, api_flow_rc: int, applications: int, de
 
 def check_pii(api_url: str, token: str, application_id: str) -> str:
     """ok when the applicant's name comes back decrypted and the citizen id stays masked."""
+    try:
+        parsed_api_url = urllib.parse.urlsplit(api_url)
+    except ValueError:
+        return "API_URL must be an HTTP(S) URL"
+    if parsed_api_url.scheme not in {"http", "https"} or not parsed_api_url.netloc:
+        return "API_URL must be an HTTP(S) URL"
     request = urllib.request.Request(f"{api_url.rstrip('/')}/api/v1/applications/{application_id}",
                                      headers={"Authorization": f"Bearer {token}"})
     try:
-        with urllib.request.urlopen(request, timeout=30) as response:
+        with HTTP_OPENER.open(request, timeout=30) as response:
             body = json.load(response)
     except urllib.error.HTTPError as exc:
         return f"HTTP {exc.code}"

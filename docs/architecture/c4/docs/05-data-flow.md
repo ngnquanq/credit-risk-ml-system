@@ -9,10 +9,8 @@ flowchart LR
     A([Applicant]) -- "application fields, documents" --> P0[[Credit Risk Decisioning Platform]]
     K([Kaggle CSVs<br/>internal history + bureau]) -- "bulk load, training data" --> P0
     DS([Data scientist]) -- "experiments, promotion" --> P0
-    P0 -- "decision event hc.scoring" --> X([Decision consumer<br/>NOT BUILT])
-    P0 -- "status: SUBMITTED" --> A
+    P0 -- "submission status, decision and reasons" --> A
     P0 -- "metrics, logs, traces" --> E([Platform engineer])
-    style X stroke:#d62728,stroke-dasharray: 5 5,color:#d62728
 ```
 
 ## 5.2 Level 1: real-time path (one application)
@@ -20,14 +18,13 @@ flowchart LR
 ```mermaid
 flowchart LR
     subgraph intake [Intake]
-        UI[P1 Streamlit UI] --> API[P2 Loan API]
+        UI[P1 Applicant and staff portals] --> API[P2 Loan API]
         API --> PG[(D1 PostgreSQL<br/>loan_applications)]
         API --> DOC[(D2 MinIO<br/>loan-documents)]
     end
 
     PG -- "WAL (pgoutput)" --> DBZ[P3 Debezium]
     DBZ --> T0[/hc.applications.public.loan_applications/]
-    API -. "dual write {sk_id_curr,type}" .-> T0
 
     subgraph features [Feature engineering]
         T0 --> F1[P4 Flink CDC job]
@@ -65,9 +62,9 @@ flowchart LR
         KS -. "after 3 retries" .-> T7
     end
 
-    T6 -.-> X([Decision consumer<br/>NOT BUILT])
-    classDef gap stroke:#d62728,stroke-dasharray: 5 5,color:#d62728
-    class X gap
+    T6 --> REC[Decision recorder]
+    T7 --> REC
+    REC --> PG
 ```
 
 ## 5.3 Level 1: batch and model path
@@ -106,15 +103,16 @@ All topics: 4 partitions, replication factor 1, default retention (7 days), JSON
 
 | Topic | Producer(s) | Key | Consumer groups | Offset policy | Delivery |
 |---|---|---|---|---|---|
-| `hc.applications.public.loan_applications` | Debezium (`postgres-application-connector`); **also** the API's `KafkaScoringGateway` | Debezium: struct key `{sk_id_curr}`. API: `sk_id_curr` bytes | `flink-cdc-applications`, `external-bureau-service`, `dwh-features-service` | Flink: earliest. Python: latest + auto-commit | At-least-once from Debezium, at-most-once in the Python consumers |
-| `hc.application_features` | Flink CDC job (`upsert-kafka`) | `sk_id_curr` (raw) | `feast-materializer-application` | latest, auto-commit | Upsert changelog. Deletes would be tombstones. |
-| `hc.application_ext_raw` | Bureau service | `sk_id_curr` | `flink-bureau-aggregation` | Flink default | |
-| `hc.application_ext` | Flink bureau job (`upsert-kafka`) | `sk_id_curr` (raw) | `feast-materializer-external` | latest, auto-commit | |
-| `hc.application_dwh` | DWH service | `sk_id_curr` | `feast-materializer-dwh` | latest, auto-commit | |
-| `hc.feature_ready` | Feast materialiser | `sk_id_curr` | `knative-scoring-consumer` (KafkaSource, 8 consumers) | latest | Can be duplicated (F-03) |
-| *KafkaChannel topic* `knative-messaging-kafka.kserve.scoring-pipeline-kn-sequence-0` | KafkaSource → channel | n/a | channel subscriber group | n/a | 8 partitions. This is where lag builds up (F-11). |
-| `hc.scoring` | KafkaSink `scoring-output-sink` | n/a | load-test monitors only | n/a | **No platform consumer** (F-04) |
-| `hc.scoring.dlq` | KafkaSink `scoring-dlq-sink` | n/a | load-test monitors only | n/a | No replay tooling |
+| `hc.applications.public.loan_applications` | Debezium | Application CDC key | Flink CDC, bureau, warehouse consumers | Flink startup mode configured by environment. Query consumers commit after processing. | Debezium publishes changes from the WAL. |
+| `hc.application_features` | Flink CDC job | `sk_id_curr` | `feast-materializer-application` | Commit after Redis write and readiness coordination | Upsert changelog |
+| `hc.application_ext_raw` | Bureau service | `sk_id_curr` | Flink bureau aggregation | Flink startup mode configured by environment | Bureau and bureau balance data |
+| `hc.application_ext` | Flink bureau job | `sk_id_curr` | `feast-materializer-external` | Commit after Redis write and readiness coordination | Upsert changelog |
+| `hc.application_dwh` | DWH service | `sk_id_curr` | `feast-materializer-dwh` | Commit after Redis write and readiness coordination | Warehouse feature data |
+| `hc.feature_ready` | Feast materialiser | `sk_id_curr` | Knative KafkaSource | KafkaSource-managed | Readiness coordinator tracks confirmed delivery |
+| `hc.feature_timeout` | Feast readiness sweeper | `sk_id_curr` | Decision recorder | Commit after processing | Routes incomplete cases to manual review |
+| `hc.scoring` | Knative scoring output sink | CloudEvent envelope | Decision recorder and monitoring | Recorder commits after processing | Automated decision and explanation payload |
+| `hc.scoring.dlq` | Knative scoring DLQ sink | CloudEvent envelope | Decision recorder | Recorder commits after processing | Scoring failures route to manual review |
+| `hc.decisions.dlq` | Decision recorder | Original event key | Operator replay tooling | Operator-controlled | Replay procedure in the [DLQ runbook](../../../runbooks/dlq-redrive.md) |
 
 ## 5.5 Message shapes
 
@@ -139,7 +137,7 @@ All topics: 4 partitions, replication factor 1, default retention (7 days), JSON
 }
 ```
 
-Dates arrive as days since epoch, which is why the UDFs accept both integers and ISO strings. **API message on the same topic:** `{"sk_id_curr": "215354", "type": "APPLICATION_SUBMITTED"}`.
+Dates arrive as days since epoch, which is why the UDFs accept both integers and ISO strings.
 
 **`hc.application_features`**: `sk_id_curr, cnt_children, amt_income_total, amt_credit, amt_annuity, amt_goods_price, name_contract_type, name_income_type, name_education_type, name_family_status, name_housing_type, occupation_type, organization_type, days_birth, days_employed, flag_mobil, flag_emp_phone, flag_work_phone, flag_phone, flag_email, flag_own_car, flag_own_realty, own_car_age, flag_document_2 … flag_document_21, ts`. `code_gender` is read from the CDC source but **not emitted** (F-07).
 
@@ -157,7 +155,7 @@ Dates arrive as days since epoch, which is why the UDFs accept both integers and
 
 | ID | Store | Data | Written by | Read by | Lifetime | Personal data |
 |---|---|---|---|---|---|---|
-| D1 | PostgreSQL `operations` | `loan_applications`, `application_status_log` (empty) | API, load test | Debezium, API GETs | Indefinite (PVC) | **Yes**: birth date, income, family status, gender, employment |
+| D1 | PostgreSQL `operations` | `loan_applications`, `application_status_log` | API, load test | Debezium, API GETs | Indefinite (PVC) | **Yes**: birth date, income, family status, gender, employment |
 | D2 | MinIO `loan-documents` | Uploaded IDs, payslips, statements | UI (presigned) | nobody | Indefinite | **Yes, highly sensitive** |
 | D3 | ClickHouse `application_external` | bureau, bureau_balance, external_score | CSV loader | Bureau service, dbt | Indefinite | Yes (credit history) |
 | D4 | ClickHouse `application_mart` | 6 customer-grain marts | dbt | DWH service, snapshot export, notebooks | Rebuilt by dbt | Yes |

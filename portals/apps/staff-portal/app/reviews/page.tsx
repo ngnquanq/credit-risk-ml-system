@@ -1,6 +1,7 @@
 import { paths, type ReviewItem } from "@crs/api";
 import { api, requireSession } from "@crs/auth/server";
 import { Card, formatVnd, shortRef } from "@crs/ui";
+import Link from "next/link";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +25,7 @@ export default async function ReviewQueue() {
                 <td>{item.branch_id ?? "online"}</td>
                 <td>
                   {item.can_review ? (
-                    <a className="btn" href={`/reviews/${encodeURIComponent(item.application_id)}`}>Open</a>
+                    <Link className="btn" href={`/reviews/${encodeURIComponent(item.application_id)}`}>Open</Link>
                   ) : (
                     <span className="muted">You submitted this one</span>
                   )}

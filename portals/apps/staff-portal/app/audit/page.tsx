@@ -4,9 +4,10 @@ import { Card } from "@crs/ui";
 
 export const dynamic = "force-dynamic";
 
-export default async function DecisionTrace({ searchParams }: { searchParams: { id?: string } }) {
+export default async function DecisionTrace({ searchParams }: { searchParams: Promise<{ id?: string }> }) {
   const session = await requireSession("staff", ["auditor"]);
-  const id = (searchParams.id ?? "").trim();
+  const { id: requestedId } = await searchParams;
+  const id = (requestedId ?? "").trim();
   const trace = /^[A-Za-z0-9_.:-]{1,64}$/.test(id)
     ? await api<{ events: AuditEventView[] }>("staff", session, paths.audit(`application:${id}`))
     : null;

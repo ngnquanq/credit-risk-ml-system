@@ -124,7 +124,7 @@ jobs:
       - run: pip install -e ".[test]"
       - name: Run consumer tests
         run: |
-          pytest tests/unit/consumers \
+          pytest tests/unit/consumers tests/unit/flink \
             --cov=entrypoints.bureau_consumer --cov=entrypoints.feature_consumer \
             --cov=feast_repo.stream_processor \
             --cov-fail-under=45 \

@@ -1,8 +1,10 @@
 """Tests for FeastStreamProcessor."""
 
+from collections import namedtuple
 import importlib
 import sys
 import types
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -20,6 +22,12 @@ def _install_optional_runtime_stubs():
         kafka_stub.KafkaConsumer = MagicMock()
         kafka_stub.KafkaProducer = MagicMock()
         sys.modules["kafka"] = kafka_stub
+
+    if "kafka.structs" not in sys.modules and not hasattr(sys.modules["kafka"], "__path__"):
+        structs_stub = types.ModuleType("kafka.structs")
+        structs_stub.TopicPartition = namedtuple("TopicPartition", "topic partition")
+        structs_stub.OffsetAndMetadata = namedtuple("OffsetAndMetadata", "offset metadata leader_epoch")
+        sys.modules["kafka.structs"] = structs_stub
 
     if "redis" not in sys.modules:
         redis_stub = types.ModuleType("redis")
@@ -87,19 +95,111 @@ class TestExtractSkIdCurrAndFeatures:
         assert "sk_id_curr" not in feats
 
 
-class TestQueueFeaturesForBatch:
+class TestProcessKafkaBatch:
     @pytest.fixture(autouse=True)
     def processor(self):
         self.proc = _build_processor()
 
-    def test_queues_to_correct_buffer(self):
-        self.proc.queue_features_for_batch("100", "application", {"a": 1})
-        assert not self.proc.batch_buffers["application"].empty()
-        assert self.proc.batch_buffers["external"].empty()
+    def test_materializes_batch_and_returns_only_polled_offsets(self):
+        from kafka.structs import OffsetAndMetadata, TopicPartition
 
-    def test_empty_features_not_queued(self):
-        self.proc.queue_features_for_batch("100", "application", {})
-        assert self.proc.batch_buffers["application"].empty()
+        records = [
+            SimpleNamespace(
+                topic="features", partition=2, offset=10,
+                value={"sk_id_curr": "100", "feat_a": 1.0},
+            ),
+            SimpleNamespace(
+                topic="features", partition=2, offset=11,
+                value={"other": "intentional skip"},
+            ),
+            SimpleNamespace(topic="features", partition=2, offset=12, value=b"not-json"),
+        ]
+        with patch.object(self.proc, "_flush_batch_to_redis") as flush:
+            offsets = self.proc.process_kafka_batch(records, "application")
+
+        flush.assert_called_once_with(
+            [{"sk_id_curr": "100", "features": {"feat_a": 1.0}}], "application"
+        )
+        assert offsets == {TopicPartition("features", 2): OffsetAndMetadata(13, "", -1)}
+
+    def test_failed_materialization_does_not_return_offsets_to_commit(self):
+        record = SimpleNamespace(
+            topic="features", partition=0, offset=4,
+            value={"sk_id_curr": "100", "feat_a": 1.0},
+        )
+        with patch.object(self.proc, "_flush_batch_to_redis", side_effect=RuntimeError("Redis down")):
+            with pytest.raises(RuntimeError, match="Redis down"):
+                self.proc.process_kafka_batch([record], "application")
+
+    def test_consumer_commits_explicit_offsets_after_batch_succeeds(self):
+        stream_processor = _processor_module()
+        record = SimpleNamespace(
+            topic="features", partition=0, offset=4,
+            value={"sk_id_curr": "100", "feat_a": 1.0},
+        )
+
+        class Consumer:
+            commits = []
+            polls = 0
+
+            def poll(self, **kwargs):
+                self.polls += 1
+                if self.polls == 1:
+                    assert kwargs["max_records"] == self.proc.batch_size
+                    return {"partition": [record]}
+                raise KeyboardInterrupt
+
+            def commit(self, **kwargs):
+                self.commits.append(kwargs["offsets"])
+
+            def close(self):
+                pass
+
+        consumer = Consumer()
+        consumer.proc = self.proc
+        with patch.object(stream_processor, "KafkaConsumer", return_value=consumer) as mock_consumer, \
+             patch.object(self.proc, "_flush_batch_to_redis") as flush:
+            with pytest.raises(KeyboardInterrupt):
+                self.proc.run_consumer_thread("features", "application")
+
+        flush.assert_called_once()
+        assert mock_consumer.call_args.kwargs["enable_auto_commit"] is False
+        assert mock_consumer.call_args.kwargs["max_poll_records"] == self.proc.batch_size
+        assert len(consumer.commits) == 1
+        offsets = consumer.commits[0]
+        assert next(iter(offsets.values())).offset == 5
+
+    def test_consumer_does_not_commit_after_materialization_failure(self):
+        stream_processor = _processor_module()
+        record = SimpleNamespace(
+            topic="features", partition=0, offset=4,
+            value={"sk_id_curr": "100", "feat_a": 1.0},
+        )
+
+        class Consumer:
+            commits = []
+            polls = 0
+
+            def poll(self, **kwargs):
+                self.polls += 1
+                if self.polls == 1:
+                    return {"partition": [record]}
+                raise KeyboardInterrupt
+
+            def commit(self, **kwargs):
+                self.commits.append(kwargs["offsets"])
+
+            def close(self):
+                pass
+
+        consumer = Consumer()
+        with patch.object(stream_processor, "KafkaConsumer", return_value=consumer), \
+             patch.object(self.proc, "_flush_batch_to_redis", side_effect=RuntimeError("Redis down")), \
+             patch.object(stream_processor.time, "sleep", side_effect=KeyboardInterrupt):
+            with pytest.raises(KeyboardInterrupt):
+                self.proc.run_consumer_thread("features", "application")
+
+        assert consumer.commits == []
 
 
 class TestFlushBatchToRedis:
@@ -128,12 +228,21 @@ class TestFlushBatchToRedis:
             self.proc._flush_batch_to_redis(batch, "external")
             mock_pub.assert_called_once_with("1")
 
-    def test_feast_write_failure_does_not_crash(self):
+    def test_feast_write_failure_propagates_for_kafka_retry(self):
         batch = [{"sk_id_curr": "100", "features": {"feat_a": 1.0}}]
         self.proc._mock_fs.write_to_online_store.side_effect = Exception("Redis full")
 
         with patch.object(self.proc, "_expected_fields_for_source", return_value=["feat_a"]):
-            self.proc._flush_batch_to_redis(batch, "application")
+            with pytest.raises(Exception, match="Redis full"):
+                self.proc._flush_batch_to_redis(batch, "application")
+
+    def test_coordination_failure_propagates_for_kafka_retry(self):
+        batch = [{"sk_id_curr": "100", "features": {"feat_a": 1.0}}]
+        self.proc.readiness.register_arrival.side_effect = RuntimeError("Redis coordination down")
+
+        with patch.object(self.proc, "_expected_fields_for_source", return_value=["feat_a"]):
+            with pytest.raises(RuntimeError, match="Redis coordination down"):
+                self.proc._flush_batch_to_redis(batch, "application")
 
 
 class TestPublishFeatureReadyEvent:

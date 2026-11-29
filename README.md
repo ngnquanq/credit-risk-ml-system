@@ -28,7 +28,7 @@ Diagrams and the verified component views are in the [C4 model](docs/architectur
 | Data                   | 307,511 applications, 8.1% default rate                                                                                   | [`notebook/`](notebook/)                                             |
 | Load test, baseline    | stable at 50 applications/s through the authenticated API; ClickHouse saturated first                                     | [2026-11-27](docs/03-handoff/loadtest-2026-11-27-full-flow.md)         |
 | Load test, after fixes | stable at 100 applications/s over 10 min; first decision p50 3.17 s, p95 3.86 s; exactly one decision row per application | [2026-11-28](docs/03-handoff/loadtest-2026-11-28-after-fixes.md)       |
-| Limit found            | 150/s is not sustainable: the API tier (2 pods, 0.5 CPU each) saturates first                                             | [2026-11-28](docs/03-handoff/loadtest-2026-11-28-after-fixes.md)       |
+| Load test, capacity changes | 100/s stable in both runs. At 150/s, first-decision p95 varied from 4.30 s to 88.51 s across two runs. Both exploratory 200/s holds lasted three minutes. | [150/s capacity follow-up](docs/03-handoff/loadtest-2026-11-29-150.md) |
 | Serving latency        | Triton GPU and CPU latency, throughput and submit-to-decision time                                                        | [model serving](docs/architecture/model-serving.md)                    |
 
 All load numbers come from one shared lab host (single-node Minikube) and are capacity results, not an SLA.

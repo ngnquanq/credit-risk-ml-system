@@ -37,6 +37,14 @@ spec:
         - secretRef:
             name: api-secrets
         env:
+        - name: OTEL_SERVICE_NAME
+          value: api-service
+        - name: OTEL_EXPORTER_OTLP_ENDPOINT
+          value: http://jaeger-collector-nodeport.observability.svc.cluster.local:4317
+        - name: OTEL_TRACES_EXPORTER
+          value: otlp
+        - name: OTEL_EXPORTER_OTLP_PROTOCOL
+          value: grpc
         - name: AUTH_HOST
           valueFrom: {configMapKeyRef: {name: public-hosts, key: AUTH_HOST}}
         - name: APP_OIDC_ISSUERS

@@ -29,7 +29,7 @@ export function authRoutes(realm: Realm) {
 
     async logout() {
       const { config, store } = portal(realm);
-      const id = cookies().get(SESSION_COOKIE)?.value;
+      const id = (await cookies()).get(SESSION_COOKIE)?.value;
       const session = await store.get(id);
       if (id) await store.destroy(id);
       const response = NextResponse.redirect(await logoutUrl(config, session));

@@ -32,6 +32,14 @@ spec:
           volumeMounts:
           - {name: kafka-ca, mountPath: /etc/kafka-ca, readOnly: true}
           env:
+            - name: OTEL_SERVICE_NAME
+              value: decision-recorder
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: http://jaeger-collector-nodeport.observability.svc.cluster.local:4317
+            - name: OTEL_TRACES_EXPORTER
+              value: otlp
+            - name: OTEL_EXPORTER_OTLP_PROTOCOL
+              value: grpc
             - name: KAFKA_BOOTSTRAP_SERVERS
               valueFrom: {configMapKeyRef: {name: shared-endpoints, key: KAFKA_BOOTSTRAP_SERVERS}}
             - {name: CONSUMER_GROUP_ID, value: decision-recorder}

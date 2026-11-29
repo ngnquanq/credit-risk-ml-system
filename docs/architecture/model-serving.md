@@ -247,6 +247,11 @@ On failure: `"shadow": {"version": "8", "error": "timeout"}`. The `error` value 
 
 `services/model-lifecycle/monitoring/` runs as a CronJob in `kserve` at 02:15 UTC every day (`make k8s-model-monitoring`). It reads decision events from `hc.scoring` for the last 24 hours (duplicates by event id dropped), the champion named in `routing.json`, and that version's `score_bins.json` and `feature_bins.json` from `model-bundles`.
 
+On the Minikube lab, run `make k8s-monitoring` before `make k8s-model-monitoring`. The latter applies the internal Pushgateway, ServiceMonitor and Prometheus rules, then configures the CronJob to publish a single replacement group named `model_monitoring`. A gateway restart clears that group's live samples until the next successful job.
+
+To validate the path, create a one-off Job from `cronjob/model-monitoring` in `kserve`, wait for it to complete, and query `push_time_seconds{job="model_monitoring"}` and `model_monitoring_events{job="model_monitoring"}` in Prometheus. `ModelMonitoringReportStale` detects missing or stale pushes and `ModelMonitoringDrift` checks the overall status of a fresh report. Check firing alerts in Alertmanager. The stock lab chart uses the null receiver, so external delivery requires a receiver configured for that environment.
+
+
 | Output | Definition |
 |---|---|
 | Score PSI | Champion probabilities against `score_bins` |
@@ -271,7 +276,7 @@ Limits: the mart holds the current value, not the value at decision time, so a r
 | `k8s-triton` | Deploys Triton (`TRITON_DEVICE=gpu` or `cpu`) |
 | `k8s-promoter` | Deploys the promoter and its RBAC (`TRITON_DEVICE` must match) |
 | `k8s-scoring` | Deploys the scoring Knative Service and the empty routing ConfigMap |
-| `k8s-model-monitoring` | Deploys the monitoring CronJob |
+| `k8s-model-monitoring` | Deploys the lab monitoring CronJob, Pushgateway, scrape target and drift rules |
 
 ## Operator runbook
 

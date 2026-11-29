@@ -36,7 +36,9 @@ A real-time-only cut (`Deploy-Minikube-RealTime`) leaves out training, observabi
 | `ray` | kuberay-operator, RayCluster `raycluster-k8s` (1 head + 2 workers) | `k8s-ray` |
 | `monitoring` | kube-prometheus-stack (Prometheus, operator, Grafana, kube-state-metrics, node-exporter) | `k8s-monitoring` |
 | `logging` | elastic-operator, Elasticsearch, Kibana, Filebeat DaemonSet | `k8s-logging` |
-| *(tracing)* | Jaeger chart and NodePort services exist in `platform/ops/k8s/tracing/` | **no target** |
+| `observability` | Jaeger OTLP collector and query UI | `k8s-tracing` |
+
+`make k8s-observability` installs the three lab backends. The API, enrichment consumers, scoring service and decision recorder export traces to Jaeger. Filebeat ships workload stdout to Elasticsearch using ECK-managed credentials. Scoring metrics are scraped by Prometheus. After deploying the stack, `make k8s-model-monitoring` adds the scheduled drift report and its metrics pipeline. See [lab observability](../../../../platform/foundation/observability/README.md).
 
 ## 6.3 Deployment order and dependencies
 

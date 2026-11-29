@@ -48,11 +48,12 @@ function timeline(decision: DecisionView): TimelineItem[] {
   return items;
 }
 
-export default async function ApplicationStatusPage({ params }: { params: { id: string } }) {
+export default async function ApplicationStatusPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
   const session = await requireSession("customers", ["applicant"]);
   let decision: DecisionView;
   try {
-    decision = await api<DecisionView>("customers", session, paths.decision(params.id));
+    decision = await api<DecisionView>("customers", session, paths.decision(id));
   } catch (error) {
     // Another applicant's file looks the same as a missing one (E12 AC4); the API audits the denial.
     if (error instanceof ApiError && (error.status === 403 || error.status === 404)) notFound();

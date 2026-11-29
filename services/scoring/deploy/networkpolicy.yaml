@@ -1,5 +1,5 @@
 # Scoring takes traffic from the Knative data path and the eventing dispatchers, and talks to Triton, MinIO, Feast Redis,
-# and the Knative control plane. Everything else is denied.
+# Jaeger and the Knative control plane. Everything else is denied.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -42,6 +42,12 @@ spec:
           podSelector: {matchLabels: {app: feast-redis}}
       ports:
         - {port: 6379, protocol: TCP}
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: observability}}
+          podSelector:
+            matchLabels: {app.kubernetes.io/name: jaeger, app.kubernetes.io/component: all-in-one}
+      ports:
+        - {port: 4317, protocol: TCP}
     # queue-proxy reports to the autoscaler and activator.
     - to:
         - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: knative-serving}}

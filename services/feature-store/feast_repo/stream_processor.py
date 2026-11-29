@@ -10,10 +10,8 @@ Implements micro-batching for Redis writes to improve throughput and reduce cont
 
 import json
 import os
-import queue
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
 from typing import Dict, Any, Optional, List
 from kafka import KafkaConsumer, KafkaProducer
 from loguru import logger
@@ -124,13 +122,6 @@ class FeastStreamProcessor:
 
         # Readiness rule (exactly one ready or one timeout per application) lives in readiness.py
         self.readiness = ReadinessCoordinator.from_env(self.redis_client)
-
-        # Per-source batching buffers (thread-safe queues)
-        self.batch_buffers = {
-            "application": queue.Queue(),
-            "external": queue.Queue(),
-            "dwh": queue.Queue(),
-        }
 
         # Feature view mapping
         self.feature_view_map = {
@@ -247,31 +238,14 @@ class FeastStreamProcessor:
             except Exception as e:
                 logger.error(f"Readiness sweep failed: {e}")
 
-    def queue_features_for_batch(self, sk_id_curr: str, source: str, features: Dict[str, Any]):
-        """Queue features for batched write instead of immediate write."""
-        try:
-            if not features:
-                return
-
-            # Add to batch buffer (non-blocking)
-            self.batch_buffers[source].put({
-                "sk_id_curr": sk_id_curr,
-                "features": features,
-                "queued_at": time.time()
-            })
-
-        except Exception as e:
-            logger.error(f"Failed to queue {source} features for sk_id_curr={sk_id_curr}: {e}")
-
     def _flush_batch_to_redis(self, batch: List[Dict], source: str):
-        """Write batch to Redis and publish individual feature_ready events."""
+        """Write a batch and coordinate readiness; raise so Kafka can retry failures."""
         if not batch:
             return
 
         fv_name = self.feature_view_map.get(source)
         if not fv_name:
-            logger.warning(f"Unknown source: {source}")
-            return
+            raise ValueError(f"Unknown source: {source}")
 
         try:
             # 1. Prepare batch DataFrame
@@ -327,77 +301,51 @@ class FeastStreamProcessor:
                         ready_count += 1
                     else:
                         logger.debug(f"{source} arrived for sk_id_curr={sk_id_curr}: {status.value}")
-                except Exception as coord_err:
-                    logger.error(f"Coordination failed for sk_id_curr={sk_id_curr}: {coord_err}")
+                except Exception:
+                    logger.exception(f"Coordination failed for sk_id_curr={sk_id_curr}")
+                    raise
 
             if ready_count > 0:
                 logger.info(f"Published {ready_count} feature_ready events (all 3 groups complete)")
 
-        except Exception as e:
-            logger.error(f"Failed to flush batch for {source}: {e}")
-            # TODO: Consider DLQ for failed batches
+        except Exception:
+            logger.exception(f"Failed to flush batch for {source}")
+            raise
 
-    def _batch_flusher_thread(self, source: str):
-        """Background thread that flushes batches to Redis."""
-        buffer = self.batch_buffers[source]
-        logger.info(f"Started batch flusher thread for {source} (size={self.batch_size}, timeout={self.batch_timeout_sec}s)")
+    def process_kafka_batch(self, records, source: str) -> Dict[Any, Any]:
+        """Transform and materialize one bounded poll result; return offsets safe to commit."""
+        from kafka.structs import OffsetAndMetadata, TopicPartition
 
-        while True:
-            batch = []
-            batch_start = time.time()
+        batch = []
+        offsets = {}
+        for message in records:
+            tp = TopicPartition(message.topic, message.partition)
+            current = offsets.get(tp)
+            next_offset = message.offset + 1
+            if current is None or next_offset > current.offset:
+                offsets[tp] = OffsetAndMetadata(next_offset, "", -1)
 
-            try:
-                # Collect batch (up to batch_size or timeout)
-                while len(batch) < self.batch_size:
-                    remaining_time = self.batch_timeout_sec - (time.time() - batch_start)
-
-                    if remaining_time <= 0:
-                        break  # Timeout reached, flush what we have
-
-                    try:
-                        item = buffer.get(timeout=remaining_time)
-                        batch.append(item)
-                    except queue.Empty:
-                        break  # Timeout, flush current batch
-
-                # Flush batch to Redis
-                if batch:
-                    self._flush_batch_to_redis(batch, source)
-
-            except Exception as e:
-                logger.error(f"Error in batch flusher for {source}: {e}")
-                time.sleep(1)  # Backoff on error
-
-    def process_kafka_message(self, message, source: str):
-        """Process a single Kafka message (queues for batching)."""
-        try:
-            # Parse message value
-            if hasattr(message, 'value'):
-                data = message.value
-            else:
-                data = message
-
+            data = message.value
             if isinstance(data, (str, bytes)):
-                data = json.loads(data)
+                try:
+                    data = json.loads(data)
+                except (TypeError, ValueError):
+                    logger.warning(f"Skipping malformed {source} message at offset={message.offset}")
+                    continue
 
             sk_id_curr, features = self.extract_sk_id_curr_and_features(data)
-
             if sk_id_curr and features:
-                logger.debug(f"Queuing {source} message for sk_id_curr={sk_id_curr}")
-                self.queue_features_for_batch(sk_id_curr, source, features)
+                batch.append({"sk_id_curr": sk_id_curr, "features": features})
             else:
-                logger.debug(f"Skipping {source} message (no valid sk_id_curr or features)")
+                logger.debug(f"Skipping {source} message at offset={message.offset} (no valid key or features)")
 
-        except Exception as e:
-            logger.error(f"Error processing {source} message: {e}")
+        if batch:
+            self._flush_batch_to_redis(batch, source)
+        return offsets
 
     def run_consumer_thread(self, topic: str, source: str):
-        """Run Kafka consumer for specific topic in dedicated thread with parallel processing."""
+        """Poll bounded batches and commit their offsets only after materialization succeeds."""
         consumer = None
-        executor = None
-
-        # Configurable worker count (default: 20, optimized for Redis throughput)
-        max_workers = int(os.getenv("FEAST_MAX_WORKERS", 20))
 
         while True:
             try:
@@ -406,36 +354,34 @@ class FeastStreamProcessor:
                         topic,
                         bootstrap_servers=KAFKA_BROKERS.split(","),
                         group_id=f"feast-materializer-{source}",
-                        auto_offset_reset='latest',
-                        enable_auto_commit=True,
-                        consumer_timeout_ms=10000,  # 10 second timeout
-                        value_deserializer=lambda x: json.loads(x.decode('utf-8')) if x else {},
+                        auto_offset_reset='earliest',
+                        enable_auto_commit=False,
+                        max_poll_records=self.batch_size,
+                        consumer_timeout_ms=10000,
+                        # Decode in process_kafka_batch so malformed records are intentional skips
+                        # and can be committed after the rest of the poll batch succeeds.
+                        value_deserializer=lambda x: x,
                         **kafka_python_config(),
                     )
                     logger.info(f"Started {source} consumer for topic: {topic}")
 
-                # Create thread pool for parallel message processing
-                if executor is None:
-                    executor = ThreadPoolExecutor(
-                        max_workers=max_workers,
-                        thread_name_prefix=f"FeastWorker-{source}"
+                while True:
+                    polled = consumer.poll(
+                        timeout_ms=max(1, int(self.batch_timeout_sec * 1000)),
+                        max_records=self.batch_size,
                     )
-                    cpu_cores = os.cpu_count() or 4
-                    logger.info(f"Created thread pool for {source}: {max_workers} workers ({cpu_cores} CPU cores, {max_workers//cpu_cores}x multiplier)")
-
-                # Consume messages and process in parallel (non-blocking!)
-                for message in consumer:
-                    # Submit to thread pool - returns immediately without waiting
-                    executor.submit(self.process_kafka_message, message, source)
+                    records = [message for partition_records in polled.values() for message in partition_records]
+                    if not records:
+                        continue
+                    offsets = self.process_kafka_batch(records, source)
+                    if offsets:
+                        consumer.commit(offsets=offsets)
 
             except Exception as e:
                 logger.error(f"Consumer error for {source}: {e}")
                 if consumer:
                     consumer.close()
                     consumer = None
-                if executor:
-                    executor.shutdown(wait=False)
-                    executor = None
                 time.sleep(5)  # Wait before reconnecting
 
     def start(self):
@@ -452,17 +398,6 @@ class FeastStreamProcessor:
             logger.info("Feast online store connectivity verified")
         except Exception as e:
             logger.warning(f"Feast connectivity test failed: {e}")
-
-        # Start batch flusher threads (one per source)
-        for source in ["application", "external", "dwh"]:
-            thread = threading.Thread(
-                target=self._batch_flusher_thread,
-                args=(source,),
-                daemon=True,
-                name=f"BatchFlusher-{source}"
-            )
-            thread.start()
-            logger.info(f"Started batch flusher for {source}")
 
         threading.Thread(target=self._readiness_sweeper_thread, daemon=True, name="ReadinessSweeper").start()
         logger.info(f"Started readiness sweeper every {self.sweep_interval_s}s")

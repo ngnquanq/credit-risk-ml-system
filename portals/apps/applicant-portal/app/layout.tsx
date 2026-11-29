@@ -1,5 +1,6 @@
 import "@crs/ui/tokens.css";
 import { optionalSession } from "@crs/auth/server";
+import Link from "next/link";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
@@ -29,18 +30,18 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       <body style={{ fontFamily: "var(--font-vi)" }}>
         <header className="site-header">
           <div className="container">
-            <a href="/" className="brand" aria-label="CRS Lending"><Logo /><span className="brand-name">CRS Lending</span></a>
+            <Link href="/" className="brand" aria-label="CRS Lending"><Logo /><span className="brand-name">CRS Lending</span></Link>
             <nav className="site-nav" aria-label="Tài khoản">
               {session ? (
                 <>
-                  <a href="/applications" className="nav-link">Hồ sơ của tôi</a>
+                  <Link href="/applications" className="nav-link">Hồ sơ của tôi</Link>
                   {session.name ? <span className="muted hide-sm" style={{ fontSize: 14 }}>{session.name}</span> : null}
                   <a href="/auth/logout" className="btn">Đăng xuất</a>
                 </>
               ) : (
                 <>
                   <a href="/auth/login?returnTo=%2Fapplications" className="nav-link">Đăng nhập</a>
-                  <a href="/#estimator" className="btn btn-primary hide-sm">Nộp hồ sơ</a>
+                  <Link href="/#estimator" className="btn btn-primary hide-sm">Nộp hồ sơ</Link>
                 </>
               )}
             </nav>

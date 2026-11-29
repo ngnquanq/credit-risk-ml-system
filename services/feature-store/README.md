@@ -8,3 +8,5 @@ Feast definitions and the stream materialiser. The materialiser reads the three 
 - Uses: Kafka topics produced by `stream-features` and `loan-api`. The schemas in `feast_repo/feature_schema` are generated from the feature catalog
 - Test: `pytest tests/unit/consumers/test_stream_processor.py tests/unit/training/test_catalog.py`
 - Run in the cluster: `make k8s-feature-registry`
+
+The materialiser commits Kafka offsets after each online write and readiness coordination. If a batch fails, the group resumes from its last committed offset. A new group with no committed offset starts at the earliest retained record.

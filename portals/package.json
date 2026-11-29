@@ -13,9 +13,15 @@
     "generate:api": "pnpm --filter @crs/api generate",
     "e2e:local": "playwright test --config e2e-local/playwright.config.ts"
   },
+  "pnpm": {
+    "overrides": {
+      "postcss": "8.5.23",
+      "vite": "6.4.5"
+    }
+  },
   "devDependencies": {
     "typescript": "5.6.3",
-    "@playwright/test": "1.49.0",
+    "@playwright/test": "1.65.1",
     "@types/node": "20.17.6"
   }
 }

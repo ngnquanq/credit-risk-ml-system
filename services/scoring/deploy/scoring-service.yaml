@@ -43,6 +43,14 @@ spec:
           env:
             - name: LOG_LEVEL
               value: INFO
+            - name: OTEL_SERVICE_NAME
+              value: scoring
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: http://jaeger-collector-nodeport.observability.svc.cluster.local:4317
+            - name: OTEL_TRACES_EXPORTER
+              value: otlp
+            - name: OTEL_EXPORTER_OTLP_PROTOCOL
+              value: grpc
             - name: FEAST_REDIS_HOST
               valueFrom: {configMapKeyRef: {name: shared-endpoints, key: FEAST_REDIS_HOST}}
             - name: SERVING_MINIO_URL

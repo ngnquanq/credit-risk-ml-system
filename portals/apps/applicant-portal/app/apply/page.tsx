@@ -2,6 +2,7 @@ import { DOCUMENT_SLOTS, ILLUSTRATIVE_RATE_PCT, monthlyInstalment } from "@crs/a
 import { DEFAULT_DRAFT, type LoanDraft } from "@crs/auth";
 import { readLoanDraft, requireSession } from "@crs/auth/server";
 import { CsrfField, DocumentUpload, MoneyInput, Stepper, formatVnd } from "@crs/ui";
+import Link from "next/link";
 import { requestUpload, submitApplication } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -36,7 +37,7 @@ export default async function ApplyPage() {
       <h1 style={{ margin: 0 }}>Thông tin hồ sơ</h1>
       <p className="card mobile-only row" style={{ margin: 0, padding: "12px 16px", justifyContent: "space-between" }}>
         <span>Khoản vay: <strong className="amount">{formatVnd(draft.amount)}</strong> · {draft.term} tháng</span>
-        <a href="/#estimator">Sửa</a>
+        <Link href="/#estimator">Sửa</Link>
       </p>
       {draft.flash ? <p className="alert" role="alert" style={{ margin: 0 }}>{FLASH[draft.flash]}</p> : null}
 
@@ -122,7 +123,7 @@ export default async function ApplyPage() {
           <section className="card stack desktop-only" aria-labelledby="s-loan">
             <div className="row" style={{ justifyContent: "space-between" }}>
               <h2 id="s-loan" style={{ margin: 0, fontSize: 18 }}>Khoản vay của bạn</h2>
-              <a href="/#estimator">Sửa</a>
+              <Link href="/#estimator">Sửa</Link>
             </div>
             <div className="summary-row"><span className="muted">Số tiền</span><strong data-testid="summary-amount">{formatVnd(draft.amount)}</strong></div>
             <div className="summary-row"><span className="muted">Kỳ hạn</span><strong>{draft.term} tháng</strong></div>

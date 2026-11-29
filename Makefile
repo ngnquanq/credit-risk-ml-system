@@ -1,4 +1,4 @@
-.PHONY: k8s-target-eks-oss-eso target-eks-oss-render target-eks-oss-put-secrets k8s-target-eks-oss help build-triton build-promoter build-scoring k8s-triton k8s-promoter k8s-scoring k8s-model-buckets k8s-restart cleanup-load-test cleanup-load-test-soft k8s-secrets k8s-cnpg-operator k8s-identity-secrets k8s-identity contracts check k8s-decision-recorder k8s-portals k8s-kafka-ha k8s-ops-db-ha chaos-drill restore-drill
+.PHONY: k8s-target-eks-oss-eso target-eks-oss-render target-eks-oss-put-secrets k8s-target-eks-oss help build-triton build-promoter build-scoring k8s-triton k8s-promoter k8s-scoring k8s-model-buckets k8s-restart cleanup-load-test cleanup-load-test-soft k8s-secrets k8s-cnpg-operator k8s-identity-secrets k8s-identity contracts check k8s-decision-recorder k8s-portals k8s-kafka-ha k8s-ops-db-ha chaos-drill restore-drill k8s-tracing k8s-observability
 
 # Load environment variables from root .env file
 ifneq (,$(wildcard .env))
@@ -548,7 +548,8 @@ k8s-monitoring-clickhouse-user: ## Create the read-only ClickHouse user for the 
 	@echo "ClickHouse user monitoring_reader (read-only on application_mart) and Secret monitoring-clickhouse-reader are in place"
 
 k8s-model-monitoring: ## Deploy the daily model monitoring CronJob (PSI, CSI, shadow comparison, decision mix)
-	kubectl apply -k services/model-lifecycle/monitoring/deploy/
+	kubectl apply -k platform/foundation/observability/monitoring/model-drift/
+	kubectl apply -k services/model-lifecycle/monitoring/deploy-lab/
 
 k8s-feature-registry: build-feast-repo ## Deploy Feast feature registry + Redis online store
 	@echo "Deploying Feast feature registry..."
@@ -578,6 +579,17 @@ k8s-monitoring: ## Deploy Prometheus + Grafana monitoring stack (Grafana admin p
 	@echo "Grafana login: user and password are in $(GRAFANA_ENV_FILE) (source it; the password is not printed)"
 	@echo "Port-forward Prometheus: kubectl port-forward -n monitoring svc/kube-prometheus-stack-prometheus 9090:9090"
 
+k8s-tracing: ## Deploy Jaeger all-in-one and expose OTLP gRPC/HTTP plus the trace UI
+	kubectl create namespace observability --dry-run=client -o yaml | kubectl apply -f -
+	cd platform/foundation/observability/tracing/jaeger && \
+		helm upgrade --install jaeger . -n observability -f values.custom.yaml
+	kubectl apply -f platform/foundation/observability/tracing/jaeger-nodeport-services.yaml
+	@echo "Jaeger deployed (namespace: observability)"
+	@echo "Trace UI: http://localhost:30686 (via Minikube NodePort)"
+
+k8s-observability: k8s-monitoring k8s-tracing k8s-logging ## Deploy the lab logging, metrics and trace backends
+	@echo "Observability backends deployed. Application services export OTLP traces to Jaeger."
+
 k8s-pgbouncer: ## Deploy PgBouncer connection pooler in front of ops-postgres
 	@test -n "$(OPS_DB_PASSWORD)" || (echo "OPS_DB_PASSWORD is required. Copy .env.example to .env or export it." && exit 2)
 	@echo "Deploying PgBouncer..."
@@ -590,17 +602,19 @@ k8s-pgbouncer: ## Deploy PgBouncer connection pooler in front of ops-postgres
 
 k8s-logging: ## Deploy ECK logging stack (Elasticsearch + Kibana + Filebeat)
 	@echo "Deploying ECK logging stack..."
-	kubectl create ns logging || true
+	kubectl create namespace logging --dry-run=client -o yaml | kubectl apply -f -
 	@echo "Installing ECK Operator..."
 	cd platform/foundation/observability/logging/eck-stack && \
 		helm upgrade --install elastic-operator ./eck-operator -n logging --create-namespace
-	@echo "Waiting for ECK Operator to be ready..."
-	@sleep 20
+	kubectl rollout status statefulset/elastic-operator -n logging --timeout=180s
 	@echo "Installing Elasticsearch and Kibana..."
 	cd platform/foundation/observability/logging/eck-stack && \
-		helm upgrade --install elastic-stack ./eck-stack -n logging -f eck-values.custom.yaml || true
+		helm upgrade --install elastic-stack ./eck-stack -n logging -f eck-values.custom.yaml
+	kubectl wait --for=jsonpath='{.status.phase}'=Ready elasticsearch/elasticsearch -n logging --timeout=300s
 	@echo "Deploying Filebeat..."
 	kubectl apply -f platform/foundation/observability/logging/eck-stack/filebeat-manifest.yaml
+	kubectl wait --for=create pod -l beat.k8s.elastic.co/name=filebeat -n logging --timeout=180s
+	kubectl wait --for=condition=Ready pod -l beat.k8s.elastic.co/name=filebeat -n logging --timeout=180s
 	@echo "ECK logging stack deployed (namespace: logging)"
 	@echo "Port-forward Kibana: kubectl port-forward -n logging svc/elastic-stack-eck-kibana-kb-http 5601:5601"
 	@echo "Default password: kubectl get secret elasticsearch-es-elastic-user -n logging -o=jsonpath='{.data.elastic}' | base64 -d"

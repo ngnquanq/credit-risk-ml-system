@@ -9,7 +9,7 @@ const SLOTS = new Set<number>(Object.values(DOCUMENT_SLOTS));
 
 /** Upload policy for a document scanned at the branch; the browser posts the file to storage. */
 export async function requestUpload(slot: number, contentType: string): Promise<UploadTicket> {
-  assertSameOrigin("staff");
+  await assertSameOrigin("staff");
   const session = await requireSession("staff", ["loan_officer"]);
   if (!SLOTS.has(slot) || !CONTENT_TYPES.has(contentType)) throw new Error("Unsupported document");
   return api<UploadTicket>("staff", session, paths.presignedUrl, {
@@ -25,7 +25,7 @@ export type RevealResult = { ok: true; identity: RevealedIdentity } | { ok: fals
  * audits the reason, and never logs the values; the portal only passes them to this one view.
  */
 export async function revealIdentity(applicationId: string, reason: string): Promise<RevealResult> {
-  assertSameOrigin("staff");
+  await assertSameOrigin("staff");
   const session = await requireSession("staff", ["loan_officer", "underwriter"]);
   if (reason.trim().length < 10) return { ok: false, message: "Give a reason of at least 10 characters." };
   try {

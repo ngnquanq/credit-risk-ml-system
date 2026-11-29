@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 async function decide(form: FormData) {
   "use server";
   const session = await requireSession("staff", ["underwriter"]);
-  assertMutation("staff", session, form);
+  await assertMutation("staff", session, form);
   const id = String(form.get("id"));
   try {
     await api("staff", session, paths.reviewDecision(id), {
@@ -28,17 +28,18 @@ async function decide(form: FormData) {
 }
 
 /** Three steps (ADR-0013): evidence first, then the model's explanation, then the decision. */
-export default async function ReviewCase({ params }: { params: { id: string } }) {
+export default async function ReviewCase({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
   const session = await requireSession("staff", ["underwriter"]);
   let application: ApplicationView;
   try {
-    application = await api<ApplicationView>("staff", session, paths.application(params.id));
+    application = await api<ApplicationView>("staff", session, paths.application(id));
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) notFound();
     if (error instanceof ApiError && error.status === 403) redirect("/forbidden");
     throw error;
   }
-  const explanation = await api<ExplanationView>("staff", session, paths.explanation(params.id)).catch(() => null);
+  const explanation = await api<ExplanationView>("staff", session, paths.explanation(id)).catch(() => null);
 
   return (
     <div className="stack">

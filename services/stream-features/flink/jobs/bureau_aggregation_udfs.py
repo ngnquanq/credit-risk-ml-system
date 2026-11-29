@@ -165,31 +165,41 @@ def _transform_bureau_data(bureau: List[Dict[str, Any]], balance: List[Dict[str,
     credit_types = set()
     active_cnt = closed_cnt = bad_debt_cnt = sold_cnt = 0
     overdue_days_sum = 0
+    overdue_days_value_count = 0
     overdue_days_max = None
     overdue_cnt = 0
 
     amt_overdue_sum = 0.0
+    amt_overdue_value_count = 0
     amt_overdue_max = None
     amt_max_overdue_ever = None
     amt_overdue_cnt = 0
 
     prolong_sum = 0
+    prolong_value_count = 0
     prolong_max = None
     prolong_cnt = 0
 
     sum_debt = 0.0
+    sum_debt_value_count = 0
     sum_limit = 0.0
+    sum_limit_value_count = 0
     sum_total_credit = 0.0
+    sum_total_credit_value_count = 0
 
     sum_debt_active = 0.0
+    sum_debt_active_value_count = 0
     sum_limit_active = 0.0
+    sum_limit_active_value_count = 0
     sum_total_credit_active = 0.0
 
     maxed_out_cnt = 0
     high_util_cnt = 0
 
     for rec in bureau:
-        credit_types.add(rec.get('credit_type'))
+        credit_type = rec.get('credit_type')
+        if credit_type is not None:
+            credit_types.add(credit_type)
         status = rec.get('credit_active')
         if status == 'Active':
             active_cnt += 1
@@ -203,14 +213,18 @@ def _transform_bureau_data(bureau: List[Dict[str, Any]], balance: List[Dict[str,
         day_overdue = to_int(rec.get('credit_day_overdue'))
         if day_overdue is not None:
             overdue_days_sum += day_overdue
+            overdue_days_value_count += 1
             overdue_cnt += 1 if day_overdue > 0 else 0
             overdue_days_max = day_overdue if overdue_days_max is None else max(overdue_days_max, day_overdue)
 
-        amt_overdue = to_float(rec.get('amt_credit_sum_overdue')) or 0.0
+        amt_overdue_value = to_float(rec.get('amt_credit_sum_overdue'))
+        amt_overdue = amt_overdue_value or 0.0
         amt_overdue_sum += amt_overdue
+        if amt_overdue_value is not None:
+            amt_overdue_value_count += 1
+            amt_overdue_max = amt_overdue_value if amt_overdue_max is None else max(amt_overdue_max, amt_overdue_value)
         if amt_overdue > 0:
             amt_overdue_cnt += 1
-        amt_overdue_max = amt_overdue if amt_overdue_max is None else max(amt_overdue_max, amt_overdue)
 
         amt_max_overdue = to_float(rec.get('amt_credit_max_overdue'))
         if amt_max_overdue is not None:
@@ -219,21 +233,30 @@ def _transform_bureau_data(bureau: List[Dict[str, Any]], balance: List[Dict[str,
         prolong = to_int(rec.get('cnt_credit_prolong'))
         if prolong is not None:
             prolong_sum += prolong
+            prolong_value_count += 1
             prolong_max = prolong if prolong_max is None else max(prolong_max, prolong)
             if prolong > 0:
                 prolong_cnt += 1
 
-        debt = to_float(rec.get('amt_credit_sum_debt')) or 0.0
-        limit_ = to_float(rec.get('amt_credit_sum_limit')) or 0.0
-        total_credit = to_float(rec.get('amt_credit_sum')) or 0.0
+        debt_value = to_float(rec.get('amt_credit_sum_debt'))
+        limit_value = to_float(rec.get('amt_credit_sum_limit'))
+        total_credit_value = to_float(rec.get('amt_credit_sum'))
+        debt = debt_value or 0.0
+        limit_ = limit_value or 0.0
+        total_credit = total_credit_value or 0.0
         sum_debt += debt
         sum_limit += limit_
         sum_total_credit += total_credit
+        sum_debt_value_count += debt_value is not None
+        sum_limit_value_count += limit_value is not None
+        sum_total_credit_value_count += total_credit_value is not None
 
         if status == 'Active':
             sum_debt_active += debt
             sum_limit_active += limit_
             sum_total_credit_active += total_credit
+            sum_debt_active_value_count += debt_value is not None
+            sum_limit_active_value_count += limit_value is not None
 
         if limit_ is not None and limit_ > 0:
             if debt >= limit_:
@@ -242,9 +265,9 @@ def _transform_bureau_data(bureau: List[Dict[str, Any]], balance: List[Dict[str,
                 high_util_cnt += 1
 
     # Means
-    overdue_days_mean = safe_div(overdue_days_sum, total)
-    amt_overdue_mean = safe_div(amt_overdue_sum, total)
-    prolong_mean = safe_div(prolong_sum, total)
+    overdue_days_mean = safe_div(overdue_days_sum, overdue_days_value_count)
+    amt_overdue_mean = safe_div(amt_overdue_sum, amt_overdue_value_count)
+    prolong_mean = safe_div(prolong_sum, prolong_value_count)
 
     # Ratios (bureau-level)
     bad_debt_ratio = safe_div(bad_debt_cnt, total)
@@ -253,10 +276,19 @@ def _transform_bureau_data(bureau: List[Dict[str, Any]], balance: List[Dict[str,
     overdue_ratio = safe_div(overdue_cnt, total)
     amt_overdue_ratio = safe_div(amt_overdue_cnt, total)
     prolong_ratio = safe_div(prolong_cnt, total)
-    util_ratio = safe_div(sum_debt, sum_limit)
+    util_ratio = safe_div(
+        sum_debt if sum_debt_value_count else None,
+        sum_limit if sum_limit_value_count else None,
+    )
     debt_to_credit_ratio = safe_div(sum_debt, sum_total_credit)
-    overdue_to_credit_ratio = safe_div(amt_overdue_sum, sum_total_credit)
-    active_util_ratio = safe_div(sum_debt_active, sum_limit_active)
+    overdue_to_credit_ratio = safe_div(
+        amt_overdue_sum if amt_overdue_value_count else None,
+        sum_total_credit if sum_total_credit_value_count else None,
+    )
+    active_util_ratio = safe_div(
+        sum_debt_active if sum_debt_active_value_count else None,
+        sum_limit_active if sum_limit_active_value_count else None,
+    )
     maxed_out_ratio = safe_div(maxed_out_cnt, total)
     high_util_ratio = safe_div(high_util_cnt, total)
 
@@ -305,7 +337,11 @@ def _transform_bureau_data(bureau: List[Dict[str, Any]], balance: List[Dict[str,
             entry['latest'] = mb if entry['latest'] is None else max(entry['latest'], mb)
 
     # Roll up per-bureau metrics to client-level
-    bb_count = len(bb_per_bureau)
+    # dbt joins the per-credit balance summary back to every raw bureau row.
+    # Retain that multiplicity so duplicate source rows match the training mart.
+    bb_count = sum(
+        1 for rec in bureau if rec.get('sk_id_bureau') in bb_per_bureau
+    )
     total_months_all = 0
     total_months_on_time = 0
     total_dpd_all = 0
@@ -321,7 +357,10 @@ def _transform_bureau_data(bureau: List[Dict[str, Any]], balance: List[Dict[str,
     count_bureaus_with_severe = 0
     count_bureaus_with_any = 0
 
-    for entry in bb_per_bureau.values():
+    for rec in bureau:
+        entry = bb_per_bureau.get(rec.get('sk_id_bureau'))
+        if entry is None:
+            continue
         tm = entry['total_months']
         on_time = entry['months_on_time']
         dpd_total = entry['dpd_1_30'] + entry['dpd_31_60'] + entry['dpd_61_90'] + entry['dpd_91_120'] + entry['dpd_120_plus']
@@ -371,19 +410,19 @@ def _transform_bureau_data(bureau: List[Dict[str, Any]], balance: List[Dict[str,
         'BUREAU_BAD_DEBT_RATIO': bad_debt_ratio,
         'BUREAU_SOLD_RATIO': sold_ratio,
         'BUREAU_HIGH_RISK_RATIO': high_risk_ratio,
-        'BUREAU_OVERDUE_DAYS_TOTAL': overdue_days_sum,
+        'BUREAU_OVERDUE_DAYS_TOTAL': overdue_days_sum if overdue_days_value_count else None,
         'BUREAU_OVERDUE_DAYS_MEAN': overdue_days_mean,
         'BUREAU_OVERDUE_DAYS_MAX': overdue_days_max,
         'BUREAU_OVERDUE_COUNT': overdue_cnt,
         'BUREAU_OVERDUE_RATIO': overdue_ratio,
-        'BUREAU_AMT_OVERDUE_TOTAL': amt_overdue_sum,
+        'BUREAU_AMT_OVERDUE_TOTAL': amt_overdue_sum if amt_overdue_value_count else None,
         'BUREAU_AMT_OVERDUE_MEAN': amt_overdue_mean,
         'BUREAU_AMT_OVERDUE_MAX': amt_overdue_max,
         # No recorded overdue is 0.0, as in the training dataset (it has no missing values)
         'BUREAU_AMT_MAX_OVERDUE_EVER': amt_max_overdue_ever if amt_max_overdue_ever is not None else 0.0,
         'BUREAU_AMT_OVERDUE_COUNT': amt_overdue_cnt,
         'BUREAU_AMT_OVERDUE_RATIO': amt_overdue_ratio,
-        'BUREAU_PROLONG_TOTAL': prolong_sum,
+        'BUREAU_PROLONG_TOTAL': prolong_sum if prolong_value_count else None,
         'BUREAU_PROLONG_MEAN': prolong_mean,
         'BUREAU_PROLONG_MAX': prolong_max,
         'BUREAU_PROLONG_COUNT': prolong_cnt,

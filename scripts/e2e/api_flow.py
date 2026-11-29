@@ -23,8 +23,39 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-API = os.environ.get("API_URL", "http://127.0.0.1:8000").rstrip("/")
+
+def require_http_url(url: str, label: str) -> str:
+    """Reject non-HTTP schemes before passing externally supplied URLs to urlopen."""
+    try:
+        parsed = urllib.parse.urlsplit(url)
+    except ValueError as exc:
+        raise ValueError(f"{label} must be an HTTP(S) URL") from exc
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        raise ValueError(f"{label} must be an HTTP(S) URL")
+    return url
+
+
+class HTTPOnlyRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Keep a valid HTTP(S) request from redirecting into another URL scheme."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        try:
+            target = urllib.parse.urlsplit(newurl)
+            source = urllib.parse.urlsplit(req.full_url)
+        except ValueError:
+            return None
+        if target.scheme not in {"http", "https"} or not target.netloc:
+            return None
+        if source.scheme == "https" and target.scheme != "https":
+            return None
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+HTTP_OPENER = urllib.request.build_opener(HTTPOnlyRedirectHandler())
+API = require_http_url(os.environ.get("API_URL", "http://127.0.0.1:8000").rstrip("/"), "API_URL")
 UPLOAD_BASE = os.environ.get("UPLOAD_BASE", "").rstrip("/")
+if UPLOAD_BASE:
+    require_http_url(UPLOAD_BASE, "UPLOAD_BASE")
 TOKEN = os.environ["TOKEN"]
 MAX_BYTES = 10 * 1024 * 1024
 results: list[bool] = []
@@ -43,7 +74,7 @@ def call(method: str, path: str, body=None, token: str | None = TOKEN):
     data = json.dumps(body).encode() if body is not None else None
     request = urllib.request.Request(API + path, data=data, method=method, headers=headers)
     try:
-        with urllib.request.urlopen(request, timeout=30) as response:
+        with HTTP_OPENER.open(request, timeout=30) as response:
             raw = response.read()
             return response.status, (json.loads(raw) if raw else None)
     except urllib.error.HTTPError as exc:
@@ -69,14 +100,15 @@ def upload(policy: dict, content: bytes, content_type: str) -> int:
     parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="random.bin"\r\n'
                  f"Content-Type: {content_type}\r\n\r\n".encode() + content + b"\r\n")
     parts.append(f"--{boundary}--\r\n".encode())
-    url = policy["upload_url"]
+    url = require_http_url(policy["upload_url"], "presigned upload URL")
     if UPLOAD_BASE:
         parsed = urllib.parse.urlsplit(url)
-        url = UPLOAD_BASE + parsed.path
+        base = urllib.parse.urlsplit(UPLOAD_BASE)
+        url = parsed._replace(scheme=base.scheme, netloc=base.netloc).geturl()
     request = urllib.request.Request(url, data=b"".join(parts), method="POST",
                                      headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
     try:
-        with urllib.request.urlopen(request, timeout=60) as response:
+        with HTTP_OPENER.open(request, timeout=60) as response:
             return response.status
     except urllib.error.HTTPError as exc:
         return exc.code

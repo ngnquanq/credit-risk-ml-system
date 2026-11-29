@@ -23,6 +23,16 @@ spec:
     processors:
     - add_cloud_metadata: {}
     - add_host_metadata: {}
+    # Application logs are one-line JSON from libs/observability. Decode them into
+    # Elasticsearch fields while preserving plain-text container logs as message.
+    - decode_json_fields:
+        fields: [message]
+        target: crs
+        overwrite_keys: false
+        add_error_key: true
+        when:
+          regexp:
+            message: '^\s*\{'
   daemonSet:
     podTemplate:
       spec:

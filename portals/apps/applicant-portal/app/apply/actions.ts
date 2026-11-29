@@ -20,7 +20,7 @@ const SLOTS = new Set<number>(Object.values(DOCUMENT_SLOTS));
 
 /** Upload policy for one document; the browser then posts the file straight to storage. */
 export async function requestUpload(slot: number, contentType: string): Promise<UploadTicket> {
-  assertSameOrigin("customers");
+  await assertSameOrigin("customers");
   const session = await requireSession("customers", ["applicant"]);
   if (!SLOTS.has(slot) || !CONTENT_TYPES.has(contentType)) throw new Error("Unsupported document");
   return api<UploadTicket>("customers", session, paths.presignedUrl, {
@@ -31,7 +31,7 @@ export async function requestUpload(slot: number, contentType: string): Promise<
 
 /** Attach an uploaded document to an open application (status page, e.g. payslips during review). */
 export async function attachDocument(applicationId: string, slot: number, documentId: string): Promise<void> {
-  assertSameOrigin("customers");
+  await assertSameOrigin("customers");
   const session = await requireSession("customers", ["applicant"]);
   await api("customers", session, paths.documents(applicationId), {
     method: "POST",
@@ -45,7 +45,7 @@ function text(form: FormData, name: string): string {
 
 export async function submitApplication(form: FormData): Promise<void> {
   const session = await requireSession("customers", ["applicant"]);
-  assertMutation("customers", session, form);
+  await assertMutation("customers", session, form);
   // The loan comes from the draft the estimator saved, not from editable form fields.
   const draft = (await readLoanDraft("customers")) ?? DEFAULT_DRAFT;
   const monthlyIncome = Number(text(form, "monthly_income"));

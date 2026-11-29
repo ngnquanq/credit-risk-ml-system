@@ -11,7 +11,7 @@ function text(form: FormData, name: string): string {
 async function submit(form: FormData) {
   "use server";
   const session = await requireSession("staff", ["loan_officer"]);
-  assertMutation("staff", session, form);
+  await assertMutation("staff", session, form);
   const documentIds: Record<string, string> = {};
   for (const slot of Object.values(DOCUMENT_SLOTS)) {
     const id = text(form, `document_id_${slot}`);

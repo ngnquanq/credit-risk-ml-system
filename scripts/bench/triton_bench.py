@@ -14,11 +14,12 @@ With --metrics-url (Triton :8002, blocked by the NetworkPolicy from the kserve n
 nv_gpu_utilization and nv_gpu_memory_used_bytes itself.
 """
 import argparse
+import http.client
 import json
 import re
 import threading
 import time
-import urllib.request
+import urllib.parse
 
 import numpy as np
 import tritonclient.grpc as grpc
@@ -27,14 +28,38 @@ GPU_UTIL = re.compile(r"^nv_gpu_utilization\{[^}]*\}\s+([0-9.eE+-]+)", re.M)
 GPU_MEM = re.compile(r"^nv_gpu_memory_used_bytes\{[^}]*\}\s+([0-9.eE+-]+)", re.M)
 
 
+def bounded_http_get(url, *, timeout, max_bytes):
+    """Fetch a bounded response from a direct HTTP(S) endpoint without redirects."""
+    try:
+        parsed = urllib.parse.urlsplit(url)
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError("metrics endpoint must be a valid HTTP(S) URL") from exc
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username or parsed.password:
+        raise ValueError("metrics endpoint must be a valid HTTP(S) URL without embedded credentials")
+    connection_type = http.client.HTTPSConnection if parsed.scheme == "https" else http.client.HTTPConnection
+    connection = connection_type(parsed.hostname, port, timeout=timeout)
+    target = parsed.path or "/"
+    if parsed.query:
+        target += "?" + parsed.query
+    try:
+        connection.request("GET", target)
+        response = connection.getresponse()
+        if not 200 <= response.status < 300:
+            raise OSError(f"metrics endpoint returned status {response.status}")
+        return response.read(max_bytes)
+    finally:
+        connection.close()
+
+
 def sample_gpu(metrics_url, stop, out):
     while not stop.is_set():
         try:
-            text = urllib.request.urlopen(metrics_url, timeout=2).read().decode()
+            text = bounded_http_get(metrics_url, timeout=2, max_bytes=2 * 1024 * 1024).decode()
             u, m = GPU_UTIL.search(text), GPU_MEM.search(text)
             if u and m:
                 out.append((float(u.group(1)) * 100.0, float(m.group(1)) / 2**20))
-        except OSError:
+        except (OSError, ValueError, http.client.HTTPException):
             pass
         stop.wait(0.5)
 

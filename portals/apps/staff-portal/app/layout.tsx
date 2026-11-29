@@ -1,5 +1,6 @@
 import "@crs/ui/tokens.css";
 import { optionalSession } from "@crs/auth/server";
+import Link from "next/link";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
@@ -36,9 +37,9 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
             </div>
             <nav className="row" aria-label="Main">
               {links.map((l) => (
-                <a key={l.href} href={l.href} style={{ color: "var(--black)", minHeight: 44, display: "flex", alignItems: "center" }}>
+                <Link key={l.href} href={l.href} style={{ color: "var(--black)", minHeight: 44, display: "flex", alignItems: "center" }}>
                   {l.label}
-                </a>
+                </Link>
               ))}
               {session ? <a href="/auth/logout" className="btn">Sign out</a> : null}
             </nav>

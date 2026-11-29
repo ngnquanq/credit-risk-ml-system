@@ -23,6 +23,9 @@ import signal
 from confluent_kafka import Consumer, Producer
 from loguru import logger
 from core.log_setup import setup_logging
+from core.tracing import setup_tracing
+from opentelemetry import trace
+from opentelemetry.propagate import extract
 
 from decisions.dlq import dlq_headers
 from decisions.recorder import DecisionRecorder
@@ -93,6 +96,7 @@ def dispatch(recorder: DecisionRecorder, msg) -> str:
 
 def main() -> None:
     setup_logging("decision-recorder")
+    tracer = setup_tracing("decision-recorder")
     bootstrap = os.getenv("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092")
     security = kafka_client_config()
     consumer = Consumer({
@@ -124,20 +128,34 @@ def main() -> None:
             if msg.error():
                 logger.error(f"Kafka error: {msg.error()}")
                 continue
-            try:
-                result = dispatch(recorder, msg)
-                logger.bind(event="decision_recorded").info(
-                    {"topic": msg.topic(), "partition": msg.partition(), "offset": msg.offset(), "result": result}
-                )
-            except (ValueError, KeyError, json.JSONDecodeError) as exc:
-                # Poison message: park it and move on.
-                producer.produce(
-                    RECORDER_DLQ_TOPIC, key=msg.key(), value=msg.value(), headers=dlq_headers(msg, exc, GROUP_ID)
-                )
-                producer.flush(5)
-                logger.warning(f"Malformed event sent to {RECORDER_DLQ_TOPIC}: {exc}")
-            # Database errors propagate: the offset is not committed and the pod restarts.
-            consumer.commit(message=msg, asynchronous=False)
+            propagation_headers = {
+                key: value.decode("ascii", errors="replace") if isinstance(value, bytes) else str(value)
+                for key, value in (msg.headers() or [])
+                if key in {"traceparent", "tracestate"} and value is not None
+            }
+            parent_context = extract(propagation_headers)
+            with tracer.start_as_current_span(
+                "decision-recorder.process", context=parent_context, record_exception=False, set_status_on_exception=False
+            ) as span:
+                span.set_attribute("messaging.system", "kafka")
+                span.set_attribute("messaging.destination.name", msg.topic())
+                span.set_attribute("messaging.kafka.partition", msg.partition())
+                span.set_attribute("messaging.kafka.offset", msg.offset())
+                try:
+                    result = dispatch(recorder, msg)
+                    logger.bind(event="decision_recorded").info(
+                        {"topic": msg.topic(), "partition": msg.partition(), "offset": msg.offset(), "result": result}
+                    )
+                except (ValueError, KeyError, json.JSONDecodeError) as exc:
+                    # Poison message: park it and move on.
+                    span.set_status(trace.Status(trace.StatusCode.ERROR, "malformed event"))
+                    producer.produce(
+                        RECORDER_DLQ_TOPIC, key=msg.key(), value=msg.value(), headers=dlq_headers(msg, exc, GROUP_ID)
+                    )
+                    producer.flush(5)
+                    logger.warning(f"Malformed event sent to {RECORDER_DLQ_TOPIC}: {exc}")
+                # Database errors propagate: the offset is not committed and the pod restarts.
+                consumer.commit(message=msg, asynchronous=False)
     finally:
         consumer.close()
 

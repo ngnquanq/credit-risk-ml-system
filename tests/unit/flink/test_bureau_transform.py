@@ -5,8 +5,12 @@ no active credit, missing amounts). scripts/parity/bureau_parity.sh compares the
 pin the rules themselves.
 """
 
+import json
 import sys
 import types
+from pathlib import Path
+
+import pytest
 
 
 def _stub_pyflink():
@@ -30,7 +34,10 @@ def _stub_pyflink():
 
 _stub_pyflink()
 
-from flink.jobs.bureau_aggregation_udfs import _transform_bureau_data as transform  # noqa: E402
+from flink.jobs.bureau_aggregation_udfs import (  # noqa: E402
+    _transform_bureau_data as transform,
+    aggregate_bureau_features,
+)
 
 
 def credit(bureau_id=1, active="Closed", credit=1000.0, debt=0.0, limit=0.0, **extra):
@@ -77,7 +84,46 @@ def test_no_recorded_overdue_is_zero_as_in_the_training_dataset():
     assert transform([credit(1, amt_credit_max_overdue=250.0), credit(2, amt_credit_max_overdue=80.0)], [])["BUREAU_AMT_MAX_OVERDUE_EVER"] == 250.0
 
 
+def test_nullable_aggregates_match_dbt_when_every_source_value_is_null():
+    record = credit(
+        1,
+        credit=None,
+        debt=None,
+        limit=None,
+        credit_day_overdue=None,
+        amt_credit_sum_overdue=None,
+        amt_credit_max_overdue=None,
+        cnt_credit_prolong=None,
+    )
+    features = transform([record], [month(1)])
+
+    assert features["BUREAU_OVERDUE_DAYS_TOTAL"] is None
+    assert features["BUREAU_AMT_OVERDUE_TOTAL"] is None
+    assert features["BUREAU_AMT_OVERDUE_MEAN"] is None
+    assert features["BUREAU_AMT_OVERDUE_MAX"] is None
+    assert features["BUREAU_PROLONG_TOTAL"] is None
+    assert features["BUREAU_PROLONG_MEAN"] is None
+    assert features["BUREAU_CREDIT_UTILIZATION_RATIO"] is None
+    assert features["BUREAU_OVERDUE_TO_CREDIT_RATIO"] is None
+
+
 def test_debt_to_credit_ratio_needs_a_credit_amount_and_treats_missing_debt_as_zero():
     assert transform([credit(1, credit=0.0, debt=50.0)], [])["BUREAU_DEBT_TO_CREDIT_RATIO"] is None
     assert transform([credit(1, credit=1000.0, debt=None)], [])["BUREAU_DEBT_TO_CREDIT_RATIO"] == 0.0
     assert transform([credit(1, credit=1000.0, debt=250.0)], [])["BUREAU_DEBT_TO_CREDIT_RATIO"] == 0.25
+
+
+def test_flink_udf_matches_dbt_bureau_golden_with_nulls_and_duplicate_rows():
+    fixture_path = Path(__file__).parent / "fixtures" / "bureau_parity_clickhouse_25_6.json"
+    fixture = json.loads(fixture_path.read_text())
+    result = json.loads(aggregate_bureau_features(json.dumps({
+        "sk_id_curr": fixture["sk_id_curr"],
+        "bureau": fixture["bureau"],
+        "bureau_balance": fixture["bureau_balance"],
+    })))
+
+    assert result["sk_id_curr"] == fixture["sk_id_curr"]
+    assert "error" not in result
+    assert {name: result[name] for name in fixture["expected_features"]} == pytest.approx(
+        fixture["expected_features"]
+    )

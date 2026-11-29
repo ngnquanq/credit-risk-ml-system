@@ -24,6 +24,7 @@ WORKDIR /app
 COPY services/scoring/__init__.py services/scoring/app.py services/scoring/bundles.py services/scoring/config.py \
      services/scoring/engine.py services/scoring/explain.py services/scoring/features.py services/scoring/metrics.py \
      services/scoring/policy.py services/scoring/registry.py services/scoring/routing.py services/scoring/schemas.py \
+     services/scoring/tracing.py \
      services/scoring/triton.py ./scoring/
 COPY libs/preprocessing ./preprocessing
 COPY libs/observability ./observability

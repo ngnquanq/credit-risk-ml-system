@@ -12,9 +12,36 @@ import statistics
 import sys
 import threading
 import time
+import urllib.parse
 import urllib.request
 
 url, seconds, conc, ids = sys.argv[1], float(sys.argv[2]), int(sys.argv[3]), sys.argv[4].split(",")
+try:
+    parsed_url = urllib.parse.urlsplit(url)
+except ValueError as exc:
+    raise SystemExit("scoring URL must be an HTTP(S) URL") from exc
+if parsed_url.scheme not in {"http", "https"} or not parsed_url.netloc:
+    raise SystemExit("scoring URL must be an HTTP(S) URL")
+url = url.rstrip("/")
+
+
+class HTTPOnlyRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Keep scoring requests and redirects on HTTP(S) endpoints."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        try:
+            target = urllib.parse.urlsplit(newurl)
+            source = urllib.parse.urlsplit(req.full_url)
+        except ValueError:
+            return None
+        if target.scheme not in {"http", "https"} or not target.netloc:
+            return None
+        if source.scheme == "https" and target.scheme != "https":
+            return None
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+HTTP_OPENER = urllib.request.build_opener(HTTPOnlyRedirectHandler())
 lat, versions, errors, kinds, lock = [], collections.Counter(), [0], collections.Counter(), threading.Lock()
 
 
@@ -25,7 +52,7 @@ def worker(k):
         req = urllib.request.Request(url + "/v1/score-by-id", data=body, headers={"content-type": "application/json"})
         t = time.perf_counter()
         try:
-            d = json.load(urllib.request.urlopen(req, timeout=5))
+            d = json.load(HTTP_OPENER.open(req, timeout=5))
             mine.append((time.perf_counter() - t) * 1000)
             with lock:
                 versions[str(d.get("model_version"))] += 1
@@ -40,8 +67,8 @@ def worker(k):
 
 
 for _ in range(20):  # warm-up
-    urllib.request.urlopen(urllib.request.Request(url + "/v1/score-by-id", data=json.dumps({"sk_id_curr": ids[0]}).encode(),
-                                                  headers={"content-type": "application/json"}), timeout=5).read()
+    HTTP_OPENER.open(urllib.request.Request(url + "/v1/score-by-id", data=json.dumps({"sk_id_curr": ids[0]}).encode(),
+                                            headers={"content-type": "application/json"}), timeout=5).read()
 stop = time.time() + seconds
 t0 = time.time()
 threads = [threading.Thread(target=worker, args=(k,)) for k in range(conc)]

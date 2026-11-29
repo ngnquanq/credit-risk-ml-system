@@ -11,11 +11,12 @@ Exit code 0 on success whatever the stability status (a shift is a finding, not 
 from __future__ import annotations
 
 import argparse
+from http.client import HTTPConnection, HTTPSConnection
 import json
 import os
 from pathlib import Path
 import sys
-import urllib.request
+from urllib.parse import urlsplit
 
 from loguru import logger
 
@@ -56,9 +57,22 @@ def _clickhouse_reader() -> inputs.ClickHouseInputReader:
 
 
 def _push(url: str, text: str) -> None:
-    request = urllib.request.Request(f"{url.rstrip('/')}/metrics/job/model_monitoring", data=text.encode("utf-8"), method="PUT")
-    request.add_header("Content-Type", "text/plain; version=0.0.4")
-    urllib.request.urlopen(request, timeout=10).close()
+    endpoint = urlsplit(url)
+    if (
+        endpoint.scheme not in {"http", "https"} or not endpoint.hostname
+        or endpoint.username is not None or endpoint.query or endpoint.fragment
+    ):
+        raise ValueError("Pushgateway URL must be an HTTP(S) base URL without credentials, query or fragment")
+    connection_type = HTTPSConnection if endpoint.scheme == "https" else HTTPConnection
+    connection = connection_type(endpoint.hostname, port=endpoint.port, timeout=10)
+    path = f"{endpoint.path.rstrip('/')}/metrics/job/model_monitoring"
+    try:
+        connection.request("PUT", path, body=text.encode("utf-8"), headers={"Content-Type": "text/plain; version=0.0.4"})
+        with connection.getresponse() as response:
+            if not 200 <= response.status < 300:
+                raise OSError(f"Pushgateway returned HTTP {response.status}")
+    finally:
+        connection.close()
 
 
 def run(args: argparse.Namespace, store=None, reader=None, raw_events=None) -> dict:

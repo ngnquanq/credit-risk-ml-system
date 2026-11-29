@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 async function propose(form: FormData) {
   "use server";
   const session = await requireSession("staff", ["risk_manager"]);
-  assertMutation("staff", session, form);
+  await assertMutation("staff", session, form);
   await api("staff", session, paths.policyChanges, {
     method: "POST",
     body: JSON.stringify({
@@ -23,7 +23,7 @@ async function propose(form: FormData) {
 async function decide(form: FormData) {
   "use server";
   const session = await requireSession("staff", ["risk_manager"]);
-  assertMutation("staff", session, form);
+  await assertMutation("staff", session, form);
   try {
     await api("staff", session, paths.policyDecision(Number(form.get("id"))), {
       method: "POST",

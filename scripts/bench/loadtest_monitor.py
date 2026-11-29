@@ -9,11 +9,12 @@ OOMKilled or Evicted. Touch OUT.stop to end it.
   OUT=~/crs-logs/lt/monitor.jsonl INTERVAL=30 python3 loadtest_monitor.py
 """
 import json
+import http.client
 import os
 import re
 import subprocess
 import time
-import urllib.request
+import urllib.parse
 
 OUT = os.path.expanduser(os.environ.get("OUT", "~/crs-logs/lt/monitor.jsonl"))
 INTERVAL = int(os.environ.get("INTERVAL", "30"))
@@ -40,6 +41,30 @@ for j in g("/jobs/overview")["jobs"]:
                  "latest_duration_ms": ((c.get("latest") or {}).get("completed") or {}).get("end_to_end_duration")}
 print(json.dumps(out))
 """
+
+
+def bounded_http_get(url, *, timeout, max_bytes):
+    """Read a bounded response from a direct HTTP(S) endpoint without redirects."""
+    try:
+        parsed = urllib.parse.urlsplit(url)
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError("endpoint must be a valid HTTP(S) URL") from exc
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username or parsed.password:
+        raise ValueError("endpoint must be a valid HTTP(S) URL without embedded credentials")
+    connection_type = http.client.HTTPSConnection if parsed.scheme == "https" else http.client.HTTPConnection
+    connection = connection_type(parsed.hostname, port, timeout=timeout)
+    target = parsed.path or "/"
+    if parsed.query:
+        target += "?" + parsed.query
+    try:
+        connection.request("GET", target)
+        response = connection.getresponse()
+        if not 200 <= response.status < 300:
+            raise OSError(f"HTTP endpoint returned status {response.status}")
+        return response.read(max_bytes)
+    finally:
+        connection.close()
 
 
 def sh(*cmd, inp=None, timeout=40):
@@ -93,7 +118,7 @@ def main():
         base_restarts = base_restarts or restarts
         try:
             t = time.time()
-            urllib.request.urlopen("http://127.0.0.1:8888", timeout=8).read(200)
+            bounded_http_get("http://127.0.0.1:8888", timeout=8, max_bytes=200)
             searx_ms = round((time.time() - t) * 1000)
         except Exception:  # noqa: BLE001
             searx_ms = -1

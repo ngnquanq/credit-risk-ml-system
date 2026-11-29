@@ -32,17 +32,19 @@ export const sessionCookieOptions = {
 /** The current session or null, without redirecting (layouts, error pages). */
 export async function optionalSession(realm: Realm): Promise<Session | null> {
   const { store } = portal(realm);
-  return store.get(cookies().get(SESSION_COOKIE)?.value);
+  const cookieStore = await cookies();
+  return store.get(cookieStore.get(SESSION_COOKIE)?.value);
 }
 
 /** For server components and server actions. Redirects to sign-in, or to /forbidden when no role matches. */
 export async function requireSession(realm: Realm, roles?: string[]): Promise<Session> {
   const { config, store } = portal(realm);
-  const id = cookies().get(SESSION_COOKIE)?.value;
+  const cookieStore = await cookies();
+  const id = cookieStore.get(SESSION_COOKIE)?.value;
   const current = await store.get(id);
   const session = current && id ? await refreshIfNeeded(config, store, id, current) : null;
   if (!session) {
-    const path = headers().get("x-pathname") ?? "/";
+    const path = (await headers()).get("x-pathname") ?? "/";
     redirect(`/auth/login?returnTo=${encodeURIComponent(path)}`);
   }
   if (roles && !roles.some((r) => session.roles.includes(r))) redirect("/forbidden");
@@ -50,22 +52,23 @@ export async function requireSession(realm: Realm, roles?: string[]): Promise<Se
 }
 
 /** Server actions called from client components (no form, so no CSRF field): Origin must be ours. */
-export function assertSameOrigin(realm: Realm): void {
+export async function assertSameOrigin(realm: Realm): Promise<void> {
   const { config } = portal(realm);
-  if (headers().get("origin") !== config.baseUrl) throw new Error("Request rejected: foreign origin");
+  if ((await headers()).get("origin") !== config.baseUrl) throw new Error("Request rejected: foreign origin");
 }
 
 /** Estimator draft behind an httpOnly cookie (ADR-0014: amounts stay out of URLs). */
 export async function saveLoanDraft(realm: Realm, draft: LoanDraft): Promise<void> {
   const { drafts } = portal(realm);
-  const id = await drafts.save(draft, cookies().get(DRAFT_COOKIE)?.value);
-  cookies().set(DRAFT_COOKIE, id, { ...sessionCookieOptions, maxAge: 1800 });
+  const cookieStore = await cookies();
+  const id = await drafts.save(draft, cookieStore.get(DRAFT_COOKIE)?.value);
+  cookieStore.set(DRAFT_COOKIE, id, { ...sessionCookieOptions, maxAge: 1800 });
 }
 
 /** Read (and consume the flash message of) the draft; null when there is none. */
 export async function readLoanDraft(realm: Realm): Promise<LoanDraft | null> {
   const { drafts } = portal(realm);
-  const id = cookies().get(DRAFT_COOKIE)?.value;
+  const id = (await cookies()).get(DRAFT_COOKIE)?.value;
   const draft = await drafts.get(id);
   if (draft?.flash && id) await drafts.save({ amount: draft.amount, term: draft.term }, id);
   return draft;
@@ -74,14 +77,15 @@ export async function readLoanDraft(realm: Realm): Promise<LoanDraft | null> {
 /** After a successful submission. Server actions and route handlers only (cookies are read-only in pages). */
 export async function clearLoanDraft(realm: Realm): Promise<void> {
   const { drafts } = portal(realm);
-  await drafts.clear(cookies().get(DRAFT_COOKIE)?.value);
-  cookies().delete(DRAFT_COOKIE);
+  const cookieStore = await cookies();
+  await drafts.clear(cookieStore.get(DRAFT_COOKIE)?.value);
+  cookieStore.delete(DRAFT_COOKIE);
 }
 
 /** Server actions call this first: CSRF token plus Origin check (E12 AC2). */
-export function assertMutation(realm: Realm, session: Session, form: FormData): void {
+export async function assertMutation(realm: Realm, session: Session, form: FormData): Promise<void> {
   const { config } = portal(realm);
-  if (!verifyMutation(session, form.get(CSRF_FIELD), headers().get("origin"), config.baseUrl)) {
+  if (!verifyMutation(session, form.get(CSRF_FIELD), (await headers()).get("origin"), config.baseUrl)) {
     throw new Error("Request rejected: invalid CSRF token or origin");
   }
 }

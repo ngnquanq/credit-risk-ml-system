@@ -25,11 +25,8 @@ data:
   FEAST_TS_FIELD_DWH: "ts"
 
   # Micro-batching configuration for Redis writes
-  FEAST_BATCH_SIZE: "200"          # Batch 200 messages before flushing
-  FEAST_BATCH_TIMEOUT_MS: "300"    # Or flush after 300ms timeout
-
-  # Worker thread pool size for parallel message processing
-  FEAST_MAX_WORKERS: "20"          # 20 workers per pod for I/O-bound queueing
+  FEAST_BATCH_SIZE: "200"          # Maximum records fetched per poll
+  FEAST_BATCH_TIMEOUT_MS: "300"    # Maximum wait for a poll when idle
 
   # Feature readiness notification topic
   FEAST_TOPIC_READY_FEATURE: "set-by-kustomize"

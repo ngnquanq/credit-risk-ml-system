@@ -62,10 +62,16 @@ def mock_workflow():
 
 
 def _install_otel_fastapi_stub():
+    import opentelemetry
+
     instrumentation = sys.modules.get("opentelemetry.instrumentation")
     if instrumentation is None:
         instrumentation = types.ModuleType("opentelemetry.instrumentation")
         sys.modules["opentelemetry.instrumentation"] = instrumentation
+    # mock.patch walks attributes, not sys.modules: without the instrumentation package installed (CI) the parent
+    # package must expose the stub as an attribute, otherwise patch("opentelemetry.instrumentation...") fails.
+    if not hasattr(opentelemetry, "instrumentation"):
+        opentelemetry.instrumentation = instrumentation
 
     fastapi_mod = types.ModuleType("opentelemetry.instrumentation.fastapi")
     fastapi_mod.FastAPIInstrumentor = MagicMock()

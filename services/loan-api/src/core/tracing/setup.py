@@ -23,8 +23,9 @@ def setup_tracing(service_name: str, sampling_rate: float = 0.1):
     Returns:
         Tracer instance
     """
-    # Get Jaeger endpoint from env or use default
+    # Use standard OpenTelemetry environment overrides, with the local endpoint as a dev fallback.
     endpoint = os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT", "localhost:30317")
+    service_name = os.getenv("OTEL_SERVICE_NAME", service_name)
 
     # Create resource with service name
     resource = Resource(attributes={

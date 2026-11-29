@@ -24,6 +24,8 @@ from typing import Any, Optional
 from fastapi import FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 from loguru import logger
+from opentelemetry import trace
+from opentelemetry.propagate import extract
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 from scoring import metrics
@@ -36,6 +38,8 @@ from scoring.registry import ModelRegistry
 from scoring.routing import RoutingWatcher
 from scoring.schemas import ScoreByIdRequest, ScoreRequest, ScoreResponse
 from scoring.triton import TritonScorer
+
+tracer = trace.get_tracer("scoring")
 
 
 def _cloudevent_response(data: dict, sk_id_curr: str) -> JSONResponse:
@@ -50,6 +54,12 @@ def _cloudevent_response(data: dict, sk_id_curr: str) -> JSONResponse:
             "ce-subject": sk_id_curr,
         },
     )
+
+
+def _trace_context(request: Request):
+    """Extract only W3C trace identifiers; baggage can carry user supplied data."""
+    headers = {key: request.headers[key] for key in ("traceparent", "tracestate") if key in request.headers}
+    return extract(headers)
 
 
 def create_app(
@@ -125,20 +135,28 @@ def create_app(
         return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
     @app.post("/v1/score")
-    async def score(req: ScoreRequest) -> dict:
-        event = await engine.decide(req.features, "direct")
-        resp = ScoreResponse(
-            probability=event.get("probability"),
-            band=event["band"],
-            status=event["status"],
-            reasons=event["reasons"],
-            reason_codes=event["reason_codes"],
-            bands=event["bands"],
-            model_name=event["model"],
-            model_version=event["model_version"],
-        )
-        logger.info("Direct score", event="scoring.direct", user_id=req.user_id, band=event["band"])
-        return resp.model_dump()
+    async def score(req: ScoreRequest, request: Request) -> dict:
+        with tracer.start_as_current_span(
+            "scoring.inference", context=_trace_context(request), record_exception=False, set_status_on_exception=False
+        ) as span:
+            span.set_attribute("scoring.operation", "direct")
+            try:
+                event = await engine.decide(req.features, "direct")
+            except Exception:
+                span.set_status(trace.Status(trace.StatusCode.ERROR))
+                raise
+            resp = ScoreResponse(
+                probability=event.get("probability"),
+                band=event["band"],
+                status=event["status"],
+                reasons=event["reasons"],
+                reason_codes=event["reason_codes"],
+                bands=event["bands"],
+                model_name=event["model"],
+                model_version=event["model_version"],
+            )
+            logger.info("Direct score", event="scoring.direct", user_id=req.user_id, band=event["band"])
+            return resp.model_dump()
 
     @app.post("/v1/score-by-id")
     async def score_by_id(request: Request):
@@ -158,17 +176,25 @@ def create_app(
             metrics.REQUESTS.labels(outcome="invalid").inc()
             return JSONResponse(status_code=422, content={"detail": f"Validation error: {exc}"})
         sk_id_curr = str(req.sk_id_curr)
-        event, timings = await engine.decide_by_id(sk_id_curr, request.headers.get("ce-id"))
-        response = _cloudevent_response(event, sk_id_curr)
-        logger.info(
-            "score-by-id timing",
-            event="scoring.timing",
-            sk_id_curr=sk_id_curr,
-            body_bytes=len(raw_body),
-            total_ms=round((time.perf_counter() - started) * 1000, 3),
-            **timings,
-        )
-        return response
+        with tracer.start_as_current_span(
+            "scoring.inference", context=_trace_context(request), record_exception=False, set_status_on_exception=False
+        ) as span:
+            span.set_attribute("scoring.operation", "by_id")
+            try:
+                event, timings = await engine.decide_by_id(sk_id_curr, request.headers.get("ce-id"))
+            except Exception:
+                span.set_status(trace.Status(trace.StatusCode.ERROR))
+                raise
+            response = _cloudevent_response(event, sk_id_curr)
+            logger.info(
+                "score-by-id timing",
+                event="scoring.timing",
+                sk_id_curr=sk_id_curr,
+                body_bytes=len(raw_body),
+                total_ms=round((time.perf_counter() - started) * 1000, 3),
+                **timings,
+            )
+            return response
 
     return app
 
@@ -176,7 +202,9 @@ def create_app(
 def build_app() -> FastAPI:
     """Factory for uvicorn (``--factory``): configures logging, then wires the real clients."""
     from observability import configure_logging
+    from scoring.tracing import configure_tracing
 
     settings = ScoringSettings()
     configure_logging(service="scoring", component="inference", level=settings.log_level, fmt=settings.log_format)
+    configure_tracing("scoring")
     return create_app(settings)

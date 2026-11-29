@@ -19,7 +19,7 @@ const show = (v: number | null | undefined, suffix = "") => (v == null ? "–" :
 async function addNote(form: FormData) {
   "use server";
   const session = await requireSession("staff", ["loan_officer"]);
-  assertMutation("staff", session, form);
+  await assertMutation("staff", session, form);
   const id = String(form.get("id"));
   await api("staff", session, `${paths.application(id)}/notes`, {
     method: "POST",
@@ -35,21 +35,22 @@ const DOCUMENT_LABEL = new Map([
 ]);
 
 /** Loan officer case view (ADR-0013): internal factors for the customer being served, plain reasons, no score. */
-export default async function CaseView({ params }: { params: { id: string } }) {
+export default async function CaseView({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
   const session = await requireSession("staff", ["loan_officer"]);
   let decision: DecisionView;
   let application: ApplicationView;
   try {
     [decision, application] = await Promise.all([
-      api<DecisionView>("staff", session, paths.decision(params.id)),
-      api<ApplicationView>("staff", session, paths.application(params.id)),
+      api<DecisionView>("staff", session, paths.decision(id)),
+      api<ApplicationView>("staff", session, paths.application(id)),
     ]);
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) notFound();
     if (error instanceof ApiError && error.status === 403) redirect("/forbidden");
     throw error;
   }
-  const profile = await api<CustomerProfile>("staff", session, `${paths.application(params.id)}/customer-profile`).catch(
+  const profile = await api<CustomerProfile>("staff", session, `${paths.application(id)}/customer-profile`).catch(
     () => null,
   );
 
