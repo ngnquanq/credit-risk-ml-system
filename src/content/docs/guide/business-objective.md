@@ -1,23 +1,12 @@
 ---
 title: Business objective
-description: Draft page that keeps only the README heading; content is being rewritten.
-sidebar:
-  badge:
-    text: draft
-    variant: default
+description: Current project guide for business objective.
 ---
 
-:::note[Draft: heading only]
-This page keeps the heading from the project README. The README's detail is out of date because the flow is changing (portals, identity, audit, explainability), so the content will be rewritten and reviewed before it is filled in.
-:::
+The platform demonstrates an auditable loan-decision path: authenticated application intake, feature construction, model scoring, a recorded outcome, and human review when the system cannot safely decide. It is a portfolio-grade prototype measured on one lab host, not a production SLA.
 
-## Planned scope
+## Related pages
 
-- The problem with manual credit assessment
-- The proposed solution: an automated, explainable decision
-- Key goals: speed, consistency, scalability, transparency, operational readiness
-
-## Current pages on this topic
-
-- [Business outcomes (current)](/credit-risk-ml-system/delivery/business-outcomes/)
-- [Epics](/credit-risk-ml-system/delivery/epics/)
+- [Business outcomes](/credit-risk-ml-system/delivery/business-outcomes/)
+- [Product epics](/credit-risk-ml-system/delivery/epics/)
+- [Architecture overview](/credit-risk-ml-system/architecture/at-a-glance/)

@@ -9,11 +9,11 @@ This branch holds only the documentation website for [credit-risk-ml-system](htt
 
 | Path | What |
 |---|---|
-| `scripts/sync-docs.mjs` | `PAGES`: which files from `docs/` become which site pages (52 today: ADRs, handoffs, security, runbooks, C4 reference). It also rewrites links, copies images and turns Mermaid fences into diagrams. |
-| `scripts/make-guide-stubs.py` | Writes the 27 heading-only pages under `src/content/docs/guide/` that mirror the project README's table of contents. The README's detail is out of date, so only its headings are kept until it is reviewed. |
-| `src/content/docs/architecture/` | The hand-drawn, readable C4 pages (at a glance, levels 1 to 3, runtime flows, deployment). Each starts with a small Mermaid map and offers the full generated view behind an **Expand** button |
+| `scripts/sync-docs.mjs` | `PAGES`: maps committed `docs/` sources to site pages, including current ADRs, architecture, handoffs, security and runbooks. It rewrites links, copies images and turns Mermaid fences into diagrams. |
+| `src/content/docs/guide/` | Reader-oriented guides for setup, local development, operations, testing and the Minikube lab flow. Their claims link to the committed project documentation. |
+| `src/content/docs/architecture/` | Readable architecture pages, including the current Triton serving path, readiness and decision recording, C4 views, runtime flows, environments and deployment. |
 | `src/components/Zoom.astro` | A generated diagram, fitted to the page, enlarged on click |
-| `src/content/docs/` | Pages that exist only on the site: the home page, the technical report and the references |
+| `src/content/docs/` | Site-authored overview and guide pages plus the technical report and references |
 | `src/styles/theme.css` | Colors, fonts, tables, diagrams |
 | `astro.config.mjs` | Sidebar, site settings, Mermaid rendering |
 | `CITATION.cff` | Citation metadata. GitHub shows "Cite this repository" only when this file is on the default branch. |

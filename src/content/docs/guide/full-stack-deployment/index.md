@@ -1,30 +1,36 @@
 ---
 title: Full stack deployment
-description: Draft page that keeps only the README heading; content is being rewritten.
-sidebar:
-  badge:
-    text: draft
-    variant: default
+description: Current Minikube lab workflow, test environment targets, and their operational limits.
 ---
 
-:::note[Draft: heading only]
-This page keeps the heading from the project README. The README's detail is out of date because the flow is changing (portals, identity, audit, explainability), so the content will be rewritten and reviewed before it is filled in.
-:::
+The platform has a complete lab workflow and a separate scripted test-environment workflow. They are related but not interchangeable: the test-environment targets provision Minikube plus an AWS Emulator, apply one of the deployment target overlays, and run explicit checks. Start with the runbook for that supported path. For the hands-on lab, use the Make targets in order and inspect their descriptions before running them.
 
-## Planned scope
+## Test environment (recommended repeatable path)
 
-- Nine phases from an empty machine to a running platform, with the checks after each phase
+```bash
+make test-env-up TARGET=eks-oss
+make test-env-e2e
+make test-env-status
+make test-env-down
+```
 
-## Current pages on this topic
+The second target requires the Flink jobs to have been submitted; the scripts do not submit them. `TARGET=aws-managed` is available when its Terraform and platform target directories exist. The emulator is disposable and does not validate all AWS controls or production performance.
 
-- [Deployment view (C4)](/credit-risk-ml-system/architecture/c4/deployment/)
-- [Deployment reference](/credit-risk-ml-system/architecture/reference/deployment/)
-- [Phase 1 · Cluster](/credit-risk-ml-system/guide/full-stack-deployment/phase-1-cluster/)
-- [Phase 2 · Build application images](/credit-risk-ml-system/guide/full-stack-deployment/phase-2-build-images/)
-- [Phase 3 · Core data platform](/credit-risk-ml-system/guide/full-stack-deployment/phase-3-core-data-platform/)
-- [Phase 4 · Stream processing](/credit-risk-ml-system/guide/full-stack-deployment/phase-4-stream-processing/)
-- [Phase 5 · Data warehouse load](/credit-risk-ml-system/guide/full-stack-deployment/phase-5-warehouse-load/)
-- [Phase 6 · ML platform](/credit-risk-ml-system/guide/full-stack-deployment/phase-6-ml-platform/)
-- [Phase 7 · Training infrastructure](/credit-risk-ml-system/guide/full-stack-deployment/phase-7-training-infrastructure/)
-- [Phase 8 · Observability (optional)](/credit-risk-ml-system/guide/full-stack-deployment/phase-8-observability/)
-- [Phase 9 · Port forwards](/credit-risk-ml-system/guide/full-stack-deployment/phase-9-port-forwards/)
+## Lab cluster path
+
+The repository README documents the lab sequence: start Minikube, build service images, bring up core storage and event components, start stream jobs, load warehouse data, configure ML/model serving, and optionally add training, observability and port forwards. Exact Make target names and prerequisites can change with the repository; use `make help` and `make -n <target>` before applying a stage.
+
+## Guides
+
+- [Test environment runbook](/credit-risk-ml-system/ops/test-environment-runbook/)
+- [Environment matrix](/credit-risk-ml-system/architecture/environments/)
+- [Deployment view](/credit-risk-ml-system/architecture/c4/deployment/)
+- [Cluster](/credit-risk-ml-system/guide/full-stack-deployment/phase-1-cluster/)
+- [Build application images](/credit-risk-ml-system/guide/full-stack-deployment/phase-2-build-images/)
+- [Core data platform](/credit-risk-ml-system/guide/full-stack-deployment/phase-3-core-data-platform/)
+- [Stream processing](/credit-risk-ml-system/guide/full-stack-deployment/phase-4-stream-processing/)
+- [Warehouse load](/credit-risk-ml-system/guide/full-stack-deployment/phase-5-warehouse-load/)
+- [ML platform and model serving](/credit-risk-ml-system/guide/full-stack-deployment/phase-6-ml-platform/)
+- [Training infrastructure](/credit-risk-ml-system/guide/full-stack-deployment/phase-7-training-infrastructure/)
+- [Observability](/credit-risk-ml-system/guide/full-stack-deployment/phase-8-observability/)
+- [Port forwards](/credit-risk-ml-system/guide/full-stack-deployment/phase-9-port-forwards/)

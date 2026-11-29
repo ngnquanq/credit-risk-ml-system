@@ -1,20 +1,12 @@
 ---
 title: Testing
-description: Draft page that keeps only the README heading; content is being rewritten.
-sidebar:
-  badge:
-    text: draft
-    variant: default
+description: Current project guide for testing.
 ---
 
-:::note[Draft: heading only]
-This page keeps the heading from the project README. The README's detail is out of date because the flow is changing (portals, identity, audit, explainability), so the content will be rewritten and reviewed before it is filled in.
-:::
+`make check` is the repository-wide quality entry point for linting, import boundaries, unit/integration checks and contract drift. Integration tests use in-memory SQLite and do not require the infrastructure stack. Portal auth tests and the local end-to-end journey suite have their own pnpm commands. The test-environment E2E path is documented separately.
 
-## Planned scope
+## Related pages
 
-- Unit and integration tests, load tests, and the coverage gates in CI
-
-## Current pages on this topic
-
-- [Release checklist](/credit-risk-ml-system/ops/release-checklist/)
+- [Test environment runbook](/credit-risk-ml-system/ops/test-environment-runbook/)
+- [E16 UAT and release](/credit-risk-ml-system/ops/e16-uat-release/)
+- [Repository testing instructions on GitHub](https://github.com/ngnquanq/credit-risk-ml-system#testing)

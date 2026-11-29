@@ -1,20 +1,12 @@
 ---
 title: Verify end to end
-description: Draft page that keeps only the README heading; content is being rewritten.
-sidebar:
-  badge:
-    text: draft
-    variant: default
+description: Current project guide for verify end to end.
 ---
 
-:::note[Draft: heading only]
-This page keeps the heading from the project README. The README's detail is out of date because the flow is changing (portals, identity, audit, explainability), so the content will be rewritten and reviewed before it is filled in.
-:::
+The full test-environment check uses `make test-env-e2e`: it exercises authenticated API submission and verifies identity, readiness, dead-letter, PII and Triton behavior. Check `make test-env-status` first. The runbook lists the checks, expected conditions and cases the emulator cannot prove.
 
-## Planned scope
+## Related pages
 
-- Check health, submit a test application, confirm the change event, read the status
-
-## Current pages on this topic
-
-- [Runtime flows](/credit-risk-ml-system/architecture/c4/flows/)
+- [Test environment runbook](/credit-risk-ml-system/ops/test-environment-runbook/)
+- [E3 · Exactly-once readiness](/credit-risk-ml-system/delivery/e3-readiness/)
+- [E5 · Decision delivery](/credit-risk-ml-system/delivery/e5-decision-delivery/)

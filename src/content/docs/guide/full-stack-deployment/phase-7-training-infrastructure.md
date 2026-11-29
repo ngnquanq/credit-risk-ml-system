@@ -1,20 +1,12 @@
 ---
-title: Phase 7 · Training infrastructure
-description: Draft page that keeps only the README heading; content is being rewritten.
-sidebar:
-  badge:
-    text: draft
-    variant: default
+title: Training infrastructure
+description: Lab deployment notes for training infrastructure.
 ---
 
-:::note[Draft: heading only]
-This page keeps the heading from the project README. The README's detail is out of date because the flow is changing (portals, identity, audit, explainability), so the content will be rewritten and reviewed before it is filled in.
-:::
+Kubeflow and Ray are optional lab infrastructure (`make k8s-kubeflow k8s-ray`), not prerequisites for the documented model-only quick start. The lifecycle service owns training, validation and model registration. Promotion is gated and requires an explicit review approval.
 
-## Planned scope
+## Related pages
 
-- Steps, expected pods and checks for this phase
-
-## Current pages on this topic
-
-- [Full stack deployment](/credit-risk-ml-system/guide/full-stack-deployment/)
+- [Full stack deployment overview](/credit-risk-ml-system/guide/full-stack-deployment/)
+- [Test environment runbook](/credit-risk-ml-system/ops/test-environment-runbook/)
+- [Deployment architecture](/credit-risk-ml-system/architecture/c4/deployment/)

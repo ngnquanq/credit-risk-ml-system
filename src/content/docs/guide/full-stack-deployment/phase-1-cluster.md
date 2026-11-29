@@ -1,20 +1,12 @@
 ---
-title: Phase 1 · Cluster
-description: Draft page that keeps only the README heading; content is being rewritten.
-sidebar:
-  badge:
-    text: draft
-    variant: default
+title: Cluster
+description: Lab deployment notes for cluster.
 ---
 
-:::note[Draft: heading only]
-This page keeps the heading from the project README. The README's detail is out of date because the flow is changing (portals, identity, audit, explainability), so the content will be rewritten and reviewed before it is filled in.
-:::
+The lab starts the `mlops` Minikube profile and its baseline ingress, metrics-server, storage and networking components. Resource defaults are set in the Makefile. For the emulator-backed test environment, use `make test-env-up TARGET=eks-oss`, which owns cluster startup and provisioning.
 
-## Planned scope
+## Related pages
 
-- Steps, expected pods and checks for this phase
-
-## Current pages on this topic
-
-- [Full stack deployment](/credit-risk-ml-system/guide/full-stack-deployment/)
+- [Full stack deployment overview](/credit-risk-ml-system/guide/full-stack-deployment/)
+- [Test environment runbook](/credit-risk-ml-system/ops/test-environment-runbook/)
+- [Deployment architecture](/credit-risk-ml-system/architecture/c4/deployment/)

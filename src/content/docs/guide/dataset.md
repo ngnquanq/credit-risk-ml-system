@@ -1,20 +1,12 @@
 ---
 title: Dataset
-description: Draft page that keeps only the README heading; content is being rewritten.
-sidebar:
-  badge:
-    text: draft
-    variant: default
+description: Current project guide for dataset.
 ---
 
-:::note[Draft: heading only]
-This page keeps the heading from the project README. The README's detail is out of date because the flow is changing (portals, identity, audit, explainability), so the content will be rewritten and reviewed before it is filled in.
-:::
+The project uses Home Credit Default Risk, including the `application_train` label table and related bureau/history sources. Raw data is excluded from the repository and must be obtained under Kaggle’s terms. The documentation describes the target, tables and feature definitions; model metrics are not equivalent to prospective lending performance.
 
-## Planned scope
-
-- The source data, its tables and how they relate
-
-## Current pages on this topic
+## Related pages
 
 - [Data definition](/credit-risk-ml-system/ml/data-definition/)
+- [Home Credit Default Risk on Kaggle](https://www.kaggle.com/competitions/home-credit-default-risk)
+- [Technical report](/credit-risk-ml-system/report/)

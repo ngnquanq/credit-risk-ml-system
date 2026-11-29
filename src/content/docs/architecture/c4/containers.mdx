@@ -11,17 +11,19 @@ Level 2 opens the box. A container here is something that runs on its own: a ser
 ## Map by plane
 
 <pre class="mermaid">{`flowchart LR
-  P[Portals] --> API[Loan API] --> DB[(Database)] --> FE["Change capture<br/>and features"] --> SC["Feature store<br/>and scoring"] --> REC["Decision<br/>recorder"]
+  P[Portals] --> API[Loan API] --> DB[(PostgreSQL)] --> CDC[Debezium] --> K[[Kafka]]
+  K --> FE["Flink and query<br/>consumers"] --> FS["Feast + Redis<br/>readiness"]
+  FS -->|3/3| SC[Scoring service] --> TR[Triton FIL] -->|hc.scoring| REC[Decision recorder]
   ID[Sign-in] -.-> P
   API --> AUD[(Audit trail)]
   WH[(Warehouse)] --> FE
   WH --> ML["Model<br/>lifecycle"]
-  ML -->|promoted model| SC
+  ML -->|immutable bundle + routing| TR
   REC --> DB
   classDef added fill:#fdecee,stroke:#c8102e,color:#111;
   class P,ID,AUD,REC added;`}</pre>
 
-Red boxes were added by the release-readiness work (sign-in, portals, audit, decision recorder). The rest is the original pipeline. Monitoring and logging sit beside every plane and are left out to keep the map readable.
+The map shows the current event path. Readiness coordination emits `hc.feature_ready` once when all three feature groups arrive, or `hc.feature_timeout` when they do not arrive before the hard timeout. The recorder makes the automated decision idempotent and sends failures to dead-letter topics. Shared observability components sit beside the service planes.
 
 ## Zoom into one plane
 
@@ -45,11 +47,11 @@ Each tab gives one sentence and the full generated view. Click a view to enlarge
     <Zoom src="L2-4-Warehouse.svg" alt="Warehouse plane" caption="Warehouse plane" />
   </TabItem>
   <TabItem label="Models">
-    Models are trained, registered, and promoted to serving; promotion builds a new serving image and re-points the scoring pipeline.
+    Models are trained, registered, and promoted as immutable bundles; Triton loads explicit model versions and scoring routing selects the approved version.
     <Zoom src="L2-5-Model-Lifecycle.svg" alt="Model lifecycle plane" caption="Model lifecycle plane" />
   </TabItem>
   <TabItem label="Ops">
-    Metrics, dashboards and logs for the whole cluster.
+    Prometheus metrics, Grafana dashboards and centralized logs; model monitoring also checks PSI/CSI, shadow comparison and decision mix.
     <Zoom src="L2-6-Ops.svg" alt="Operations plane" caption="Operations plane" />
   </TabItem>
   <TabItem label="Kafka">

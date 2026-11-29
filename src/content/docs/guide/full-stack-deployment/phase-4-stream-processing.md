@@ -1,20 +1,12 @@
 ---
-title: Phase 4 · Stream processing
-description: Draft page that keeps only the README heading; content is being rewritten.
-sidebar:
-  badge:
-    text: draft
-    variant: default
+title: Stream processing
+description: Lab deployment notes for stream processing.
 ---
 
-:::note[Draft: heading only]
-This page keeps the heading from the project README. The README's detail is out of date because the flow is changing (portals, identity, audit, explainability), so the content will be rewritten and reviewed before it is filled in.
-:::
+Stream processing depends on Kafka topics, the bureau and feature consumers, and Flink. `make k8s-streaming` deploys the stream layer, but lab Flink jobs are submitted by the lab scripts. Test-environment targets also require the Flink jobs as a user step; see the runbook.
 
-## Planned scope
+## Related pages
 
-- Steps, expected pods and checks for this phase
-
-## Current pages on this topic
-
-- [Full stack deployment](/credit-risk-ml-system/guide/full-stack-deployment/)
+- [Full stack deployment overview](/credit-risk-ml-system/guide/full-stack-deployment/)
+- [Test environment runbook](/credit-risk-ml-system/ops/test-environment-runbook/)
+- [Deployment architecture](/credit-risk-ml-system/architecture/c4/deployment/)

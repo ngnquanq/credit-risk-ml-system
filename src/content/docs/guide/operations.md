@@ -1,21 +1,13 @@
 ---
 title: Operations
-description: Draft page that keeps only the README heading; content is being rewritten.
-sidebar:
-  badge:
-    text: draft
-    variant: default
+description: Current project guide for operations.
 ---
 
-:::note[Draft: heading only]
-This page keeps the heading from the project README. The README's detail is out of date because the flow is changing (portals, identity, audit, explainability), so the content will be rewritten and reviewed before it is filled in.
-:::
+Operational procedures live in focused runbooks. The test environment has explicit up, end-to-end, status and down targets. Production target deployments are created on demand; no repository target applies changes to real AWS automatically.
 
-## Planned scope
+## Related pages
 
-- Restarting, cleaning, rebuilding serving after a promotion, feature backfill
-
-## Current pages on this topic
-
-- [Runbooks](/credit-risk-ml-system/ops/runbooks/)
-- [Resilience and failover (E15)](/credit-risk-ml-system/ops/e15-resilience-failover/)
+- [Test environment runbook](/credit-risk-ml-system/ops/test-environment-runbook/)
+- [Runbook index](/credit-risk-ml-system/ops/runbooks/)
+- [Release checklist](/credit-risk-ml-system/ops/release-checklist/)
+- [Model serving and promotion](/credit-risk-ml-system/architecture/model-serving/)

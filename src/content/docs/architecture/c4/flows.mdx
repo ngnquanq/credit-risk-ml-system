@@ -30,16 +30,23 @@ The structure pages show what exists. These pages show what happens, in order.
   participant DB as Database
   participant K as Kafka
   participant F as Features
-  participant S as Scoring
+  participant RY as Readiness coordinator
+  participant S as Scoring service
+  participant TR as Triton FIL
   participant R as Recorder
   DB-->>K: change event
   K->>F: three branches build features
-  F->>S: all three ready, score it
-  S->>K: score and reasons
+  F->>RY: feature group arrived
+  RY->>RY: atomically claim first 3/3 transition
+  RY->>K: hc.feature_ready
+  K->>S: invoke scoring
+  S->>TR: infer named model version
+  TR-->>S: probability and SHAP contributions
+  S->>K: hc.scoring
   K->>R: recorder reads the result
   R->>DB: status by decision band`}</pre>
 
-Part 1 and the recorder step are new. The path in between is the original pipeline. The applicant then reads the decision and plain-language reasons, never the score.
+The recorder stores one automated outcome per application. The applicant reads the decision and plain-language reasons, never the score. If features do not become ready by the hard timeout, `hc.feature_timeout` routes the application to manual review. A duplicate readiness or scoring event does not create a second automated decision.
 
 ## Review and audit
 
@@ -72,6 +79,8 @@ An underwriter never decides an application they entered themselves, and every l
   class RV review;`}</pre>
 
 A failure never turns into an automatic approval: missing features or an unavailable scoring service send the case to a person.
+
+The readiness coordinator reports soft timeouts and emits one hard-timeout event for incomplete feature sets. Operational signals include readiness ready/duplicate/timeout counters, pending coordination set size, recorder lag, decision dead-letter depth, and applications still submitted after the expected decision window. Model monitoring separately checks prediction and feature drift, shadow outcomes and decision mix.
 
 ## Full detail
 

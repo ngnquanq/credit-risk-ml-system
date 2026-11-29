@@ -8,19 +8,19 @@ import Zoom from "../../../../components/Zoom.astro";
 Everything runs on Kubernetes. The baseline is a single Minikube node (profile `mlops`) with images built into its Docker daemon. The map groups the namespaces by what they do.
 
 <pre class="mermaid">{`flowchart LR
-  E["Entry<br/>ingress, API,<br/>portals, Keycloak"] --> D["Data services<br/>PostgreSQL, Kafka,<br/>Debezium, Flink"] --> F["Feature store<br/>Feast, Redis"] --> S["Scoring<br/>Knative, KServe"]
+  E["Entry<br/>ingress, API,<br/>portals, Keycloak"] --> D["Data services<br/>PostgreSQL, Kafka,<br/>Debezium, Flink"] --> F["Feature store<br/>Feast, Redis,<br/>readiness coordinator"] --> S["Scoring<br/>Knative, scoring service,<br/>Triton FIL"]
   C[("Warehouse<br/>ClickHouse")] --> D
-  T["Training<br/>Kubeflow, Ray"] --> M["Registry<br/>MLflow"] --> V["Serving builds<br/>MinIO, registry"] --> S
+  T["Training<br/>model lifecycle"] --> M["Registry<br/>MLflow"] --> V["Promoter + immutable<br/>model bundles in MinIO"] --> S
   O["Observability<br/>Prometheus, Grafana,<br/>Elasticsearch, Kibana"] -.-> D
   O -.-> S`}</pre>
 
 ## Reading it
 
 - **Top row** follows an application: entry, data services, feature store, scoring.
-- **Middle row** is the model path: training registers a model, promotion builds a serving image, and the scoring pipeline switches to it.
-- **Observability** watches the data and scoring namespaces and is optional on a small machine.
+- **Middle row** is the model path: the model lifecycle registers a bundle, a stateless promoter validates and copies it to MinIO, Triton loads an explicit version, and the promoter updates scoring routing after parity checks.
+- **Observability** includes Prometheus/Grafana and optional centralized logging. The model lifecycle monitoring job checks data and prediction drift signals, shadow comparisons and decision mix.
 
-The Streamlit UI that used to sit in `api-gateway` has been retired; the portals and Keycloak replace it.
+The two AWS deployment targets share the service and manifest trunk but choose different data services. See the [environment matrix](/credit-risk-ml-system/architecture/environments/) and [ADR-0020](/credit-risk-ml-system/decisions/0020-deployment-targets/). Production AWS resources are created on demand; the repository does not apply them automatically.
 
 ## Deployment order and sizes
 

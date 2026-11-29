@@ -1,25 +1,12 @@
 ---
 title: Troubleshooting
-description: Draft page that keeps only the README heading; content is being rewritten.
-sidebar:
-  badge:
-    text: draft
-    variant: default
+description: Current project guide for troubleshooting.
 ---
 
-:::note[Draft: heading only]
-This page keeps the heading from the project README. The README's detail is out of date because the flow is changing (portals, identity, audit, explainability), so the content will be rewritten and reviewed before it is filled in.
-:::
+For a slow first Kafka startup, wait for the broker StatefulSet and rerun the idempotent target. If Feast cannot reach MinIO, apply `make k8s-model-serving`. On constrained hosts, monitoring and logging are optional. Build application images into the Minikube daemon before deploying. After a reboot, resubmit Flink jobs; the test-environment runbook covers recovery and emulator-key loss.
 
-## Planned scope
+## Related pages
 
-- Kafka image pull timeout on first run
-- Feast pods in CrashLoopBackOff
-- Elasticsearch or Prometheus stuck in Pending
-- API pods in ImagePullBackOff
-- Minikube IP change after a restart
-- Starting fresh
-
-## Current pages on this topic
-
+- [Test environment recovery](/credit-risk-ml-system/ops/test-environment-runbook/)
 - [Runbooks](/credit-risk-ml-system/ops/runbooks/)
+- [GitHub troubleshooting notes](https://github.com/ngnquanq/credit-risk-ml-system#troubleshooting)

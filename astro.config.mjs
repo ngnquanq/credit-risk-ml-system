@@ -143,7 +143,7 @@ export default defineConfig({
       sidebar: [
         { label: "Start here", items: [{ label: "Overview", link: "/" }] },
         {
-          // Mirrors the table of contents of the project README. Pages keep only the README's heading for now.
+          // Curated guide pages complement the synced master documentation and preserve established URLs.
           label: "Project guide",
           items: [
             ...slugs([
@@ -197,6 +197,9 @@ export default defineConfig({
               ["architecture/c4/flows", "Runtime flows"],
               ["architecture/c4/deployment", "Deployment"],
               ["architecture/domain-model", "Domain model"],
+              ["architecture/model-serving", "Model serving · Triton"],
+              ["architecture/environments", "Deployment environments"],
+              ["architecture/authn-authz", "Authentication and authorization"],
               ["architecture/model-bundling-pipeline", "Model bundling pipeline"],
             ]),
             {
@@ -224,7 +227,7 @@ export default defineConfig({
             ["decisions/0001-clickhouse-data-warehouse", "0001 · ClickHouse warehouse"],
             ["decisions/0002-event-driven-kafka", "0002 · Event-driven with Kafka"],
             ["decisions/0003-feast-feature-store", "0003 · Feast feature store"],
-            ["decisions/0004-kserve-bentoml-serving", "0004 · KServe and BentoML"],
+            ["decisions/0004-kserve-bentoml-serving", "0004 · Historical KServe and BentoML"],
             ["decisions/0005-kubernetes", "0005 · Kubernetes"],
             ["decisions/0007-flink-stream-processing", "0007 · Flink"],
             ["decisions/0008-load-test-fixes", "0008 · Load-test fixes"],
@@ -234,6 +237,15 @@ export default defineConfig({
             ["decisions/0012-keycloak-and-bff-portals", "0012 · Keycloak and portals"],
             ["decisions/0013-role-based-visibility", "0013 · Role-based visibility"],
             ["decisions/0014-personal-data-and-opaque-ids", "0014 · Personal data and opaque ids"],
+            ["decisions/0015-services-layout", "0015 · Service boundaries"],
+            ["decisions/0016-training-data-lineage", "0016 · Training lineage"],
+            ["decisions/0017-platform-foundation-layout", "0017 · Platform foundation"],
+            ["decisions/0018-triton-model-serving", "0018 · Triton model serving"],
+            ["decisions/0019-cdc-event-source", "0019 · CDC event source"],
+            ["decisions/0020-deployment-targets", "0020 · Deployment targets"],
+            ["decisions/0021-environments", "0021 · Environments"],
+            ["decisions/0022-key-certificate-management", "0022 · Keys and certificates"],
+            ["decisions/0023-model-monitoring", "0023 · Model monitoring"],
           ]),
         },
         {
@@ -259,6 +271,7 @@ export default defineConfig({
               ["ml/modeling-references", "Modeling references"],
               ["delivery/e2-feature-catalog", "Feature catalog and parity"],
               ["delivery/e3-readiness", "Exactly-once readiness"],
+              ["delivery/e7-model-lineage", "Model lineage"],
               ["delivery/e5-decision-delivery", "Decision delivery"],
               ["delivery/e6-governed-model", "Fair, governed model"],
               ["delivery/feature-governance-plan", "Feature governance plan"],
@@ -289,6 +302,11 @@ export default defineConfig({
             ["ops/runbook-kafka-broker-lost", "Runbook · Kafka broker lost"],
             ["ops/runbook-keycloak-down", "Runbook · Keycloak down"],
             ["ops/runbook-scoring-down", "Runbook · Scoring down"],
+            ["ops/test-environment-runbook", "Test environment"],
+            ["ops/aws-emulator-compatibility", "AWS Emulator limits"],
+            ["ops/loadtest-2026-11-27-full-flow", "Load test · baseline"],
+            ["ops/loadtest-2026-11-28-after-fixes", "Load test · after fixes"],
+            ["ops/loadtest-2026-11-29-150", "Load test · capacity follow-up"],
           ]),
         },
         { label: "References", slug: "references" },

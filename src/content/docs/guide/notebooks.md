@@ -1,20 +1,12 @@
 ---
 title: Notebooks
-description: Draft page that keeps only the README heading; content is being rewritten.
-sidebar:
-  badge:
-    text: draft
-    variant: default
+description: Current project guide for notebooks.
 ---
 
-:::note[Draft: heading only]
-This page keeps the heading from the project README. The README's detail is out of date because the flow is changing (portals, identity, audit, explainability), so the content will be rewritten and reviewed before it is filled in.
-:::
+Notebooks support data preparation, exploratory analysis and model evaluation. They require separately obtained Home Credit data. Production services do not import notebook code; reusable preprocessing and training logic live in the service and shared library packages.
 
-## Planned scope
+## Related pages
 
-- Exploration, modelling and evaluation notebooks and what each answers
-
-## Current pages on this topic
-
-- [Modeling references](/credit-risk-ml-system/ml/modeling-references/)
+- [Notebook directory on GitHub](https://github.com/ngnquanq/credit-risk-ml-system/tree/master/notebook)
+- [Data definition](/credit-risk-ml-system/ml/data-definition/)
+- [Quick start (ML only)](/credit-risk-ml-system/guide/quick-start-ml-only/)

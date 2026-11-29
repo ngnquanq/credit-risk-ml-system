@@ -1,20 +1,13 @@
 ---
 title: Reference
-description: Draft page that keeps only the README heading; content is being rewritten.
-sidebar:
-  badge:
-    text: draft
-    variant: default
+description: Current project guide for reference.
 ---
 
-:::note[Draft: heading only]
-This page keeps the heading from the project README. The README's detail is out of date because the flow is changing (portals, identity, audit, explainability), so the content will be rewritten and reviewed before it is filled in.
-:::
+Use the architecture and decision pages for system behavior, the delivery handoffs for implementation detail, and runbooks for operational procedures. The technical report maintains its own references and still labels its comparative results pending.
 
-## Planned scope
-
-- Articles and sources behind the design
-
-## Current pages on this topic
+## Related pages
 
 - [References](/credit-risk-ml-system/references/)
+- [Architecture reference](/credit-risk-ml-system/architecture/reference/c4-guide/)
+- [ADRs](/credit-risk-ml-system/decisions/)
+- [Runbooks](/credit-risk-ml-system/ops/runbooks/)

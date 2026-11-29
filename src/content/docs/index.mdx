@@ -21,9 +21,7 @@ hero:
 
 import { Card, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
-:::caution[Sample site]
-This is a preview of the documentation site. Only a few pages are published, and the technical report's results are pending.
-:::
+This site is generated from the committed project documentation. The technical report is a draft, and its comparative fairness results remain pending until the documented training and evaluation runs are complete.
 
 ## What makes it different
 
@@ -51,8 +49,10 @@ This is a preview of the documentation site. Only a few pages are published, and
   PG -- CDC --> K[[Kafka]]
   K --> F[Flink feature jobs]
   F --> FS[(Feast · Redis)]
-  FS --> S[Scoring · KServe + XGBoost]
-  S --> D[Decision recorder]
+  FS --> RC[Readiness coordinator · 3/3]
+  RC --> S[Scoring service]
+  S --> T[Triton · FIL]
+  T -->|hc.scoring| D[Decision recorder]
   D --> PG
   D --> R[Underwriter review]`}</pre>
 
@@ -61,6 +61,9 @@ This is a preview of the documentation site. Only a few pages are published, and
 <CardGrid>
   <LinkCard title="Technical report (draft)" description="Does removing the protected attribute make a credit model fairer, and what does it cost?" href="/credit-risk-ml-system/report/" />
   <LinkCard title="System overview (C4)" description="Context, containers and components, generated from one Structurizr model." href="/credit-risk-ml-system/architecture/at-a-glance/" />
+  <LinkCard title="Model serving" description="Immutable model bundles, Triton, the promoter, parity checks and routing." href="/credit-risk-ml-system/architecture/model-serving/" />
+  <LinkCard title="Environments" description="How the lab, emulator and two AWS deployment targets differ." href="/credit-risk-ml-system/architecture/environments/" />
+  <LinkCard title="Readiness and decision delivery" description="Exactly-once readiness, timeout routing and idempotent decision recording." href="/credit-risk-ml-system/delivery/e3-readiness/" />
   <LinkCard title="ADR-0014 · Personal data" description="Why identity data is kept apart and encrypted, and why URLs carry only opaque ids." href="/credit-risk-ml-system/decisions/0014-personal-data-and-opaque-ids/" />
   <LinkCard title="Threat model" description="STRIDE threats per trust boundary, each with its mitigation and status." href="/credit-risk-ml-system/security/threat-model/" />
 </CardGrid>

@@ -1,20 +1,12 @@
 ---
-title: Phase 2 · Build application images
-description: Draft page that keeps only the README heading; content is being rewritten.
-sidebar:
-  badge:
-    text: draft
-    variant: default
+title: Build application images
+description: Lab deployment notes for build application images.
 ---
 
-:::note[Draft: heading only]
-This page keeps the heading from the project README. The README's detail is out of date because the flow is changing (portals, identity, audit, explainability), so the content will be rewritten and reviewed before it is filled in.
-:::
+Build service images into the Minikube Docker daemon before applying workloads that use them. The repository README lists `make build-api build-consumers`; inspect the target output because deployable images and build targets evolve with the service layout.
 
-## Planned scope
+## Related pages
 
-- Steps, expected pods and checks for this phase
-
-## Current pages on this topic
-
-- [Full stack deployment](/credit-risk-ml-system/guide/full-stack-deployment/)
+- [Full stack deployment overview](/credit-risk-ml-system/guide/full-stack-deployment/)
+- [Test environment runbook](/credit-risk-ml-system/ops/test-environment-runbook/)
+- [Deployment architecture](/credit-risk-ml-system/architecture/c4/deployment/)

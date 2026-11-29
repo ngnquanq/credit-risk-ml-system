@@ -1,22 +1,11 @@
 ---
 title: Local development (no Kubernetes)
-description: Draft page that keeps only the README heading; content is being rewritten.
-sidebar:
-  badge:
-    text: draft
-    variant: default
+description: Current project guide for local development (no kubernetes).
 ---
 
-:::note[Draft: heading only]
-This page keeps the heading from the project README. The README's detail is out of date because the flow is changing (portals, identity, audit, explainability), so the content will be rewritten and reviewed before it is filled in.
-:::
+The local demo runs Keycloak, PostgreSQL, Redis and MinIO in Docker, then starts the real API and both Next.js portals. It uses demo data and pre-seeded decisions; Kafka, Flink, Feast and model inference are not part of this local path. Start with `make local-ui-up`, run `make local-api`, then use `pnpm dev:staff` and `pnpm dev:applicant` from `portals/`. Stop and wipe the local stack with `make local-ui-down`.
 
-## Planned scope
+## Related pages
 
-- Install dependencies and configure the environment
-- Start the database and run the API
-- Run the tests
-
-## Current pages on this topic
-
-- [Threat model](/credit-risk-ml-system/security/threat-model/)
+- [Local stack runbook on GitHub](https://github.com/ngnquanq/credit-risk-ml-system/blob/master/scripts/local/README.md)
+- [Sign-in and permissions](/credit-risk-ml-system/security/authn-authz/)

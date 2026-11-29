@@ -1,21 +1,13 @@
 ---
 title: Future development
-description: Draft page that keeps only the README heading; content is being rewritten.
-sidebar:
-  badge:
-    text: draft
-    variant: default
+description: Current project guide for future development.
 ---
 
-:::note[Draft: heading only]
-This page keeps the heading from the project README. The README's detail is out of date because the flow is changing (portals, identity, audit, explainability), so the content will be rewritten and reviewed before it is filled in.
-:::
+The repository records accepted decisions and current handoff work; this page does not imply uncommitted roadmap items are delivered. Review the release checklist and UAT sign-off template for release work, and the current ADRs for accepted architecture changes. The comparative fairness results remain pending.
 
-## Planned scope
+## Related pages
 
-- Managed Kubernetes, rules engine, authentication, dashboards, replicas, consumers, document extraction
-
-## Current pages on this topic
-
-- [Epics](/credit-risk-ml-system/delivery/epics/)
+- [Product epics](/credit-risk-ml-system/delivery/epics/)
+- [Handoff index](/credit-risk-ml-system/delivery/handoff-index/)
 - [Release checklist](/credit-risk-ml-system/ops/release-checklist/)
+- [UAT sign-off template](/credit-risk-ml-system/ops/uat-signoff-template/)

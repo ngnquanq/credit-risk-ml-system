@@ -1,20 +1,13 @@
 ---
 title: Performance optimization log
-description: Draft page that keeps only the README heading; content is being rewritten.
-sidebar:
-  badge:
-    text: draft
-    variant: default
+description: Current project guide for performance optimization log.
 ---
 
-:::note[Draft: heading only]
-This page keeps the heading from the project README. The README's detail is out of date because the flow is changing (portals, identity, audit, explainability), so the content will be rewritten and reviewed before it is filled in.
-:::
+The load reports record measured bottlenecks and follow-up changes. The 2026-11-27 run exposed readiness event amplification; subsequent work made readiness edge-triggered. Capacity results at 150–200 requests/s varied substantially between runs, so they should be read with the host and run conditions, not as an SLA.
 
-## Planned scope
+## Related pages
 
-- What each load-test iteration found and what was changed
-
-## Current pages on this topic
-
+- [Baseline full-flow report](/credit-risk-ml-system/ops/loadtest-2026-11-27-full-flow/)
+- [After-fixes report](/credit-risk-ml-system/ops/loadtest-2026-11-28-after-fixes/)
+- [Capacity follow-up](/credit-risk-ml-system/ops/loadtest-2026-11-29-150/)
 - [ADR-0008 · Load-test fixes](/credit-risk-ml-system/decisions/0008-load-test-fixes/)

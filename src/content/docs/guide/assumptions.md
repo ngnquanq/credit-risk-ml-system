@@ -1,16 +1,12 @@
 ---
 title: Assumptions
-description: Draft page that keeps only the README heading; content is being rewritten.
-sidebar:
-  badge:
-    text: draft
-    variant: default
+description: Current project guide for assumptions.
 ---
 
-:::note[Draft: heading only]
-This page keeps the heading from the project README. The README's detail is out of date because the flow is changing (portals, identity, audit, explainability), so the content will be rewritten and reviewed before it is filled in.
-:::
+The decision bands and validation gates are project defaults, not a lender-approved cost matrix. Lab load results come from one shared host. The AWS Emulator cannot demonstrate production IAM policy enforcement, multi-broker MSK, RDS logical replication or production performance. Fairness outcomes in the report remain pending until the planned comparison is run.
 
-## Planned scope
+## Related pages
 
-- Processing-time target and the other assumptions the design rests on
+- [Business constraints](/credit-risk-ml-system/delivery/business-constraints/)
+- [Environment limits](/credit-risk-ml-system/architecture/environments/)
+- [Technical report](/credit-risk-ml-system/report/)

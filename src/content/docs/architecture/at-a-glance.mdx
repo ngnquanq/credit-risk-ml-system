@@ -1,6 +1,6 @@
 ---
 title: Architecture
-description: The system in one picture, and how the C4 pages go from a high-level map to the details.
+description: Current event path from intake through readiness, Triton scoring and recorded decisions, with links to architecture references.
 ---
 
 import { CardGrid, LinkCard } from "@astrojs/starlight/components";
@@ -10,17 +10,28 @@ A loan application becomes a decision in a chain of small, independent steps con
 ## The system in one picture
 
 <pre class="mermaid">{`flowchart LR
-  P[Portals] --> API[Loan API] --> DB[(Database)] --> FE["ETL pipelines<br/>for features creation"] --> SC["Feature store<br/>and scoring"] --> REC["Decision<br/>recorder"]
-  REC --> DB
-  REC -. "only if the score is in the review band" .-> UW["Manual<br/>review"]
+  P[Applicant or staff portals] --> API[Loan API]
+  API --> PG[(PostgreSQL)] --> CDC[Debezium CDC] --> K[[Kafka]]
+  K --> F[Flink and query consumers] --> FS[Feast and Redis]
+  FS --> RC[Readiness coordinator · 3/3]
+  RC -->|hc.feature_ready| S[Scoring service]
+  S --> T[Triton FIL]
+  T -->|hc.scoring| REC[Decision recorder]
+  REC --> PG
+  RC -. "hard timeout" .-> REC
+  REC -. "review band or failure" .-> UW[Underwriter review]
   classDef added fill:#fdecee,stroke:#c8102e,color:#111;
   class P,REC,UW added;`}</pre>
 
-Solid white boxes are the original pipeline: application intake, change-data capture, streaming feature engineering, feature store and model scoring. Red boxes were added by the release-readiness work: portals, the decision recorder and manual review. The dashed line means a condition: only an application whose score falls in the review band (0.25 to 0.35), or whose features are missing, goes to a person. The others are approved or rejected automatically. They have manifests and tests and run in the local stack; they have not yet been deployed with the rest on the cluster.
+The current path is event-driven after intake: the API writes PostgreSQL, Debezium publishes changes, consumers and Flink build three feature groups, and the readiness coordinator emits one `hc.feature_ready` event when all three arrive. A hard timeout emits `hc.feature_timeout`; the decision recorder routes that application to `manual_review`. Scoring runs through Triton with a named model version and emits `hc.scoring`. The recorder enforces one automated decision per application; failures use dead-letter topics. Dashed edges show conditional routes.
+
+Deployable services are kept cohesive and share contracts across boundaries. The current repository still has shared orchestration in the monorepo Makefile and shared platform layers. [ADR-0015](/credit-risk-ml-system/decisions/0015-services-layout/) records the accepted service boundary and its known exceptions; [ADR-0017](/credit-risk-ml-system/decisions/0017-platform-foundation-layout/) describes the shared foundation. Neither decision claims that every cross-service dependency has been removed.
+
+The repository currently carries two AWS target trees on one application trunk. A cross-target dependency review found direct `aws-managed` Kustomize references into `eks-oss` for several services and platform resources, alongside shared service code, contracts and Makefile orchestration. The proposed direction is to extract neutral shared bases and helpers, then compose target-owned overlays; it has not been applied. [ADR-0020](/credit-risk-ml-system/decisions/0020-deployment-targets/) also remains marked **Proposed**, so the target-separation approach is not an approved decision.
 
 ## How to read the C4 pages
 
-The C4 model describes the same system at four levels. Each level answers one question, so a reader who only needs the big picture can stop after the first or second page.
+The C4 model describes the system at several levels. Each level answers one question, so a reader who only needs the big picture can stop after the first or second page.
 
 <CardGrid>
   <LinkCard title="Level 1 · Context" description="Who uses the system and what it depends on. Nothing inside it yet." href="/credit-risk-ml-system/architecture/c4/context/" />
@@ -29,6 +40,8 @@ The C4 model describes the same system at four levels. Each level answers one qu
   <LinkCard title="Runtime flows" description="How an application travels from submission to decision, and what happens when something fails." href="/credit-risk-ml-system/architecture/c4/flows/" />
   <LinkCard title="Deployment" description="Which namespace runs what, and the order they come up in." href="/credit-risk-ml-system/architecture/c4/deployment/" />
   <LinkCard title="Reference" description="The complete catalogue, every view and every table, checked against the code." href="/credit-risk-ml-system/architecture/reference/c4-guide/" />
+  <LinkCard title="Model serving" description="Bundle format, promotion gate, Triton model repository and routing." href="/credit-risk-ml-system/architecture/model-serving/" />
+  <LinkCard title="Environments" description="Lab/test and production target matrix, including emulator limits." href="/credit-risk-ml-system/architecture/environments/" />
 </CardGrid>
 
 ## The event chain in text
@@ -39,7 +52,7 @@ Loan application -> PostgreSQL -> Debezium (CDC) -> Kafka hc.applications.public
   |- bureau service (ClickHouse) -> hc.application_ext_raw -> Flink bureau job -> hc.application_ext
   '- DWH service (ClickHouse marts) -----------------> hc.application_dwh
        -> Feast materialiser -> Redis -> hc.feature_ready
-       -> Knative KafkaSource -> Sequence -> KServe predictor -> KafkaSink -> hc.scoring
+       -> readiness coordinator -> hc.feature_ready -> Knative Sequence -> scoring service -> Triton FIL -> hc.scoring -> decision recorder
 ```
 
 Why each technology was chosen is recorded in the [decisions](/credit-risk-ml-system/decisions/).

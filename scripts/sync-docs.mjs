@@ -63,6 +63,12 @@ export const PAGES = {
   "03-handoff/E3-exactly-once-readiness.md": "delivery/e3-readiness",
   "03-handoff/E5-decision-delivery.md": "delivery/e5-decision-delivery",
   "03-handoff/E6-fair-governed-model.md": "delivery/e6-governed-model",
+  "03-handoff/E7-model-lineage.md": "delivery/e7-model-lineage",
+  "03-handoff/test-env-runbook.md": "ops/test-environment-runbook",
+  "03-handoff/aws-emulator-compatibility.md": "ops/aws-emulator-compatibility",
+  "03-handoff/loadtest-2026-11-27-full-flow.md": "ops/loadtest-2026-11-27-full-flow",
+  "03-handoff/loadtest-2026-11-28-after-fixes.md": "ops/loadtest-2026-11-28-after-fixes",
+  "03-handoff/loadtest-2026-11-29-150.md": "ops/loadtest-2026-11-29-150",
   "03-handoff/feature-governance-plan.md": "delivery/feature-governance-plan",
   "03-handoff/E9-security-baseline.md": "security/e9-security-baseline",
   "03-handoff/E11-identity-access.md": "security/e11-identity-access",
@@ -81,7 +87,9 @@ export const PAGES = {
   "runbooks/keycloak-down.md": "ops/runbook-keycloak-down",
   "runbooks/scoring-down.md": "ops/runbook-scoring-down",
   "architecture/domain-model.md": "architecture/domain-model",
-  "architecture/model-bundling-pipeline.md": "architecture/model-bundling-pipeline",
+  "architecture/model-serving.md": "architecture/model-serving",
+  "architecture/environments.md": "architecture/environments",
+  "architecture/authn-authz.md": "architecture/authn-authz",
   "architecture/system-overview.md": "architecture/system-overview-summary",
   "architecture/c4/README.md": "architecture/reference/c4-guide",
   "architecture/c4/docs/01-overview.md": "architecture/reference/overview",
@@ -105,6 +113,15 @@ export const PAGES = {
   "adr/0012-keycloak-realms-and-bff-portals.md": "decisions/0012-keycloak-and-bff-portals",
   "adr/0013-role-based-data-and-explanation-visibility.md": "decisions/0013-role-based-visibility",
   "adr/0014-applicant-personal-data-and-opaque-ids.md": "decisions/0014-personal-data-and-opaque-ids",
+  "adr/0015-services-layout-high-cohesion-low-coupling.md": "decisions/0015-services-layout",
+  "adr/0016-training-data-lineage-and-reproducible-models.md": "decisions/0016-training-data-lineage",
+  "adr/0017-platform-foundation-layout.md": "decisions/0017-platform-foundation-layout",
+  "adr/0018-serve-the-model-with-triton.md": "decisions/0018-triton-model-serving",
+  "adr/0019-cdc-is-the-only-application-event-source.md": "decisions/0019-cdc-event-source",
+  "adr/0020-two-deployment-targets-one-trunk.md": "decisions/0020-deployment-targets",
+  "adr/0021-environments-dev-test-on-aws-emulator-prod-on-aws.md": "decisions/0021-environments",
+  "adr/0022-key-and-certificate-management.md": "decisions/0022-key-certificate-management",
+  "adr/0023-model-monitoring-without-evidently.md": "decisions/0023-model-monitoring",
 };
 
 const escapeHtml = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -114,7 +131,10 @@ function rewriteLink(target, fromDoc) {
   const [path, anchor] = target.split("#");
   const resolved = posix.normalize(posix.join(posix.dirname(fromDoc), path));
   const hash = anchor ? `#${anchor}` : "";
-  if (PAGES[resolved]) return `${BASE}/${PAGES[resolved]}/${hash}`;
+  if (PAGES[resolved]) {
+    const slug = PAGES[resolved] === "decisions/index" ? "decisions" : PAGES[resolved];
+    return `${BASE}/${slug}/${hash}`;
+  }
   // Anything else in the repository: link to it on GitHub (docs/ is the repo's docs folder).
   const repoPath = posix.normalize(posix.join("docs", resolved));
   if (repoPath.startsWith("..")) return target;
@@ -128,6 +148,17 @@ function convert(markdown, fromDoc) {
     title = h.trim();
     return "";
   });
+  // These docs are published as a public site. Keep operational instructions while
+  // replacing lab-private endpoints and operator home-directory paths.
+  body = body
+    .replace(/(?<![\d.])(?:10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2})(?::\d{1,5})?(?![\d.])/g, "lab-private-endpoint")
+    .replace(/~\/[A-Za-z0-9_./-]+/g, "~/[lab-local-path]");
+  if (fromDoc === "architecture/environments.md") {
+    body = body.replace(
+      /Run `make test-env-up` \(being written;[\s\S]*?the keys\./,
+      "Run `make test-env-up TARGET=eks-oss` (or `TARGET=aws-managed` when its target directories are present). The current commands, Flink user step, recovery behavior and emulator limits are in the [test-environment runbook](../03-handoff/test-env-runbook.md). Personal data written while the emulator KMS is the key wrapper is disposable: a restart loses the keys.",
+    );
+  }
   // Mermaid: HTML block type 1 (<pre>) may contain blank lines, so the diagram survives intact.
   body = body.replace(/```mermaid\n([\s\S]*?)```/g, (_, code) => `<pre class="mermaid">\n${escapeHtml(code)}</pre>`);
   // Images: copy and point at public/.

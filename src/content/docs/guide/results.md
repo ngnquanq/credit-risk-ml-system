@@ -1,22 +1,13 @@
 ---
 title: Results
-description: Draft page that keeps only the README heading; content is being rewritten.
-sidebar:
-  badge:
-    text: draft
-    variant: default
+description: Current project guide for results.
 ---
 
-:::note[Draft: heading only]
-This page keeps the heading from the project README. The README's detail is out of date because the flow is changing (portals, identity, audit, explainability), so the content will be rewritten and reviewed before it is filled in.
-:::
+The committed project README reports XGBoost AUC of about 0.77 on the Kaggle training table (307,511 applications; 8.1% default rate). Full-flow load tests were stable at 100 applications/s for ten minutes in the reported lab run; results vary by run and host. These are prototype measurements, not production capacity claims. The separate fairness comparison in the technical report remains pending.
 
-## Planned scope
+## Related pages
 
-- Model quality on a held-out set, and the dataset it was measured on
-- Load-test state of the pipeline
-- Independent check against the public leaderboard
-
-## Current pages on this topic
-
-- [Technical report (draft)](/credit-risk-ml-system/report/)
+- [Technical report and pending results](/credit-risk-ml-system/report/)
+- [Load test: full flow](/credit-risk-ml-system/ops/loadtest-2026-11-27-full-flow/)
+- [Load test: after fixes](/credit-risk-ml-system/ops/loadtest-2026-11-28-after-fixes/)
+- [Capacity follow-up](/credit-risk-ml-system/ops/loadtest-2026-11-29-150/)

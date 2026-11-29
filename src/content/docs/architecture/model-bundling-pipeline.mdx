@@ -1,0 +1,10 @@
+---
+title: Model bundling pipeline
+description: Stable link to the current Triton model bundle and promotion design.
+---
+
+The former `docs/architecture/model-bundling-pipeline.md` source is no longer present in the committed project documentation. The current source of truth is the [Model serving guide](/credit-risk-ml-system/architecture/model-serving/), which documents the serving bundle, immutable object-store layout, Triton FIL repository, stateless promoter, validation and parity gates, and routing updates.
+
+The serving bundle is produced by the training lifecycle, verified against its manifest, copied to model storage by the promoter, explicitly loaded by Triton, then selected by the scoring service through the routing configuration. Model versions are data artifacts; they are not baked into application images.
+
+For the recorded decisions behind this design, see [ADR-0018 · Serve the model with Triton](/credit-risk-ml-system/decisions/0018-triton-model-serving/) and [ADR-0016 · Training data lineage](/credit-risk-ml-system/decisions/0016-training-data-lineage/).

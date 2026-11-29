@@ -1,16 +1,12 @@
 ---
 title: Prerequisites
-description: Draft page that keeps only the README heading; content is being rewritten.
-sidebar:
-  badge:
-    text: draft
-    variant: default
+description: Current project guide for prerequisites.
 ---
 
-:::note[Draft: heading only]
-This page keeps the heading from the project README. The README's detail is out of date because the flow is changing (portals, identity, audit, explainability), so the content will be rewritten and reviewed before it is filled in.
-:::
+For model-only exploration, use Python 3.10+ and Jupyter, then provide the Home Credit data files locally. The local application stack additionally uses Docker and pnpm. The full lab environment uses Docker, kubectl, Minikube and substantial host resources; its defaults are defined by the Makefile and may be overridden. Secrets belong in environment files or a secret manager, never in commits.
 
-## Planned scope
+## Related pages
 
-- Tools, versions and resources needed to run the project
+- [Repository quick start](/credit-risk-ml-system/guide/quick-start-ml-only/)
+- [Test environment matrix](/credit-risk-ml-system/architecture/environments/)
+- [Configuration and secrets on GitHub](https://github.com/ngnquanq/credit-risk-ml-system/blob/master/.env.example)

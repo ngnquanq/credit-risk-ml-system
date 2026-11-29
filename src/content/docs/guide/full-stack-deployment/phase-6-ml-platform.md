@@ -1,20 +1,12 @@
 ---
-title: Phase 6 · ML platform
-description: Draft page that keeps only the README heading; content is being rewritten.
-sidebar:
-  badge:
-    text: draft
-    variant: default
+title: ML platform and model serving
+description: Lab deployment notes for ml platform and model serving.
 ---
 
-:::note[Draft: heading only]
-This page keeps the heading from the project README. The README's detail is out of date because the flow is changing (portals, identity, audit, explainability), so the content will be rewritten and reviewed before it is filled in.
-:::
+The current serving design uses MLflow model versions, an immutable serving bundle, a stateless promoter, Triton FIL and a scoring service. The lab targets include `make k8s-model-serving k8s-model-buckets`, `make k8s-triton k8s-promoter`, `make k8s-scoring k8s-model-monitoring`, and `make k8s-feature-registry`. The accepted end-to-end flow and gates are documented in Model serving.
 
-## Planned scope
+## Related pages
 
-- Steps, expected pods and checks for this phase
-
-## Current pages on this topic
-
-- [Full stack deployment](/credit-risk-ml-system/guide/full-stack-deployment/)
+- [Full stack deployment overview](/credit-risk-ml-system/guide/full-stack-deployment/)
+- [Test environment runbook](/credit-risk-ml-system/ops/test-environment-runbook/)
+- [Deployment architecture](/credit-risk-ml-system/architecture/c4/deployment/)
