@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import os
 from datetime import datetime, timezone
@@ -33,9 +34,30 @@ COLUMNS = (
     "shadow_score_orientation",
     "shadow_error",
     "evidence_status",
+    "channel",
+    "reason_code_list",
+    "primary_reason",
+    "application_ref",
     "ingested_at",
 )
 SELECT_COLUMNS = COLUMNS[:-1]
+# Columns added by the reporting-views work (migration 013; channel and application_ref only if a later view adds them). A source without them is still synced: they are NULL / empty.
+OPTIONAL_SOURCE_COLUMNS = {
+    "channel": "NULL::text",
+    "reason_code_list": "NULL::text[]",
+    "primary_reason": "NULL::text",
+    "application_ref": "NULL::text",
+}
+SOURCE_RELATION = "public.decision_reporting_feed"
+REASON_CODES_INDEX = SELECT_COLUMNS.index("reason_code_list")
+NUMERIC_INDEXES = tuple(SELECT_COLUMNS.index(name) for name in ("score", "threshold", "shadow_score", "shadow_threshold"))
+# Existing tables get the new columns without a rebuild.
+ADD_COLUMNS = (
+    "ALTER TABLE application_dwh.decision_reporting_feed ADD COLUMN IF NOT EXISTS channel LowCardinality(Nullable(String))",
+    "ALTER TABLE application_dwh.decision_reporting_feed ADD COLUMN IF NOT EXISTS reason_code_list Array(String)",
+    "ALTER TABLE application_dwh.decision_reporting_feed ADD COLUMN IF NOT EXISTS primary_reason LowCardinality(Nullable(String))",
+    "ALTER TABLE application_dwh.decision_reporting_feed ADD COLUMN IF NOT EXISTS application_ref Nullable(String)",
+)
 DDL = """
 CREATE TABLE IF NOT EXISTS application_dwh.decision_reporting_feed
 (
@@ -62,6 +84,10 @@ CREATE TABLE IF NOT EXISTS application_dwh.decision_reporting_feed
     shadow_score_orientation LowCardinality(Nullable(String)),
     shadow_error Nullable(String),
     evidence_status LowCardinality(String),
+    channel LowCardinality(Nullable(String)),
+    reason_code_list Array(String),
+    primary_reason LowCardinality(Nullable(String)),
+    application_ref Nullable(String),
     ingested_at DateTime64(6, 'UTC')
 )
 ENGINE = ReplacingMergeTree(ingested_at)
@@ -86,12 +112,40 @@ def _build_clients():
     return pg, ch
 
 
+def _reason_codes(value) -> list[str]:
+    """Reason codes only: a JSON array of short strings. Anything else (free text, objects) is dropped."""
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            return []
+    if not isinstance(value, list):
+        return []
+    return [item for item in value if isinstance(item, str) and 0 < len(item) <= 64]
+
+
+def _select_list(cursor) -> str:
+    """Column list for the source view; optional columns the source does not have yet become NULL."""
+    cursor.execute(
+        "SELECT column_name FROM information_schema.columns "
+        "WHERE table_schema = 'public' AND table_name = 'decision_reporting_feed'"
+    )
+    present = {row[0] for row in cursor.fetchall()}
+    return ", ".join(
+        column if column in present or column not in OPTIONAL_SOURCE_COLUMNS
+        else f"{OPTIONAL_SOURCE_COLUMNS[column]} AS {column}"
+        for column in SELECT_COLUMNS
+    )
+
+
 def sync_decision_reporting_feed(pg, ch, *, overlap_rows: int = 1000, batch_size: int = 5000, full_scan: bool = False) -> int:
     """Copy only BI-approved fields from the source view using an ID overlap."""
     if overlap_rows < 0 or batch_size < 1:
         raise ValueError("overlap_rows must be non-negative and batch_size positive")
 
     ch.command(DDL)
+    for statement in ADD_COLUMNS:
+        ch.command(statement)
     last_id = int(ch.query(f"SELECT ifNull(max(source_record_id), 0) FROM {TABLE}").result_rows[0][0])
     lower_bound = 0 if full_scan else max(0, last_id - overlap_rows)
     ingested_at = datetime.now(timezone.utc)
@@ -100,13 +154,14 @@ def sync_decision_reporting_feed(pg, ch, *, overlap_rows: int = 1000, batch_size
     try:
         with pg.cursor() as cursor:
             cursor.execute("SET TRANSACTION READ ONLY")
+            select_list = _select_list(cursor)
             cursor.execute("SELECT COALESCE(MAX(source_record_id), 0) FROM public.decision_reporting_feed")
             high_watermark = int(cursor.fetchone()[0])
             page_after = lower_bound
             while page_after < high_watermark:
                 cursor.execute(
-                    f"SELECT {', '.join(SELECT_COLUMNS)} "
-                    "FROM public.decision_reporting_feed "
+                    f"SELECT {select_list} "
+                    f"FROM {SOURCE_RELATION} "
                     "WHERE source_record_id > %s AND source_record_id <= %s "
                     "ORDER BY source_record_id LIMIT %s",
                     (page_after, high_watermark, batch_size),
@@ -117,9 +172,10 @@ def sync_decision_reporting_feed(pg, ch, *, overlap_rows: int = 1000, batch_size
                 payload = []
                 for row in rows:
                     values = list(row)
-                    for index in (7, 12, 17, 19):
+                    for index in NUMERIC_INDEXES:
                         if values[index] is not None:
                             values[index] = float(values[index])
+                    values[REASON_CODES_INDEX] = _reason_codes(values[REASON_CODES_INDEX])
                     payload.append(values + [ingested_at])
                 ch.insert(TABLE, payload, column_names=COLUMNS)
                 page_after = int(rows[-1][0])

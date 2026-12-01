@@ -22,7 +22,7 @@ from urllib.parse import urlsplit
 
 from loguru import logger
 
-from monitoring import bundles, events as ev, inputs, prometheus, report as rep
+from monitoring import bundles, events as ev, inputs, prometheus, publish, report as rep
 
 LOG_FIELDS = ("score_psi", "shadow", "decisions", "overall_status", "events")
 
@@ -45,7 +45,19 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--report-s3-bucket", default=os.getenv("MODEL_MONITORING_REPORT_BUCKET"),
                    help="Optional durable bucket for immutable per-window JSON reports")
     p.add_argument("--report-s3-prefix", default=os.getenv("MODEL_MONITORING_REPORT_PREFIX", "model-monitoring/reports"))
+    p.add_argument("--publish-clickhouse", action="store_true",
+                   help="Also write the daily rows to ClickHouse model_monitoring (env CLICKHOUSE_WRITER_USER / CLICKHOUSE_WRITER_PASSWORD)")
     return p
+
+
+def _clickhouse_writer():
+    from monitoring.clickhouse_writer import ClickHouseWriter
+
+    host = os.environ["CLICKHOUSE_HOST"]
+    return ClickHouseWriter(
+        f"http://{host}:{os.getenv('CLICKHOUSE_PORT', '8123')}",
+        os.environ["CLICKHOUSE_WRITER_USER"], os.environ["CLICKHOUSE_WRITER_PASSWORD"],
+    )
 
 
 def _clickhouse_reader() -> inputs.ClickHouseInputReader:
@@ -109,7 +121,7 @@ def _persist_report(report: dict, *, bucket: str, prefix: str) -> str:
     return f"s3://{bucket}/{key}"
 
 
-def run(args: argparse.Namespace, store=None, reader=None, raw_events=None) -> dict:
+def run(args: argparse.Namespace, store=None, reader=None, raw_events=None, writer=None) -> dict:
     """The job. ``store``, ``reader`` and ``raw_events`` can be injected (tests); otherwise built from ``args``."""
     window = None
     if raw_events is None:
@@ -164,6 +176,13 @@ def run(args: argparse.Namespace, store=None, reader=None, raw_events=None) -> d
     durable_report = None
     if args.report_s3_bucket:
         durable_report = _persist_report(report, bucket=args.report_s3_bucket, prefix=args.report_s3_prefix)
+    published = None
+    if writer is not None or getattr(args, "publish_clickhouse", False):
+        # Publishing is additive: a ClickHouse failure is logged and the JSON and Prometheus outputs stand.
+        try:
+            published = publish.publish(report, score_spec, writer or _clickhouse_writer())
+        except Exception as exc:
+            logger.warning("ClickHouse publish failed", event="model.monitoring_publish_failed", error=repr(exc)[:200])
     if args.pushgateway_url:
         try:
             _push(args.pushgateway_url, text)
@@ -178,6 +197,7 @@ def run(args: argparse.Namespace, store=None, reader=None, raw_events=None) -> d
         csi_status=report["csi"]["status"],
         csi_top=[{"feature": r["feature"], "csi": r["csi"], "status": r["status"]} for r in top],
         report_uri=durable_report,
+        published_rows=published,
     )
     return report
 

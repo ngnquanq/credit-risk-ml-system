@@ -419,7 +419,29 @@ def run_dbt(snapshot: Snapshot) -> None:
     build_candidate(snapshot)
 
 
-REPORTING_MARTS = ("mart_status_history_daily", "mart_decision_reporting_daily")
+REPORTING_MARTS = (
+    "mart_status_history_daily",
+    "mart_decision_reporting_daily",
+    "mart_decision_mix_daily",
+    "mart_final_score_daily",
+    "mart_override_matrix_daily",
+    "mart_reason_codes_daily",
+)
+MODEL_MONITORING_DDL = "ddl/model_monitoring.sql"
+
+
+def model_monitoring_statements(project_dir: str | None = None) -> list[str]:
+    """The idempotent DDL of the model_monitoring database, one statement per element."""
+    root = project_dir or os.getenv("DBT_PROJECT_DIR", "/opt/ml_data_mart")
+    with open(os.path.join(root, MODEL_MONITORING_DDL), encoding="utf-8") as handle:
+        text = "\n".join(line for line in handle.read().splitlines() if not line.lstrip().startswith("--"))
+    return [statement.strip() for statement in text.split(";") if statement.strip()]
+
+
+def ensure_model_monitoring_schema(client: "ClickHouseHTTP") -> None:
+    """mart_final_score_daily reads model_monitoring.model_score_bin_edges, so the tables must exist before dbt runs."""
+    for statement in model_monitoring_statements():
+        client.execute(statement)
 
 
 def build_and_publish_reporting_marts(run_id: str, client: ClickHouseHTTP) -> str:
@@ -427,6 +449,7 @@ def build_and_publish_reporting_marts(run_id: str, client: ClickHouseHTTP) -> st
     suffix = hashlib.sha256(run_id.encode("utf-8")).hexdigest()[:12]
     candidate = f"application_mart_reporting_{suffix}"
     client.execute(f"CREATE DATABASE IF NOT EXISTS {_quote_identifier(candidate)} ENGINE = Atomic")
+    ensure_model_monitoring_schema(client)
 
     env = os.environ.copy()
     env.update({

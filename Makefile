@@ -191,10 +191,11 @@ k8s-identity-secrets: ## Create Keycloak secrets from environment variables (nev
 	@test -n "$(STAFF_PORTAL_CLIENT_SECRET)" || (echo "STAFF_PORTAL_CLIENT_SECRET is required (see .env.example)" && exit 2)
 	@test -n "$(APPLICANT_PORTAL_CLIENT_SECRET)" || (echo "APPLICANT_PORTAL_CLIENT_SECRET is required (see .env.example)" && exit 2)
 	@test -n "$(DECISION_RECORDER_CLIENT_SECRET)" || (echo "DECISION_RECORDER_CLIENT_SECRET is required (see .env.example)" && exit 2)
+	@test -n "$(SUPERSET_CLIENT_SECRET)" || (echo "SUPERSET_CLIENT_SECRET is required (see .env.example)" && exit 2)
 	kubectl apply -f platform/foundation/identity/00-namespace.yaml
 	@kubectl create secret generic keycloak-admin -n identity --from-literal=username=admin --from-literal=password="$(KEYCLOAK_ADMIN_PASSWORD)" --dry-run=client -o yaml | kubectl apply -f -
 	@kubectl create secret generic keycloak-db-credentials -n identity --type=kubernetes.io/basic-auth --from-literal=username=keycloak --from-literal=password="$(KEYCLOAK_DB_PASSWORD)" --dry-run=client -o yaml | kubectl apply -f -
-	@kubectl create secret generic keycloak-clients -n identity --from-literal=staff-portal="$(STAFF_PORTAL_CLIENT_SECRET)" --from-literal=applicant-portal="$(APPLICANT_PORTAL_CLIENT_SECRET)" --from-literal=decision-recorder="$(DECISION_RECORDER_CLIENT_SECRET)" --dry-run=client -o yaml | kubectl apply -f -
+	@kubectl create secret generic keycloak-clients -n identity --from-literal=staff-portal="$(STAFF_PORTAL_CLIENT_SECRET)" --from-literal=applicant-portal="$(APPLICANT_PORTAL_CLIENT_SECRET)" --from-literal=decision-recorder="$(DECISION_RECORDER_CLIENT_SECRET)" --from-literal=superset="$(SUPERSET_CLIENT_SECRET)" --dry-run=client -o yaml | kubectl apply -f -
 
 k8s-identity: k8s-identity-secrets k8s-certificates ## Deploy Keycloak with the staff and customers realms (E11)
 	kubectl apply -f platform/foundation/identity/01-keycloak-db.yaml

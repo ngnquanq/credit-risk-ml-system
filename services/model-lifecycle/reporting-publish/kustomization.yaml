@@ -1,0 +1,16 @@
+# Reporting publish job in kserve (kubectl apply -k services/model-lifecycle/reporting-publish). The thresholds file is the
+# single source of truth: it is rendered into the ConfigMap reporting-thresholds (no hash suffix, so the mount is stable).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: kserve
+resources:
+  - deploy/serviceaccount.yaml
+  - deploy/cronjob.yaml
+configMapGenerator:
+  - name: reporting-thresholds
+    files:
+      - thresholds.yaml
+generatorOptions:
+  disableNameSuffixHash: true
+components:
+  - ../../../platform/config/endpoints

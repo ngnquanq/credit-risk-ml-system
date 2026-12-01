@@ -11,6 +11,10 @@ MART_DIR = ROOT / "ml_data_mart/models/mart"
 DATE_ORDERED = {
     "mart_status_history_daily.sql": "(status_date, status)",
     "mart_decision_reporting_daily.sql": "(recorded_date, record_kind)",
+    "mart_decision_mix_daily.sql": "(decision_date, model_version, channel)",
+    "mart_final_score_daily.sql": "(decision_date, model_version, score_bin_order)",
+    "mart_override_matrix_daily.sql": "(decision_date, model_version, recommendation, final_disposition)",
+    "mart_reason_codes_daily.sql": "(decision_date, model_version, outcome, reason_code)",
 }
 MIGRATION = ROOT / "scripts/lab/clickhouse_sort_keys.sh"
 

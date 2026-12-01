@@ -1,20 +1,102 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+/* CRS Lending BI: reproduces the approved artboards. Colours mirror crs_bi/palette.py (a unit test compares them). */
+@font-face { font-family: Inter; font-weight: 400; font-display: swap;
+  src: url('/static/assets/crs/fonts/inter-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: Inter; font-weight: 500; font-display: swap;
+  src: url('/static/assets/crs/fonts/inter-latin-500-normal.woff2') format('woff2'); }
+@font-face { font-family: Inter; font-weight: 600; font-display: swap;
+  src: url('/static/assets/crs/fonts/inter-latin-600-normal.woff2') format('woff2'); }
+@font-face { font-family: Inter; font-weight: 700; font-display: swap;
+  src: url('/static/assets/crs/fonts/inter-latin-700-normal.woff2') format('woff2'); }
 
-.dashboard-content, .dashboard-content button {
-  font-family: Inter, system-ui, sans-serif;
+:root {
+  --crs-ground: #F4F4F5;
+  --crs-card: #FFFFFF;
+  --crs-ink: #111111;
+  --crs-label: #52525B;
+  --crs-rule: #E4E4E7;
+  --crs-approved: #111111;
+  --crs-manual-review: #A1A1AA;
+  --crs-rejected: #C8102E;
+  --crs-investigate: #B45309;
+  --crs-chip-stable-bg: #F4F4F5;   --crs-chip-stable-fg: #111111;
+  --crs-chip-investigate-bg: #FEF3E2; --crs-chip-investigate-fg: #8A3A05;
+  --crs-chip-alert-bg: #FDECEE;    --crs-chip-alert-fg: #9B0C23;
+  --crs-radius: 14px;
+}
+
+/* Ground and type */
+.dashboard, .dashboard-content, .dashboard-content button, .dashboard-content input, .dashboard-content table {
+  font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-variant-numeric: tabular-nums;
-  color: #111111;
+  color: var(--crs-ink);
 }
-.dashboard-content { background: #f4f4f5; }
-.dashboard-content .dashboard-component-chart-holder,
-.dashboard-content .dashboard-component-markdown {
-  background: #fff;
-  border: 1px solid #e4e4e7;
-  border-radius: 14px;
+.dashboard, .dashboard-content, .dashboard > div { background: var(--crs-ground); }
+.dashboard-content { padding: 0 8px 24px; }
+
+/* White cards, radius 14, no border, padding 14-18 */
+.dashboard-content .dashboard-component-chart-holder {
+  background: var(--crs-card);
+  border: 0;
+  border-radius: var(--crs-radius);
+  box-shadow: none;
+  padding: 16px 18px;
 }
-.dashboard-content .dashboard-component-markdown {
-  border-left: 4px solid #c8102e;
-  padding: 12px 16px;
-}
-.dashboard-content a { color: #9b0c23; }
-.dashboard-content :focus-visible { outline: 3px solid #c8102e; outline-offset: 2px; }
+.dashboard-content .dashboard-component-chart-holder .chart-header,
+.dashboard-content .dashboard-component-chart-holder .header-title { font-size: 15px; font-weight: 600; color: var(--crs-ink); }
+.dashboard-content .dashboard-component-chart-holder .slice_container { background: transparent; }
+.dashboard-content .grid-row { gap: 12px; }
+.dashboard-content .dashboard-component-markdown { background: transparent; border: 0; padding: 0; }
+.dashboard-content .dashboard-markdown, .dashboard-content .markdown { color: var(--crs-ink); }
+
+/* Header strip and freshness strip */
+.crs-header h1 { margin: 12px 0 0; font-size: 22px; font-weight: 700; color: var(--crs-ink); }
+.crs-header p { margin: 4px 0 0; font-size: 13px; color: var(--crs-label); }
+.crs-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; background: var(--crs-card);
+  border-radius: var(--crs-radius); padding: 10px 16px; font-size: 12px; color: #3F3F46; }
+.crs-strip strong { font-weight: 600; color: var(--crs-ink); }
+
+/* KPI tiles: label 12px, value 26px 700, denominator line */
+.crs-kpi { padding: 0; }
+.crs-kpi-label { font-size: 12px; color: var(--crs-label); }
+.crs-kpi-value { font-size: 26px; font-weight: 700; margin-top: 4px; line-height: 1.2; color: var(--crs-ink); }
+.crs-kpi-sub { font-size: 12px; color: var(--crs-label); margin-top: 2px; }
+.crs-kpi-alert { color: var(--crs-chip-alert-fg); font-weight: 600; }
+.crs-kpi-investigate { color: var(--crs-chip-investigate-fg); font-weight: 600; }
+.crs-note { margin: 8px 0 0; font-size: 12px; color: var(--crs-label); }
+
+/* Status chips */
+.crs-chip { display: inline-block; padding: 1px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+.crs-chip-stable { background: var(--crs-chip-stable-bg); color: var(--crs-chip-stable-fg); }
+.crs-chip-investigate { background: var(--crs-chip-investigate-bg); color: var(--crs-chip-investigate-fg); }
+.crs-chip-alert { background: var(--crs-chip-alert-bg); color: var(--crs-chip-alert-fg); }
+
+/* Review queue bars */
+.crs-bar-row { display: grid; grid-template-columns: 90px 1fr 48px; align-items: center; gap: 10px; padding: 6px 0;
+  font-size: 13px; }
+.crs-bar-row progress { width: 100%; height: 10px; appearance: none; border: 0; background: var(--crs-ground);
+  border-radius: 5px; overflow: hidden; }
+.crs-bar-row progress::-webkit-progress-bar { background: var(--crs-ground); }
+.crs-bar-row progress::-webkit-progress-value { background: var(--crs-approved); border-radius: 5px; }
+.crs-bar-row progress::-moz-progress-bar { background: var(--crs-approved); }
+.crs-bar-row:last-of-type progress::-webkit-progress-value { background: var(--crs-rejected); }
+.crs-bar-row:last-of-type progress::-moz-progress-bar { background: var(--crs-rejected); }
+
+/* Tables: 13px, #E4E4E7 header rule, #F4F4F5 row rules */
+.dashboard-content table { font-size: 13px; }
+.dashboard-content table thead th { font-size: 12px; font-weight: 600; color: var(--crs-label); background: var(--crs-card);
+  border-bottom: 1px solid var(--crs-rule); }
+.dashboard-content table tbody td { border-top: 0; border-bottom: 1px solid var(--crs-ground); }
+.dashboard-content table tbody tr:hover td { background: #FAFAFA; }
+
+/* Native filter bar, horizontal like the artboard header form */
+.dashboard .filter-bar, .dashboard [data-test="filter-bar"] { background: var(--crs-card); border: 0; border-radius: var(--crs-radius); }
+.dashboard label, .dashboard .ant-form-item-label label { font-size: 12px; font-weight: 600; color: var(--crs-ink); }
+
+/* Chrome that clashes */
+.dashboard-content .dashboard-component-chart-holder .superset-chart-header-actions,
+.dashboard-content .ant-tag { font-family: inherit; }
+.dashboard-header-container .editable-title input { font-family: inherit; font-weight: 700; }
+
+a { color: var(--crs-rejected); }
+a:hover { color: var(--crs-chip-alert-fg); }
+.dashboard-content :focus-visible { outline: 3px solid var(--crs-rejected); outline-offset: 2px; }

@@ -75,6 +75,8 @@ spec:
               valueFrom: {secretKeyRef: {name: keycloak-clients, key: applicant-portal}}
             - name: DECISION_RECORDER_CLIENT_SECRET
               valueFrom: {secretKeyRef: {name: keycloak-clients, key: decision-recorder}}
+            - name: SUPERSET_CLIENT_SECRET
+              valueFrom: {secretKeyRef: {name: keycloak-clients, key: superset}}
           ports:
             - {name: http, containerPort: 8080}
             - {name: jgroups, containerPort: 7800}

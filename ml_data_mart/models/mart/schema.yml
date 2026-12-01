@@ -154,3 +154,89 @@ models:
         tests: [not_null]
       - name: legacy_record_count
         tests: [not_null]
+
+  - name: mart_decision_mix_daily
+    description: "Daily automated decision mix by model version and channel; aggregate only"
+    columns:
+      - name: decision_date
+        tests: [not_null]
+      - name: model_version
+        tests: [not_null]
+      - name: channel
+        tests:
+          - not_null
+      - name: decided
+        tests: [not_null]
+      - name: approved
+        tests: [not_null]
+      - name: rejected
+        tests: [not_null]
+      - name: manual_review
+        tests: [not_null]
+    tests:
+      - dbt_utils.unique_combination_of_columns:
+          combination_of_columns: [decision_date, model_version, channel]
+      - dbt_utils.expression_is_true:
+          expression: "approved + rejected + manual_review <= decided"
+
+  - name: mart_final_score_daily
+    description: "Daily automated scores per development decile of the model bundle, with low-side and high-side overrides"
+    columns:
+      - name: decision_date
+        tests: [not_null]
+      - name: model_version
+        tests: [not_null]
+      - name: score_bin_order
+        tests: [not_null]
+      - name: score_range
+        tests: [not_null]
+      - name: applicants
+        tests: [not_null]
+    tests:
+      - dbt_utils.unique_combination_of_columns:
+          combination_of_columns: [decision_date, model_version, score_bin_order]
+      - dbt_utils.expression_is_true:
+          expression: "approved + manual_review <= applicants AND low_side_overrides + high_side_overrides <= applicants"
+
+  - name: mart_override_matrix_daily
+    description: "Daily recommendation by final disposition with override direction (none, low_side, high_side); aggregate only"
+    columns:
+      - name: decision_date
+        tests: [not_null]
+      - name: model_version
+        tests: [not_null]
+      - name: recommendation
+        tests: [not_null]
+      - name: final_disposition
+        tests: [not_null]
+      - name: override_direction
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['none', 'low_side', 'high_side']
+      - name: applications
+        tests: [not_null]
+    tests:
+      - dbt_utils.unique_combination_of_columns:
+          combination_of_columns: [decision_date, model_version, recommendation, final_disposition, override_direction]
+
+  - name: mart_reason_codes_daily
+    description: "Daily reason-code frequency per automated outcome; codes only, no free text"
+    columns:
+      - name: decision_date
+        tests: [not_null]
+      - name: model_version
+        tests: [not_null]
+      - name: outcome
+        tests: [not_null]
+      - name: reason_code
+        tests: [not_null]
+      - name: decisions_with_reason
+        tests: [not_null]
+      - name: decisions_in_outcome
+        tests: [not_null]
+    tests:
+      - dbt_utils.unique_combination_of_columns:
+          combination_of_columns: [decision_date, model_version, outcome, reason_code]
+      - dbt_utils.expression_is_true:
+          expression: "decisions_with_reason <= decisions_in_outcome"

@@ -1,0 +1,60 @@
+# Publishes thresholds, model versions, sign-offs, score bin edges and development gains to ClickHouse model_monitoring.
+# Needs Secret model-monitoring-writer (make reporting-writer-user) in kserve; reads MLflow and writes ClickHouse only.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: reporting-publish
+  labels: {app: reporting-publish}
+spec:
+  schedule: "45 1 * * *"   # 01:45 UTC daily, before model-monitoring (02:15)
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 1800
+      template:
+        metadata:
+          labels: {app: reporting-publish}
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          serviceAccountName: reporting-publish
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: publish
+              image: crs/reporting-publish:dev   # local build tag (make build-reporting-publish); a release overlay pins a digest
+              imagePullPolicy: IfNotPresent
+              command: [python, -m, reporting_publish.main]
+              env:
+                - name: THRESHOLDS_FILE
+                  value: /etc/reporting-thresholds/thresholds.yaml
+                - name: MLFLOW_TRACKING_URI
+                  valueFrom: {configMapKeyRef: {name: shared-endpoints, key: MLFLOW_TRACKING_URI}}
+                - name: CLICKHOUSE_HOST
+                  valueFrom: {configMapKeyRef: {name: shared-endpoints, key: CLICKHOUSE_HOST}}
+                - name: CLICKHOUSE_WRITER_USER
+                  valueFrom: {secretKeyRef: {name: model-monitoring-writer, key: CLICKHOUSE_WRITER_USER}}
+                - name: CLICKHOUSE_WRITER_PASSWORD
+                  valueFrom: {secretKeyRef: {name: model-monitoring-writer, key: CLICKHOUSE_WRITER_PASSWORD}}
+              resources:
+                requests: {cpu: 200m, memory: 512Mi}
+                limits: {cpu: "2", memory: 2Gi}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: [ALL]}
+              volumeMounts:
+                - {name: tmp, mountPath: /tmp}
+                - {name: thresholds, mountPath: /etc/reporting-thresholds, readOnly: true}
+          volumes:
+            - name: tmp
+              emptyDir: {sizeLimit: 1Gi}
+            - name: thresholds
+              configMap: {name: reporting-thresholds}

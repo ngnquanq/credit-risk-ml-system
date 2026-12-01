@@ -17,6 +17,11 @@ sys.modules[SPEC.name] = WAREHOUSE
 SPEC.loader.exec_module(WAREHOUSE)
 
 
+MART_DIR = Path(__file__).resolve().parents[3] / "ml_data_mart"
+NEW_TABLES = ("mart_decision_reporting_daily", "mart_decision_mix_daily", "mart_final_score_daily",
+              "mart_override_matrix_daily", "mart_reason_codes_daily")
+
+
 class ClickHouse:
     def __init__(self):
         self.statements = []
@@ -27,8 +32,8 @@ class ClickHouse:
             return "1"
         if "FROM system.tables" in sql and "mart_status_history_daily" in sql:
             return "1"
-        if "FROM system.tables" in sql and "mart_decision_reporting_daily" in sql:
-            return "0"
+        if "FROM system.tables" in sql and "database = 'application_mart' " in sql:
+            return "0" if any(t in sql for t in NEW_TABLES) else "1"
         return ""
 
 
@@ -36,6 +41,7 @@ def test_reporting_tables_publish_only_after_candidate_dbt_build(monkeypatch):
     events = []
     client = ClickHouse()
     monkeypatch.setenv("CLICKHOUSE_HOST", "clickhouse")
+    monkeypatch.setenv("DBT_PROJECT_DIR", str(MART_DIR))
 
     def run(command, *, check, env, timeout):
         events.append(("dbt", command, env["DBT_TARGET_DATABASE"]))
@@ -46,16 +52,19 @@ def test_reporting_tables_publish_only_after_candidate_dbt_build(monkeypatch):
     candidate = WAREHOUSE.build_and_publish_reporting_marts("scheduled__test", client)
 
     publish_statements = [s for s in client.statements if s.startswith(("EXCHANGE TABLES", "RENAME TABLE"))]
-    assert len(publish_statements) == 2
+    assert len(publish_statements) == len(WAREHOUSE.REPORTING_MARTS)
     assert events[0][0] == "dbt"
     assert events[0][2] == candidate
     assert publish_statements[0].startswith("EXCHANGE TABLES")
-    assert publish_statements[1].startswith("RENAME TABLE")
+    assert sum(s.startswith("RENAME TABLE") for s in publish_statements) == 5
+    # the monitoring schema exists before dbt reads model_score_bin_edges
+    assert any("model_monitoring.model_score_bin_edges" in s for s in client.statements)
 
 
 def test_failed_candidate_build_never_publishes(monkeypatch):
     client = ClickHouse()
     monkeypatch.setenv("CLICKHOUSE_HOST", "clickhouse")
+    monkeypatch.setenv("DBT_PROJECT_DIR", str(MART_DIR))
 
     def fail_build(*_args, **_kwargs):
         raise RuntimeError("dbt test failed")
@@ -65,3 +74,14 @@ def test_failed_candidate_build_never_publishes(monkeypatch):
         WAREHOUSE.build_and_publish_reporting_marts("scheduled__failure", client)
 
     assert not any(s.startswith(("EXCHANGE TABLES", "RENAME TABLE")) for s in client.statements)
+
+
+def test_model_monitoring_ddl_is_idempotent_and_covers_the_contract():
+    ddl = (Path(__file__).resolve().parents[3] / "ml_data_mart" / "ddl" / "model_monitoring.sql").read_text()
+    statements = WAREHOUSE.model_monitoring_statements(str(Path(__file__).resolve().parents[3] / "ml_data_mart"))
+    assert all(s.startswith("CREATE DATABASE IF NOT EXISTS") or s.startswith("CREATE TABLE IF NOT EXISTS") for s in statements)
+    for table in ("model_score_bin_edges", "model_stability_bins_daily", "model_monitoring_summary_daily",
+                  "model_feature_stability_daily", "model_dev_gains", "model_dev_summary", "model_versions",
+                  "reporting_thresholds", "sign_offs"):
+        assert f"model_monitoring.{table} " in ddl
+    assert "application_ref" not in ddl and "sk_id_curr" not in ddl.lower()

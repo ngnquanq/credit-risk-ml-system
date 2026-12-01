@@ -80,3 +80,11 @@ sources:
     tables:
       - name: decision_reporting_feed
         description: "Projected decision evidence; excludes application keys, people fields, and reason payloads"
+
+  - name: model_monitoring
+    description: "Baselines published by the model lifecycle jobs (writer user model_monitoring_writer)"
+    database: model_monitoring
+    schema: model_monitoring
+    tables:
+      - name: model_score_bin_edges
+        description: "Development score deciles of each model bundle (score_bins.json); interior edges are the non-null upper bounds"

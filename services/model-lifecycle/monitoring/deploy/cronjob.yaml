@@ -42,6 +42,7 @@ spec:
                 - --window-hours=24
                 - --routing-file=/etc/scoring-routing/routing.json
                 - --clickhouse
+                - --publish-clickhouse
               env:
                 - name: SCORING_TOPIC
                   valueFrom: {configMapKeyRef: {name: shared-topics, key: TOPIC_SCORING}}
@@ -55,6 +56,11 @@ spec:
                   valueFrom: {secretKeyRef: {name: monitoring-clickhouse-reader, key: CLICKHOUSE_USER}}
                 - name: CLICKHOUSE_PASSWORD
                   valueFrom: {secretKeyRef: {name: monitoring-clickhouse-reader, key: CLICKHOUSE_PASSWORD}}
+                # Insert-only user on model_monitoring (make reporting-writer-user). Optional: without it the publish step logs a warning.
+                - name: CLICKHOUSE_WRITER_USER
+                  valueFrom: {secretKeyRef: {name: model-monitoring-writer, key: CLICKHOUSE_WRITER_USER, optional: true}}
+                - name: CLICKHOUSE_WRITER_PASSWORD
+                  valueFrom: {secretKeyRef: {name: model-monitoring-writer, key: CLICKHOUSE_WRITER_PASSWORD, optional: true}}
                 - name: MONITORING_DATABASE_URL
                   valueFrom: {secretKeyRef: {name: monitoring-postgres-reader, key: DATABASE_URL, optional: true}}
                 - name: AWS_ACCESS_KEY_ID

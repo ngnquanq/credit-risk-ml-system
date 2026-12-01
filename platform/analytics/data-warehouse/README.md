@@ -162,3 +162,16 @@ Integration hooks: retain `dbt-clickhouse:dev` in the existing Makefile local
 build, and invoke the dedicated script for release publication. Airflow chart
 and bundled Airflow image changes are outside this scope; coordinate their
 release separately if the Airflow dbt runtime must move in lockstep.
+
+## Model monitoring and governance tables (BI)
+
+Database `model_monitoring` (DDL: `ml_data_mart/ddl/model_monitoring.sql`, idempotent, `make reporting-schema`; the
+warehouse refresh also runs it before dbt). Tables are ReplacingMergeTree: read them with `FINAL`. Writers:
+`services/model-lifecycle/monitoring` (daily stability rows) and `services/model-lifecycle/reporting-publish`
+(thresholds, model versions, sign-offs, score bin edges, development gains), both as ClickHouse user
+`model_monitoring_writer` (INSERT/ALTER on `model_monitoring.*` only). The user is defined by
+`model-monitoring-writer.users.xml` in this folder; `make reporting-writer-user` generates the password, stores it in
+Secret `model-monitoring-writer` (namespace `kserve`) and merges only its sha256 into ConfigMap `clickhouse-extra-users`.
+`decision_reporting_feed` in `application_dwh` also carries `reason_code_list` and `primary_reason` (migration 013); the
+decision marts `mart_decision_mix_daily`, `mart_final_score_daily`, `mart_override_matrix_daily` and
+`mart_reason_codes_daily` are built and published with the other reporting marts.

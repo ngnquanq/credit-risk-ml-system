@@ -18,24 +18,9 @@ set +a
 export CRS_CLICKHOUSE_URI="clickhousedb://superset_bi:${CRS_CLICKHOUSE_PASSWORD}@127.0.0.1:28123/application_mart"
 export CRS_OPS_URI="postgresql+psycopg2://crs_superset_reader:${CRS_OPS_PASSWORD}@127.0.0.1:25432/operations"
 
-{
-  cat <<'SQL'
-CREATE SCHEMA IF NOT EXISTS reporting;
-CREATE OR REPLACE VIEW reporting.submission_daily AS
-SELECT (created_at AT TIME ZONE 'UTC')::date AS submission_date,
-       count(*) AS submission_count, max(created_at) AS last_submission_at
-FROM public.loan_applications
-GROUP BY 1;
-SELECT 'CREATE ROLE crs_superset_reader LOGIN'
-WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'crs_superset_reader') \gexec
-ALTER ROLE crs_superset_reader SET default_transaction_read_only = on;
-GRANT CONNECT ON DATABASE operations TO crs_superset_reader;
-GRANT USAGE ON SCHEMA reporting TO crs_superset_reader;
-GRANT SELECT ON reporting.submission_daily TO crs_superset_reader;
-SQL
-  printf "ALTER ROLE crs_superset_reader PASSWORD '%s';\n" "$CRS_OPS_PASSWORD"
-} | kubectl --context mlops -n data-services exec -i sts/ops-postgres -- sh -ec \
-  'exec psql -q -1 -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+# Reporting views, the read-only reader role and its grants are owned by migrations 012 and 013.
+OPS_DB_POD="${OPS_DB_POD:-ops-postgres-0}" CRS_OPS_PASSWORD="$CRS_OPS_PASSWORD" CRS_SUPERSET_STATE="$state" \
+  bash ../../../scripts/lab/apply_reporting_migrations.sh >/dev/null
 
 if ! (echo >/dev/tcp/127.0.0.1/25432) 2>/dev/null; then
   nohup kubectl --context mlops -n data-services port-forward sts/ops-postgres 25432:5432 \
@@ -43,7 +28,16 @@ if ! (echo >/dev/tcp/127.0.0.1/25432) 2>/dev/null; then
 fi
 
 hash="$(printf '%s' "$CRS_CLICKHOUSE_PASSWORD" | sha256sum | cut -d ' ' -f1)"
-xml="<clickhouse><users><superset_bi><password_sha256_hex>$hash</password_sha256_hex><networks><ip>127.0.0.1</ip><ip>::1</ip></networks><grants><query>GRANT SELECT ON application_mart.mart_status_history_daily</query><query>GRANT SELECT ON application_mart.mart_decision_reporting_daily</query></grants></superset_bi></users></clickhouse>"
+grants=""
+for t in mart_status_history_daily mart_decision_reporting_daily mart_decision_mix_daily mart_final_score_daily \
+         mart_override_matrix_daily mart_reason_codes_daily; do
+  grants+="<query>GRANT SELECT ON application_mart.$t</query>"
+done
+for t in model_stability_bins_daily model_monitoring_summary_daily model_feature_stability_daily model_dev_gains \
+         model_dev_summary model_versions reporting_thresholds sign_offs model_score_bin_edges; do
+  grants+="<query>GRANT SELECT ON model_monitoring.$t</query>"
+done
+xml="<clickhouse><users><superset_bi><password_sha256_hex>$hash</password_sha256_hex><networks><ip>127.0.0.1</ip><ip>::1</ip></networks><grants>$grants</grants></superset_bi></users></clickhouse>"
 printf '%s' "$xml" | jq -Rs '{data:{"superset-bi.xml":.}}' |
   kubectl --context mlops -n data-services patch cm clickhouse-extra-users --type=merge --patch-file=/dev/stdin
 
@@ -63,12 +57,31 @@ for _ in {1..45}; do
 done
 "$ready" || { echo "ClickHouse reporting connection is unavailable" >&2; exit 1; }
 
+# Keycloak SSO: the client secret comes from the cluster secret that `make bi-identity-secret` writes; it is never printed.
+# Without CRS_OIDC_ISSUER (for example https://auth.example/realms/staff) or with --break-glass the container runs the
+# local login form for the Admin account only.
+mode=sso
+if [[ "${1:-}" == "--break-glass" || -z "${CRS_OIDC_ISSUER:-}" ]]; then
+  mode=break-glass
+elif ! grep -q '^CRS_OIDC_CLIENT_SECRET=' "$state/credentials.env"; then
+  secret="$(kubectl --context mlops -n identity get secret keycloak-clients -o jsonpath='{.data.superset}' | base64 -d)"
+  [[ -n "$secret" ]] || { echo "keycloak-clients has no superset key; run make bi-identity-secret" >&2; exit 1; }
+  printf 'CRS_OIDC_CLIENT_SECRET=%s\n' "$secret" >>"$state/credentials.env"
+  unset secret
+fi
+set -a
+source "$state/credentials.env"
+set +a
+export CRS_AUTH_MODE="$mode"
+
 image=crs/superset:lab-6.0.0
 docker build -t "$image" .
 docker volume create crs-superset-home >/dev/null
-common=(--network host -v crs-superset-home:/app/superset_home -e SUPERSET_SECRET_KEY
+common=(--network host -v crs-superset-home:/app/superset_home -e SUPERSET_SECRET_KEY -e CRS_AUTH_MODE
+        -e CRS_OIDC_ISSUER -e CRS_OIDC_CLIENT_ID -e CRS_OIDC_CLIENT_SECRET -e CRS_REQUIRED_ACR
         -e SUPERSET_CONFIG_PATH=/app/pythonpath/superset_config.py)
-docker run --rm "${common[@]}" -e SUPERSET_ADMIN_PASSWORD -e CRS_CLICKHOUSE_URI -e CRS_OPS_URI \
+# Provisioning always runs with the local auth class so it needs no Keycloak.
+docker run --rm "${common[@]}" -e CRS_AUTH_MODE=break-glass -e SUPERSET_ADMIN_PASSWORD -e CRS_CLICKHOUSE_URI -e CRS_OPS_URI \
   --entrypoint /bin/bash "$image" -ec '
     superset db upgrade
     if ! superset fab list-users | grep -wq crs-bi-admin; then
@@ -79,10 +92,8 @@ docker run --rm "${common[@]}" -e SUPERSET_ADMIN_PASSWORD -e CRS_CLICKHOUSE_URI 
     python /app/crs/provision.py
   '
 
-if ! docker container inspect crs-superset >/dev/null 2>&1; then
-  docker run -d --name crs-superset --restart unless-stopped "${common[@]}" \
-    --entrypoint /app/.venv/bin/gunicorn "$image" -b 127.0.0.1:18088 -w 2 \
-    --timeout 90 'superset.app:create_app()'
-else
-  docker start crs-superset >/dev/null
-fi
+docker rm -f crs-superset >/dev/null 2>&1 || true   # settings (auth mode, image) are baked at start
+docker run -d --name crs-superset --restart unless-stopped "${common[@]}" \
+  --entrypoint /app/.venv/bin/gunicorn "$image" -b 127.0.0.1:18088 -w 2 \
+  --timeout 90 'superset.app:create_app()'
+echo "Superset is up on 127.0.0.1:18088 (auth: $mode)"

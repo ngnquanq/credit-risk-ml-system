@@ -47,6 +47,10 @@
       {
         "name": "admin",
         "description": "Manages users in Keycloak; no access to application data"
+      },
+      {
+        "name": "model_owner",
+        "description": "Reads model stability and governance dashboards; owns model monitoring"
       }
     ]
   },
@@ -143,6 +147,46 @@
             "included.custom.audience": "credit-api",
             "access.token.claim": "true",
             "id.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "superset",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "${SUPERSET_CLIENT_SECRET}",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "http://localhost:18088/oauth-authorized/keycloak",
+        "http://127.0.0.1:18088/oauth-authorized/keycloak"
+      ],
+      "webOrigins": [
+        "http://localhost:18088",
+        "http://127.0.0.1:18088"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:18088/*",
+        "default.acr.values": "mfa",
+        "minimum.acr.value": "mfa"
+      },
+      "protocolMappers": [
+        {
+          "name": "realm-roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "config": {
+            "claim.name": "roles",
+            "multivalued": "true",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "true",
+            "userinfo.token.claim": "true"
           }
         }
       ]

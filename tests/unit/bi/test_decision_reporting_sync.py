@@ -17,6 +17,7 @@ class Cursor:
         self.result = []
         self.single = None
         self.statements = []
+        self.missing = set()
 
     def __enter__(self):
         return self
@@ -26,7 +27,9 @@ class Cursor:
 
     def execute(self, sql, params=None):
         self.statements.append((sql, params))
-        if sql.startswith("SELECT COALESCE(MAX(source_record_id)"):
+        if sql.startswith("SELECT column_name FROM information_schema.columns"):
+            self.result = [(name,) for name in SYNC.SELECT_COLUMNS if name not in self.missing]
+        elif sql.startswith("SELECT COALESCE(MAX(source_record_id)"):
             self.single = (max((row[0] for row in self.rows), default=0),)
         elif sql.startswith("SELECT source_record_id"):
             after, high, limit = params
@@ -79,6 +82,7 @@ def reporting_row(id_: int):
         "approved", None, "low", "0.12", "risk-model", "v3", "abc123", "policy-2",
         "0.35", "higher_is_riskier", "control", "2026-01-01T00:00:00Z", "shadow-v2",
         "0.14", "low", "0.4", "higher_is_riskier", None, "available",
+        "staff", ["score_band", "free text that is far too long " * 5, 7], "score_band", None,
     ]
     assert len(values) == len(SYNC.SELECT_COLUMNS)
     return tuple(values)
@@ -96,10 +100,12 @@ def test_sync_allowlists_projected_scalars_and_converts_numeric_strings():
     assert ch.inserted[0][12] == 0.35
     assert ch.inserted[0][17] == 0.14
     assert ch.inserted[0][19] == 0.4
-    assert ch.commands == [SYNC.DDL]
+    assert ch.commands == [SYNC.DDL, *SYNC.ADD_COLUMNS]
+    assert ch.inserted[0][SYNC.SELECT_COLUMNS.index("reason_code_list")] == ["score_band"]
     assert "application_key" not in SYNC.COLUMNS
     assert "recorded_by" not in SYNC.COLUMNS
-    assert "reason_codes" not in SYNC.COLUMNS
+    assert "reason_code_list" in SYNC.COLUMNS and "primary_reason" in SYNC.COLUMNS
+    assert "reviewer" not in SYNC.COLUMNS and "reasons" not in SYNC.COLUMNS
     assert pg.commits == 1
     assert pg.rollbacks == 0
 
@@ -112,3 +118,12 @@ def test_full_scan_reconciles_behind_the_clickhouse_cursor():
 
     assert copied == 3
     assert [row[0] for row in ch.inserted] == [1, 2, 3]
+
+
+def test_source_without_new_columns_is_synced_with_nulls():
+    pg = Postgres([reporting_row(1)])
+    pg.fake_cursor.missing = {"reason_code_list", "primary_reason", "channel", "application_ref"}
+    select_list = SYNC._select_list(pg.fake_cursor)
+    assert "NULL::text[] AS reason_code_list" in select_list
+    assert "NULL::text AS primary_reason" in select_list
+    assert SYNC._reason_codes(None) == []

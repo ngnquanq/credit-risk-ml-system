@@ -1,0 +1,112 @@
+"""The dataset contract: every table the dashboards read, with its columns.
+
+Names and columns follow the build brief. No column here may carry personal data; the one place an application
+reference appears is `override_log.public_id`, which is the opaque public id, never a name or national id.
+"""
+
+from dataclasses import dataclass
+from typing import Optional
+
+OPS = "ops"      # PostgreSQL operations database, read-only role crs_superset_reader
+CH = "clickhouse"  # ClickHouse, user superset_bi (SELECT only)
+
+TEXT, INT, NUM, DATE, TS = "TEXT", "BIGINT", "NUMERIC", "DATE", "TIMESTAMP"
+
+
+@dataclass(frozen=True)
+class Col:
+    name: str
+    type: str = TEXT
+    dttm: bool = False
+
+
+@dataclass(frozen=True)
+class Dataset:
+    key: str
+    database: str
+    schema: str
+    table: str
+    columns: tuple
+    main_dttm: Optional[str] = None
+    optional: bool = False  # skipped (with its charts) when the table does not exist yet
+
+    @property
+    def column_names(self):
+        return [c.name for c in self.columns]
+
+
+def _d(key, database, schema, table, cols, main=None, optional=False):
+    return Dataset(key, database, schema, table, tuple(cols), main, optional)
+
+
+DATASETS = {d.key: d for d in (
+    _d("submission_hourly", OPS, "reporting", "submission_hourly",
+       [Col("submission_hour", TS, True), Col("channel"), Col("branch_id"), Col("submissions", INT)], "submission_hour"),
+    _d("submission_daily", OPS, "reporting", "submission_daily",
+       [Col("submission_date", DATE, True), Col("channel"), Col("branch_id"), Col("submissions", INT),
+        Col("last_submission_at", TS)], "submission_date"),
+    _d("review_queue_now", OPS, "reporting", "review_queue_now",
+       [Col("age_bucket"), Col("bucket_order", INT), Col("applications", INT), Col("oldest_wait_seconds", INT),
+        Col("reason")]),
+    _d("time_to_decision_daily", OPS, "reporting", "time_to_decision_daily",
+       [Col("decision_date", DATE, True), Col("lane"), Col("decided", INT), Col("p50_seconds", NUM),
+        Col("p90_seconds", NUM), Col("p99_seconds", NUM), Col("over_target", INT), Col("target_seconds", INT)],
+       "decision_date"),
+    _d("decision_outcomes_daily", OPS, "reporting", "decision_outcomes_daily",
+       [Col("decision_date", DATE, True), Col("channel"), Col("branch_id"), Col("decided", INT),
+        Col("automated", INT), Col("approved", INT), Col("rejected", INT), Col("manual_review", INT),
+        Col("scoring_unavailable", INT), Col("errors", INT)], "decision_date"),
+    _d("freshness", OPS, "reporting", "freshness", [Col("source"), Col("as_of", TS)]),
+
+    _d("mart_decision_mix_daily", CH, "application_mart", "mart_decision_mix_daily",
+       [Col("decision_date", DATE, True), Col("model_version"), Col("channel"), Col("decided", INT),
+        Col("approved", INT), Col("rejected", INT), Col("manual_review", INT)], "decision_date"),
+    _d("mart_final_score_daily", CH, "application_mart", "mart_final_score_daily",
+       [Col("decision_date", DATE, True), Col("model_version"), Col("score_bin_order", INT), Col("score_range"),
+        Col("applicants", INT), Col("approved", INT), Col("manual_review", INT), Col("low_side_overrides", INT),
+        Col("high_side_overrides", INT)], "decision_date"),
+    _d("mart_override_matrix_daily", CH, "application_mart", "mart_override_matrix_daily",
+       [Col("decision_date", DATE, True), Col("model_version"), Col("recommendation"), Col("final_disposition"),
+        Col("override_direction"), Col("applications", INT), Col("top_reason_code")], "decision_date"),
+    _d("mart_reason_codes_daily", CH, "application_mart", "mart_reason_codes_daily",
+       [Col("decision_date", DATE, True), Col("model_version"), Col("outcome"), Col("reason_code"),
+        Col("decisions_with_reason", INT), Col("decisions_in_outcome", INT)], "decision_date"),
+
+    _d("model_stability_bins_daily", CH, "model_monitoring", "model_stability_bins_daily",
+       [Col("report_date", DATE, True), Col("model_version"), Col("bin_order", INT), Col("score_range"),
+        Col("expected_pct", NUM), Col("actual_pct", NUM), Col("index_value", NUM)], "report_date"),
+    _d("model_monitoring_summary_daily", CH, "model_monitoring", "model_monitoring_summary_daily",
+       [Col("report_date", DATE, True), Col("model_version"), Col("events", INT), Col("score_psi", NUM),
+        Col("shadow_version"), Col("shadow_psi", NUM), Col("band_agreement", NUM), Col("input_missing_rate", NUM),
+        Col("low_side_overrides", INT), Col("high_side_overrides", INT), Col("reviewed", INT)], "report_date"),
+    _d("model_feature_stability_daily", CH, "model_monitoring", "model_feature_stability_daily",
+       [Col("report_date", DATE, True), Col("model_version"), Col("feature"), Col("csi", NUM),
+        Col("missing_rate", NUM), Col("dev_missing_rate", NUM)], "report_date"),
+    _d("model_dev_gains", CH, "model_monitoring", "model_dev_gains",
+       [Col("model_version"), Col("decile", INT), Col("applications", INT), Col("bads", INT), Col("bad_rate", NUM),
+        Col("cum_bad_pct", NUM), Col("cum_good_pct", NUM)]),
+    _d("model_dev_summary", CH, "model_monitoring", "model_dev_summary",
+       [Col("model_version"), Col("population"), Col("applications", INT), Col("auc", NUM), Col("gini", NUM),
+        Col("ks", NUM)]),
+    _d("model_versions", CH, "model_monitoring", "model_versions",
+       [Col("model_version"), Col("alias"), Col("auc", NUM), Col("gini", NUM), Col("ks", NUM),
+        Col("feature_set_name"), Col("feature_set_sha256"), Col("validated_by"), Col("validated_at", TS),
+        Col("promoted_at", TS), Col("parity_gap", NUM)]),
+    _d("reporting_thresholds", CH, "model_monitoring", "reporting_thresholds",
+       [Col("measure"), Col("investigate", NUM), Col("act", NUM), Col("agreed_by"), Col("agreed_at", TS)]),
+    _d("sign_offs", CH, "model_monitoring", "sign_offs",
+       [Col("model_version"), Col("stage"), Col("status"), Col("signed_at", TS)]),
+
+    # Not in the first contract: the governance override log. Skipped until the Postgres view exists.
+    _d("override_log", OPS, "reporting", "override_log",
+       [Col("decided_at", TS, True), Col("public_id"), Col("override_direction"), Col("recommendation"),
+        Col("final_disposition"), Col("reason_code"), Col("decided_by_role")], "decided_at", optional=True),
+)}
+
+# Column name fragments that would mean personal data. A unit test fails when one appears in DATASETS.
+PII_FRAGMENTS = (
+    "name", "citizen", "national", "phone", "mobile", "email", "address", "birth", "dob", "gender", "sex",
+    "document", "passport", "id_number", "ssn", "tax_id", "applicant_id", "customer_id", "user_id",
+)
+# Columns that look like they match a fragment but are reasons, models or feature labels, not people.
+PII_ALLOWED = frozenset({"feature_set_name", "channel"})

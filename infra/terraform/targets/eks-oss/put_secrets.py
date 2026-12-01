@@ -53,6 +53,7 @@ SOURCES: dict[str, dict[str, str]] = {
     "identity/keycloak-clients": {
         "staff-portal": "STAFF_PORTAL_CLIENT_SECRET", "applicant-portal": "APPLICANT_PORTAL_CLIENT_SECRET",
         "decision-recorder": "DECISION_RECORDER_CLIENT_SECRET",
+        "superset": "SUPERSET_CLIENT_SECRET",
     },
     "portals/portal-secrets": {"staff-portal": "STAFF_PORTAL_CLIENT_SECRET", "applicant-portal": "APPLICANT_PORTAL_CLIENT_SECRET"},
 }

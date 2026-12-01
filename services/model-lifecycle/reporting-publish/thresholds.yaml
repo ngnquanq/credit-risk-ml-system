@@ -1,0 +1,24 @@
+# Reporting thresholds shown on the Model stability and Governance dashboards (published to model_monitoring.reporting_thresholds).
+# Values are fractions (0.03 = 3 percent). investigate: look at it; act: a person must act.
+# agreed_by "proposed" means the risk owner has not signed this value yet; set it to the approver and agreed_at to the date when they do.
+thresholds:
+  - measure: score_psi
+    investigate: 0.10
+    act: 0.25
+    agreed_by: "project default (Siddiqi, Intelligent Credit Scoring, ch. 12)"
+    agreed_at: 2026-12-01
+  - measure: csi
+    investigate: 0.10
+    act: 0.25
+    agreed_by: proposed
+    agreed_at: null
+  - measure: low_side_override_rate
+    investigate: 0.03
+    act: 0.05
+    agreed_by: proposed
+    agreed_at: null
+  - measure: scoring_unavailable_rate
+    investigate: 0.005
+    act: 0.02
+    agreed_by: proposed
+    agreed_at: null

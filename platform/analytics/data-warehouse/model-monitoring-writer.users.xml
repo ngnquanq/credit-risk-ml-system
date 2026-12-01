@@ -1,0 +1,19 @@
+<!-- ClickHouse user model_monitoring_writer: write-only on the model_monitoring database.
+     Not applied as is: `make reporting-writer-user` replaces @PASSWORD_SHA256@ with the sha256 of a generated password and
+     merges the result into ConfigMap clickhouse-extra-users (mounted into users.d, re-read without a restart).
+     The hash is the only trace of the password in the cluster config; the password lives in Secret model-monitoring-writer. -->
+<clickhouse>
+    <users>
+        <model_monitoring_writer>
+            <password_sha256_hex>@PASSWORD_SHA256@</password_sha256_hex>
+            <networks>
+                <ip>10.0.0.0/8</ip>
+            </networks>
+            <profile>default</profile>
+            <quota>default</quota>
+            <grants>
+                <query>GRANT INSERT, ALTER ON model_monitoring.*</query>
+            </grants>
+        </model_monitoring_writer>
+    </users>
+</clickhouse>
