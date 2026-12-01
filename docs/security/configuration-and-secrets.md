@@ -137,7 +137,7 @@ The Flink job manager and task managers also mount `kafka-ca`: the truststore pa
 
 Knative and Debezium have no client code of ours, so they are optional kustomize components, not enabled by default:
 
-- `platform/ml/k8s/knative/components/kafka-auth`: sets `net.sasl` and `net.tls` on the `KafkaSource` and `auth.secret.ref` on both `KafkaSink`s. All of it reads one Secret, `kserve/knative-kafka-auth`, with keys `protocol`, `sasl.mechanism`, `user`, `password`, `ca.crt`. `kafka-source-role` now allows `get` on that Secret name only (it used to allow `get, list` on every Secret in `kserve`; no pod used the ServiceAccount).
+- `platform/ml/knative/components/kafka-auth`: sets `net.sasl` and `net.tls` on the `KafkaSource` and `auth.secret.ref` on both `KafkaSink`s. All of it reads one Secret, `kserve/knative-kafka-auth`, with keys `protocol`, `sasl.mechanism`, `user`, `password`, `ca.crt`. `kafka-source-role` now allows `get` on that Secret name only (it used to allow `get, list` on every Secret in `kserve`; no pod used the ServiceAccount).
 - `platform/foundation/integration/cdc/components/kafka-auth`: `CONNECT_SECURITY_PROTOCOL`, `CONNECT_SASL_*` and `CONNECT_SSL_TRUSTSTORE_*`, repeated for the `PRODUCER_`, `CONSUMER_` and `ADMIN_` prefixes, from `kafka-client-credentials`. Not run: the prefix handling of the Debezium image is from its documentation.
 
 The emulator's MSK works with SASL/SCRAM over TLS and one broker (P0), so the test target can switch this on end to end.

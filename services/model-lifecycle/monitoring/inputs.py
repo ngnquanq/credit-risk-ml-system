@@ -12,7 +12,8 @@ for a live one a restated value would show up as drift that did not happen at sc
 
 from __future__ import annotations
 
-from typing import Mapping, Optional, Protocol, Sequence
+from datetime import datetime
+from typing import Any, Mapping, Optional, Protocol, Sequence
 
 import pandas as pd
 
@@ -26,6 +27,48 @@ class InputReader(Protocol):
     def read(self, sk_ids: Sequence[str], columns: Sequence[str]) -> pd.DataFrame:
         """Rows for ``sk_ids`` with the subset of ``columns`` this reader can supply (model column names)."""
         ...
+
+
+class OverrideReader(Protocol):
+    def read(self, since: datetime, until: datetime) -> list[Mapping[str, Any]]: ...
+
+
+class PostgresOverrideReader:
+    """Read review outcomes with their first automated score row; return aggregates' inputs only.
+
+    The supplied connection must use a read-only database role. The query intentionally
+    excludes application and reviewer identifiers from its result.
+    """
+
+    _QUERY = """
+        WITH original AS (
+            SELECT DISTINCT ON (sk_id_curr) sk_id_curr, metadata
+            FROM application_status_log
+            WHERE automated_decision IS TRUE
+            ORDER BY sk_id_curr, id ASC
+        )
+        SELECT r.status AS outcome,
+               original.metadata->>'model_version' AS model_version,
+               CASE WHEN original.metadata->>'score' ~ '^[+-]?[0-9]+([.][0-9]+)?([eE][+-]?[0-9]+)?$'
+                    THEN (original.metadata->>'score')::double precision ELSE NULL END AS score
+        FROM application_status_log AS r
+        LEFT JOIN original USING (sk_id_curr)
+        WHERE r.created_at >= %s AND r.created_at < %s
+          AND r.status IN ('approved', 'rejected')
+          AND r.metadata->>'from_status' = 'manual_review'
+    """
+
+    def __init__(self, connection):
+        self._connection = connection
+
+    def read(self, since: datetime, until: datetime) -> list[Mapping[str, Any]]:
+        with self._connection.cursor() as cursor:
+            cursor.execute(self._QUERY, (since, until))
+            names = [column.name if hasattr(column, "name") else column[0] for column in cursor.description]
+            return [dict(zip(names, row)) for row in cursor.fetchall()]
+
+    def close(self) -> None:
+        self._connection.close()
 
 
 class InMemoryInputReader:

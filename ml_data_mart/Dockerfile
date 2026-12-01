@@ -1,7 +1,7 @@
 FROM python:3.11-slim
 
 # Install dbt with ClickHouse adapter
-RUN pip install --no-cache-dir dbt-core dbt-clickhouse
+RUN pip install --no-cache-dir dbt-core dbt-clickhouse clickhouse-connect 'psycopg[binary]'
 
 WORKDIR /dbt
 
@@ -13,6 +13,7 @@ COPY seeds/ seeds/
 COPY snapshots/ snapshots/
 COPY analyses/ analyses/
 COPY tests/ tests/
+COPY scripts/ scripts/
 
 # Install dbt packages (dbt_utils)
 RUN dbt deps --project-dir . --profiles-dir .

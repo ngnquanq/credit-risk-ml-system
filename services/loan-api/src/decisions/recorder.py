@@ -18,7 +18,8 @@ SCORE_ATTACHED = "score_attached"
 # Fields copied from the scoring event into the status row's metadata.
 _DECISION_METADATA = (
     "band", "score", "reasons", "reason_codes", "bands", "model", "model_version",
-    "feature_set_sha256", "decided_at",
+    "feature_set_sha256", "decided_at", "shadow", "policy_version", "threshold",
+    "score_orientation", "rollout_assignment",
 )
 
 AuditHook = Callable[[str, str, dict], None]  # (action, sk_id_curr, details)

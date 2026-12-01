@@ -14,7 +14,7 @@ _ALLOWED: dict[str, frozenset[str]] = {
                            "feature_set_sha256", "decided_at"}),
     "decision_fallback": frozenset({"reasons", "missing_groups", "error"}),
     "review_decision": frozenset({"from_status", "to_status", "reason_code", "reason"}),
-    "claim_review": frozenset(),
+    "claim_review": frozenset({"operation"}),
     "propose_policy_change": frozenset({"payload"}),
     "approve_policy_change": frozenset({"payload", "proposed_by"}),
     "add_case_note": frozenset({"note_length"}),

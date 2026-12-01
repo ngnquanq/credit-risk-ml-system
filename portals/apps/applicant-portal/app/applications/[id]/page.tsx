@@ -24,7 +24,7 @@ const HEADLINE: Record<ApplicationStatus, { title: string; text: string; icon: s
   },
   rejected: {
     title: "Hồ sơ chưa được duyệt",
-    text: "Dưới đây là các yếu tố ảnh hưởng nhiều nhất. Bạn có thể yêu cầu giải thích chi tiết hoặc khiếu nại.",
+    text: "Dưới đây là các yếu tố ảnh hưởng nhiều nhất đến kết quả hồ sơ.",
     icon: "×",
   },
 };
@@ -98,7 +98,10 @@ export default async function ApplicationStatusPage({ params }: { params: Promis
           ) : null}
           <Card title="Bạn có thể làm gì">
             {decision.status === "manual_review" ? <PayslipUpload applicationId={decision.application_id} /> : null}
-            <a href="/support" className="btn" style={{ alignSelf: "flex-start" }}>Yêu cầu giải thích chi tiết hoặc khiếu nại</a>
+            <details>
+              <summary>Giải đáp về kết quả hồ sơ</summary>
+              <p>Hãy lưu mã <strong>{shortRef(decision.application_id)}</strong> để cung cấp cho đơn vị đã tiếp nhận hồ sơ khi trao đổi về kết quả hoặc thủ tục khiếu nại.</p>
+            </details>
           </Card>
         </div>
         <aside>

@@ -18,5 +18,6 @@ patches:
               - name: promoter
                 env:
                   - {name: AWS_CA_BUNDLE, value: /etc/emulator-ca/ca.crt}
+                  - {name: LINEAGE_ENFORCEMENT, value: "true"}
                 volumeMounts:
                   - {name: emulator-ca, mountPath: /etc/emulator-ca, readOnly: true}

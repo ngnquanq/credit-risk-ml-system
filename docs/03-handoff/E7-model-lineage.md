@@ -4,7 +4,7 @@
 |---|---|---|---|---|
 | [E7 Model promotion](../02-product/epics.md#e7-automated-traceable-model-promotion) | [O6](../01-business/business-outcomes.md#o6-model-and-platform-changes-ship-safely) safe change; [O8](../01-business/business-outcomes.md#o8-decisions-are-explainable-and-accountable) accountable decisions | No recorded link from a model to its data → every serving model rebuilds its training data and matches a digest | M | [E6 Governed model](../02-product/epics.md#e6-fair-governed-credit-model) (registration gate), [E2 Feature parity](../02-product/epics.md#e2-feature-engineering-with-trainingserving-parity) (feature-set digest) |
 
-Decision: [ADR-0016](../adr/0016-training-data-lineage-and-reproducible-models.md) (**Proposed**). Nothing here is built.
+Decision: [ADR-0016](../adr/0016-training-data-lineage-and-reproducible-models.md) (**Proposed**). A local prototype now records a lineage record, profile, and staged Parquet frame from both training entrypoints, and the promoter can verify/freeze it. This does not make the ADR accepted or the retention policy production-ready.
 
 ## 1. Why
 
@@ -31,14 +31,16 @@ Keeping a full copy per run would answer it, but it is costly and multiplies cop
 
 ## 3. Today
 
-**Update 2026-11-27 ([ADR-0018](../adr/0018-serve-the-model-with-triton.md)).** Each run now writes `serving/manifest.json` with the sha256 of every bundle file, `feature_set_sha256` and the preprocessing params digest. The run also carries `validation.report_sha256`. The promoter verifies the files and logs the manifest hash in `model.promotion`. The "Promotion" row below is out of date: promotion is the `champion` alias read by the promoter, and no Bento is built. The freeze and digest design in section 4 is still Proposed.
+**Update 2026-11-30.** The `train_register.py` and KFP training paths now log `lineage.json`, `lineage/profile.json`, and `staging/training.parquet`, and tag the run and registered version with the five lineage tags. The promoter's optional `LINEAGE_ENFORCEMENT=true` mode rejects a new champion without `dataset_digest`, verifies and freezes a tagged candidate before routing, and records `frozen_extract_uri`. The EKS OSS test overlay opts into strict mode. Existing routed legacy champions continue to heal/reconcile without a lineage artifact. The freeze and digest design remains a prototype pending acceptance and lifecycle policy.
+
+**Staging retention is intentionally not automated yet.** The staged Parquet currently lives under the MLflow run's artifact prefix; the frozen extract lives under `model-bundles/<model>/<version>/lineage/`. The lab must first choose an approved staging TTL and verify the MLflow artifact store's bucket/prefix layout. Then add a lifecycle rule or cleanup job scoped only to each run's `staging/` artifact prefix, and test that it cannot delete `model-bundles/.../lineage/`. Do not enable a broad bucket lifecycle rule: run artifacts, lineage records, and frozen serving evidence may share the same bucket. Frozen-data retention remains separately unset until Compliance decides a period.
 
 | What | State (read from the code) |
 |---|---|
-| Tags `git_commit`, `data_snapshot_id` | Promised by E7.1; **no code sets them** |
-| Logged by the training run | Parameters, `feature_set_sha256`, `model/feature_set.json`, `feast_metadata.yaml` |
+| Tags `dataset_digest`, `git_commit`, `feature_set_sha256`, `dbt_run_id`, `data_cutoff` | Set by the local and KFP training paths; values requiring upstream metadata remain `unknown`/empty when unavailable |
+| Logged by the training run | Parameters, `feature_set_sha256`, `model/feature_set.json`, `feast_metadata.yaml`, `lineage.json`, profile and staged Parquet |
 | Training input | One CSV at a fixed path `ds=2025-09-19`, written by `make k8s-export-training-snapshot` with truncate-on-insert, so it is overwritten |
-| Promotion | A stage parameter sets the `champion` alias; the MLflow watcher builds the Bento when a version is promoted |
+| Promotion | The `champion` alias drives the promoter; strict lineage enforcement is enabled in the EKS OSS test overlay |
 
 ## 4. Target design
 

@@ -21,3 +21,14 @@ spec:
           labels: {severity: warning}
           annotations:
             summary: "Model {{ $labels.model_version }} reached drift status"
+        - alert: CreditRiskScoreDrift
+          expr: |
+            (model_monitoring_score_psi{job="model_monitoring"} >= 0.25)
+            and on(model_version) (model_monitoring_score_psi_events{job="model_monitoring"} >= 100)
+          for: 5m
+          labels:
+            severity: warning
+            retraining_candidate: "true"
+          annotations:
+            summary: "Champion {{ $labels.model_version }} score drift requires retraining evaluation"
+            description: "PSI is {{ $value }} with at least 100 scored events; the Airflow gate verifies two reports and labeled snapshot quality before candidate training."

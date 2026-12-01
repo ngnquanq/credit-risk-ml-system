@@ -19,6 +19,7 @@ from promoter.reconcile import Reconciler, default_gate, missing_gate
 from promoter.routing import Routing, plan
 from promoter.storage import S3Storage
 from promoter.triton import TritonError, render_config
+from training.lineage import dataset_digest
 
 SPEC = {"num_other": ["A", "B"], "num_prev_ratio": [], "num_prev_other": [], "cat": ["K"]}
 
@@ -104,6 +105,9 @@ class FakeSource:
         self.unapproved: set[str] = set()
         self.champion: str | None = None
         self.challenger: str | None = None
+        self.training_frames: dict[str, Path] = {}
+        self.dataset_digests: dict[str, str] = {}
+        self.frozen_uris: dict[str, str] = {}
 
     def add(self, version: str, n_features: int = 3, seed: int | None = None) -> Path:
         self.bundles[version] = make_bundle(self.root / f"run{version}", seed if seed is not None else int(version))
@@ -112,7 +116,9 @@ class FakeSource:
     def _mv(self, v):
         return None if v is None else ModelVersion(
             version=v, run_id=f"run{v}", git_commit=f"commit{v}",
-            tags={"validation.approved": "false" if v in self.unapproved else "true"}, metrics={"validation.auc": 0.8},
+            tags={"validation.approved": "false" if v in self.unapproved else "true",
+                  **({"dataset_digest": self.dataset_digests[v]} if v in self.dataset_digests else {})},
+            metrics={"validation.auc": 0.8},
         )
 
     def desired(self):
@@ -124,6 +130,23 @@ class FakeSource:
 
     def fetch_manifest(self, version, dest):
         return (self.bundles[version.version] / MANIFEST).read_bytes()
+
+    def add_training_frame(self, version: str, frame: pd.DataFrame) -> str:
+        path = self.root / f"run{version}" / "staging" / "training.parquet"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        frame.to_parquet(path, index=False)
+        self.training_frames[version] = path
+        self.dataset_digests[version] = dataset_digest(frame)
+        return self.dataset_digests[version]
+
+    def fetch_training_frame(self, version, dest):
+        dest.mkdir(parents=True, exist_ok=True)
+        target = dest / "training.parquet"
+        shutil.copyfile(self.training_frames[version.version], target)
+        return target
+
+    def mark_frozen_extract(self, version, uri):
+        self.frozen_uris[version.version] = uri
 
 
 class FakeRouting:
@@ -245,6 +268,43 @@ def test_first_promotion_stores_loads_gates_then_routes(world):
     assert event["git_commit"] == "commit1" and event["feature_set_sha256"] == "fs1"
     assert event["parity"]["rows"] == 40 and event["parity"]["max_abs_diff"] <= 1e-5
     assert world.named("model.promotion_rejected") == []
+
+
+def test_lineage_digest_is_frozen_before_new_champion_is_routed(world):
+    expected = world.source.add_training_frame(
+        "1", pd.DataFrame({"A": [1.0, 2.0], "TARGET": [0, 1]})
+    )
+    world.source.champion = "1"
+    assert world.run() == "promoted"
+    key = ("model-bundles", "credit_risk/1/lineage/training.parquet")
+    assert key in world.s3.objects
+    assert world.source.frozen_uris["1"] == "s3://model-bundles/credit_risk/1/lineage/training.parquet"
+    assert any(event["dataset_digest"] == expected for event in world.named("model.lineage_frozen"))
+
+
+def test_lineage_mismatch_rejects_champion_without_routing(world):
+    world.source.add_training_frame("1", pd.DataFrame({"A": [1.0], "TARGET": [0]}))
+    world.source.dataset_digests["1"] = "sha256:incorrect"
+    world.source.champion = "1"
+    assert world.run() == "rejected"
+    assert world.routing.value is None
+    assert ("model-bundles", "credit_risk/1/lineage/training.parquet") not in world.s3.objects
+    assert world.named("model.promotion_rejected")[-1]["reason"] == "lineage_failed"
+
+
+def test_strict_lineage_blocks_new_legacy_candidate_but_keeps_routed_champion(world):
+    world.source.champion = "1"
+    assert world.run() == "promoted"
+    world.settings = Settings(workdir=str(world.tmp / "work"), triton_device="cpu", cooldown_seconds=0,
+                              strict_lineage=True)
+    world.new_reconciler()
+
+    # Restart/heal of the exact already-routed legacy version remains compatible.
+    assert world.run() == "idle"
+    world.source.champion = "2"
+    assert world.run() == "rejected"
+    assert world.routing.value.champion == "1"
+    assert world.named("model.promotion_rejected")[-1]["reason"] == "lineage_missing"
 
 
 def test_second_cycle_with_nothing_to_do_changes_nothing(world):

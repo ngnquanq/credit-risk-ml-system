@@ -13,6 +13,7 @@ VALIDATION_ENV = (
     "VALIDATION_MIN_AUC",
     "VALIDATION_MAX_CALIBRATION_GAP",
     "VALIDATION_REQUIRE_APPROVAL",
+    "LINEAGE_ENFORCEMENT",
 )
 
 
@@ -45,6 +46,18 @@ def test_json_mapping_overrides_defaults_when_direct_environment_is_absent(monke
     assert thresholds["min_auc"] == 0.75
     assert thresholds["max_calibration_gap"] == 0.02
     assert thresholds["require_approval"] is True
+
+
+def test_lineage_enforcement_is_explicit_and_strict(monkeypatch):
+    assert Settings.from_env().strict_lineage is False
+    monkeypatch.setenv("LINEAGE_ENFORCEMENT", "true")
+    assert Settings.from_env().strict_lineage is True
+
+
+def test_invalid_lineage_enforcement_fails_closed(monkeypatch):
+    monkeypatch.setenv("LINEAGE_ENFORCEMENT", "yes")
+    with pytest.raises(ValueError, match="LINEAGE_ENFORCEMENT"):
+        Settings.from_env()
 
 
 @pytest.mark.parametrize(

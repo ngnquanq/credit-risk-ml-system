@@ -11,7 +11,7 @@ carry masked values, and the unmasked ones only come from ``identity:reveal`` wi
 import asyncio
 import uuid
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Literal
 
 from audit.writer import AuditReader, AuditWriter
@@ -39,6 +39,7 @@ from infrastructure.persistence.models.sqlalchemy_models import (
 from infrastructure.persistence.models.sqlalchemy_models import (
     LoanApplication as DbLoanApplication,
 )
+from infrastructure.persistence.models.sqlalchemy_models import ReviewLease as DbReviewLease
 from loguru import logger
 
 # Tracing
@@ -46,6 +47,9 @@ from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
+from sqlalchemy import func, or_
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from workflows.submit_loan import SubmitLoanWorkflow
 
 from .access import require_action
@@ -468,6 +472,72 @@ class ReviewDecisionRequest(BaseModel):
     reason: str = Field(..., min_length=10, max_length=1000)
 
 
+def _leases_enabled() -> None:
+    if not settings.review_leases_enabled:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=NOT_FOUND)
+
+
+@app.post("/api/v1/reviews/{application_id}/claim", tags=["Reviews"])
+async def claim_review(
+    application_id: str,
+    principal: Principal = Depends(get_principal),
+    db: AsyncSession = Depends(get_db),
+    audit: AuditWriter = Depends(get_audit_writer),
+):
+    """Claim or renew an exclusive 15-minute review lease."""
+    _leases_enabled()
+    row = await _application(db, application_id)
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=NOT_FOUND)
+    row = (await db.execute(select(DbLoanApplication).where(
+        DbLoanApplication.sk_id_curr == row.sk_id_curr
+    ).with_for_update())).scalar_one()
+    resource = await _resource(db, row)
+    await require_action(principal, Action.CLAIM_REVIEW, resource, audit, {"operation": "claim"})
+    now = datetime.now(timezone.utc)
+    table = DbReviewLease.__table__
+    insert = pg_insert if db.bind.dialect.name == "postgresql" else sqlite_insert
+    stmt = insert(table).values(sk_id_curr=row.sk_id_curr, reviewer_sub=principal.sub,
+                                expires_at=now + timedelta(minutes=15), updated_at=now)
+    stmt = stmt.on_conflict_do_update(
+        index_elements=[table.c.sk_id_curr],
+        set_={"reviewer_sub": principal.sub, "expires_at": now + timedelta(minutes=15), "updated_at": now},
+        where=or_(table.c.expires_at <= func.now(), table.c.reviewer_sub == principal.sub),
+    ).returning(table.c.expires_at)
+    expires_at = (await db.execute(stmt)).scalar_one_or_none()
+    if expires_at is None:
+        await db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Review is actively claimed by another underwriter")
+    await db.commit()
+    return {"application_id": resource.id, "expires_at": expires_at}
+
+
+@app.delete("/api/v1/reviews/{application_id}/claim", tags=["Reviews"])
+async def release_review(
+    application_id: str,
+    principal: Principal = Depends(get_principal),
+    db: AsyncSession = Depends(get_db),
+    audit: AuditWriter = Depends(get_audit_writer),
+):
+    """Release the caller's review lease."""
+    _leases_enabled()
+    row = await _application(db, application_id)
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=NOT_FOUND)
+    row = (await db.execute(select(DbLoanApplication).where(
+        DbLoanApplication.sk_id_curr == row.sk_id_curr
+    ).with_for_update())).scalar_one()
+    resource = await _resource(db, row)
+    await require_action(principal, Action.CLAIM_REVIEW, resource, audit, {"operation": "release"})
+    lease = (await db.execute(select(DbReviewLease).where(DbReviewLease.sk_id_curr == row.sk_id_curr))).scalar_one_or_none()
+    if lease is None or lease.reviewer_sub != principal.sub:
+        await db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="No active review lease held by this underwriter")
+    await db.delete(lease)
+    await db.commit()
+    return {"application_id": resource.id, "released": True}
+
+
 @app.get("/api/v1/reviews", tags=["Reviews"])
 async def list_reviews(
     limit: int = Query(50, ge=1, le=200),
@@ -497,6 +567,10 @@ async def list_reviews(
         resource = await _resource(db, application)
         meta = status_row.event_metadata or {}
         latest_meta = latest[application.sk_id_curr].event_metadata or {}
+        lease = (await db.execute(select(DbReviewLease).where(
+            DbReviewLease.sk_id_curr == application.sk_id_curr,
+            DbReviewLease.expires_at > func.now(),
+        ))).scalar_one_or_none() if settings.review_leases_enabled else None
         queue.append({
             "application_id": resource.id,
             "since": status_row.created_at,
@@ -505,6 +579,10 @@ async def list_reviews(
             "reasons": meta.get("reasons", []),
             "branch_id": application.branch_id,
             "can_review": authorize(principal, Action.REVIEW_DECISION, resource).allowed,
+            "lease_active": lease is not None,
+            "lease_held_by_you": lease is not None and lease.reviewer_sub == principal.sub,
+            "lease_expires_at": lease.expires_at if lease else None,
+            "review_lease_required": settings.review_leases_enabled,
         })
     return sorted(queue, key=lambda r: r["since"])[:limit]
 
@@ -521,11 +599,26 @@ async def decide_review(
     row = await _application(db, application_id)
     if row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=NOT_FOUND)
+    if settings.review_leases_enabled:
+        # Serialize claim/decision operations for this application and prevent two active decisions.
+        row = (await db.execute(select(DbLoanApplication).where(
+            DbLoanApplication.sk_id_curr == row.sk_id_curr
+        ).with_for_update())).scalar_one()
     resource = await _resource(db, row)
     await require_action(principal, Action.REVIEW_DECISION, resource, audit, {
         "from_status": resource.status, "to_status": body.outcome,
         "reason_code": body.reason_code, "reason": body.reason,
     })
+    if settings.review_leases_enabled:
+        lease = (await db.execute(select(DbReviewLease).where(
+            DbReviewLease.sk_id_curr == row.sk_id_curr,
+            DbReviewLease.reviewer_sub == principal.sub,
+            DbReviewLease.expires_at > func.now(),
+        ).with_for_update())).scalar_one_or_none()
+        if lease is None:
+            await db.rollback()
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT,
+                                detail="Claim this review before recording a decision")
     db.add(DbApplicationStatusLog(
         sk_id_curr=row.sk_id_curr,
         status=body.outcome,
@@ -534,6 +627,8 @@ async def decide_review(
         event_metadata={"reviewer": principal.sub, "from_status": resource.status,
                         "reason_code": body.reason_code, "reason": body.reason},
     ))
+    if settings.review_leases_enabled:
+        await db.delete(lease)
     await db.commit()
     return {"application_id": resource.id, "status": body.outcome}
 

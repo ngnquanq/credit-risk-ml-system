@@ -41,14 +41,14 @@ def test_kafka_client_manifests_read_security_from_optional_sources_only():
 
 
 def test_knative_role_reads_one_named_secret_with_get_only():
-    role = next(d for d in _docs("platform/ml/k8s/knative/kafka-rbac.yaml") if d["kind"] == "Role")
+    role = next(d for d in _docs("platform/ml/knative/kafka-rbac.yaml") if d["kind"] == "Role")
     rules = [r for r in role["rules"] if "secrets" in r["resources"]]
     assert len(rules) == 1
     assert rules[0]["verbs"] == ["get"] and rules[0]["resourceNames"] == ["knative-kafka-auth"]
 
 
 def test_knative_component_reads_the_secret_the_role_allows():
-    text = (ROOT / "platform/ml/k8s/knative/components/kafka-auth/kustomization.yaml").read_text()
+    text = (ROOT / "platform/ml/knative/components/kafka-auth/kustomization.yaml").read_text()
     assert set(re.findall(r"name: (knative-kafka-auth|[a-z-]+auth)\b", text)) == {"knative-kafka-auth"}
     assert "kafka-auth" not in (ROOT / "services/scoring/deploy/kustomization.yaml").read_text()
 

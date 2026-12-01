@@ -142,7 +142,7 @@ are exempt. Emulator-KMS data is disposable (P0): reset it rather than re-wrap i
 |---|---|
 | Secret keys in storage are encrypted with an approved algorithm in a FIPS 140 validated module, or physically protected | **Gap in the lab.** Secrets sit base64-encoded in etcd (Kubernetes documents this default). The PII values are encrypted by our code with AES-GCM (approved algorithm, library not FIPS validated). Cloud: KMS for the KEKs and etcd |
 | Keys do not appear in source, build artifacts or logs (OWASP) | Gitleaks scans the full history in CI ([gate](ci-security-gate.md)). Values come from the environment |
-| Access to keys is least-privilege and audited (SP 800-57 sections 9.3, 9.4) | Partly. The Role `kafka-source-role` (`platform/ml/k8s/knative/kafka-rbac.yaml`) now grants `get` on the Secret `knative-kafka-auth` only; the earlier all-Secrets gap is fixed. No API-server audit of Secret reads yet (W7) |
+| Access to keys is least-privilege and audited (SP 800-57 sections 9.3, 9.4) | Partly. The Role `kafka-source-role` (`platform/ml/knative/kafka-rbac.yaml`) now grants `get` on the Secret `knative-kafka-auth` only; the earlier all-Secrets gap is fixed. No API-server audit of Secret reads yet (W7) |
 
 ## Break-glass
 

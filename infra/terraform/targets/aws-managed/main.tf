@@ -195,7 +195,7 @@ locals {
   buckets = {
     "loan-documents" = { expire_noncurrent_days = 90 }
     "mlflow"         = { expire_noncurrent_days = 90 }
-    "training-data"  = {}
+    "training-data"  = { expire_noncurrent_days = 120 }
     "feast-registry" = { expire_noncurrent_days = 30 }
     "triton-models"  = { expire_noncurrent_days = 30 }
     "model-bundles"  = { expire_noncurrent_days = 30 }

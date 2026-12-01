@@ -1,6 +1,7 @@
 import os
 
 from kfp import dsl
+from kfp import kubernetes
 from kfp.dsl import component, Input, Output, Dataset
 
 
@@ -25,11 +26,16 @@ def fetch_minio_snapshot(
     import boto3
     import botocore
 
+    access_key = aws_access_key_id or os.getenv("AWS_ACCESS_KEY_ID", "")
+    secret_key = aws_secret_access_key or os.getenv("AWS_SECRET_ACCESS_KEY", "")
+    if not access_key or not secret_key:
+        raise RuntimeError("S3 credentials must come from the injected AWS environment or explicit manual parameters")
+
     session = boto3.session.Session()
     s3 = session.client(
         service_name="s3",
-        aws_access_key_id=aws_access_key_id,
-        aws_secret_access_key=aws_secret_access_key,
+        aws_access_key_id=access_key,
+        aws_secret_access_key=secret_key,
         endpoint_url=s3_endpoint,
         config=botocore.client.Config(signature_version="s3v4"),
         verify=False,
@@ -95,10 +101,24 @@ def ray_tune_hyperparams(
     import json
     import os
     import ray
+    import hashlib
     from ray.tune.schedulers import ASHAScheduler
     from feature_preprocessing import load_feature_set
 
     cfg = json.loads(config_json) if config_json else {}
+    retraining_source = cfg.get("retraining_source")
+    if retraining_source is not None:
+        expected_sha256 = retraining_source.get("snapshot_sha256") if isinstance(retraining_source, dict) else None
+        if not isinstance(expected_sha256, str) or len(expected_sha256) != 64 or any(
+            char not in "0123456789abcdef" for char in expected_sha256
+        ):
+            raise ValueError("retraining_source.snapshot_sha256 is missing or invalid")
+        payload_digest = hashlib.sha256()
+        with open(data.path, "rb") as payload:
+            for chunk in iter(lambda: payload.read(1024 * 1024), b""):
+                payload_digest.update(chunk)
+        if payload_digest.hexdigest() != expected_sha256:
+            raise ValueError("fetched training payload SHA256 does not match retraining_source.snapshot_sha256")
     feature_set = load_feature_set(cfg.get("feature_set_version"))
 
     # Connect/start Ray
@@ -231,7 +251,11 @@ def train_and_register(
     """
     import os
     import json
+    import hashlib
     import tempfile
+    import shutil
+    import platform
+    from pathlib import Path
     import yaml
     import numpy as np
     import pandas as pd
@@ -245,6 +269,9 @@ def train_and_register(
     import preprocessing
     from feature_preprocessing import build_preprocessor, load_feature_set, select_training_data
     from serving_export import export_serving_artifacts
+    from lineage import stage_frame
+    import sklearn
+    import xgboost
 
     def bootstrap_evaluate(y_true, y_proba, n_bootstrap, ci_level, threshold):
         """Compute metrics with bootstrap confidence intervals.
@@ -298,10 +325,27 @@ def train_and_register(
 
     os.environ["MLFLOW_TRACKING_URI"] = mlflow_tracking_uri
     os.environ["MLFLOW_S3_ENDPOINT_URL"] = mlflow_s3_endpoint_url
-    os.environ["AWS_ACCESS_KEY_ID"] = aws_access_key_id
-    os.environ["AWS_SECRET_ACCESS_KEY"] = aws_secret_access_key
+    access_key = aws_access_key_id or os.getenv("AWS_ACCESS_KEY_ID", "")
+    secret_key = aws_secret_access_key or os.getenv("AWS_SECRET_ACCESS_KEY", "")
+    if not access_key or not secret_key:
+        raise RuntimeError("S3 credentials must come from the injected AWS environment or explicit manual parameters")
+    os.environ["AWS_ACCESS_KEY_ID"] = access_key
+    os.environ["AWS_SECRET_ACCESS_KEY"] = secret_key
 
     cfg = json.loads(config_json) if config_json else {}
+    retraining_source = cfg.get("retraining_source")
+    if retraining_source is not None:
+        expected_sha256 = retraining_source.get("snapshot_sha256") if isinstance(retraining_source, dict) else None
+        if not isinstance(expected_sha256, str) or len(expected_sha256) != 64 or any(
+            char not in "0123456789abcdef" for char in expected_sha256
+        ):
+            raise ValueError("retraining_source.snapshot_sha256 is missing or invalid")
+        payload_digest = hashlib.sha256()
+        with open(data.path, "rb") as payload:
+            for chunk in iter(lambda: payload.read(1024 * 1024), b""):
+                payload_digest.update(chunk)
+        if payload_digest.hexdigest() != expected_sha256:
+            raise ValueError("fetched training payload SHA256 does not match retraining_source.snapshot_sha256")
     feature_set = load_feature_set(cfg.get("feature_set_version"))
     features = feature_set.columns
     cat_cols = feature_set.group("cat")
@@ -346,6 +390,36 @@ def train_and_register(
 
     mlflow.set_experiment(experiment)
     with mlflow.start_run() as run:
+        lineage_frame = X_train.copy()
+        lineage_frame["TARGET"] = y_train.to_numpy()
+        lineage_root = Path(tempfile.mkdtemp(prefix="crq-lineage-"))
+        lineage = stage_frame(lineage_frame, lineage_root)
+        lineage.update({
+            "code": {"git_commit": os.environ.get("GIT_COMMIT", "unknown"),
+                     "image_digest": os.environ.get("IMAGE_DIGEST", "unknown"),
+                     "seed": 42,
+                     "libraries": {"python": platform.python_version(), "pandas": pd.__version__,
+                                   "scikit_learn": sklearn.__version__, "xgboost": xgboost.__version__}},
+            "transform": {"feature_set_version": feature_set.version,
+                          "feature_set_sha256": feature_set.digest,
+                          "dbt_git_sha": os.environ.get("DBT_GIT_SHA"),
+                          "dbt_run_id": os.environ.get("DBT_RUN_ID")},
+            "dataset": {**lineage["dataset"], "event_time": {"from": None, "to": None},
+                        "system_cutoff": os.environ.get("DATA_SYSTEM_CUTOFF"),
+                        "source_tables": [], "mutable_sources": [], "query_sha256": None,
+                        "source_file_sha256": __import__("hashlib").sha256(Path(data.path).read_bytes()).hexdigest()},
+        })
+        mlflow.log_dict(lineage, "lineage.json")
+        mlflow.log_artifact(str(lineage_root / "profile.json"), artifact_path="lineage")
+        mlflow.log_artifact(str(lineage_root / "training.parquet"), artifact_path="staging")
+        mlflow.set_tags({
+            "dataset_digest": lineage["dataset"]["digest"],
+            "git_commit": lineage["code"]["git_commit"],
+            "feature_set_sha256": feature_set.digest,
+            "dbt_run_id": lineage["transform"]["dbt_run_id"] or "unknown",
+            "data_cutoff": lineage["dataset"]["system_cutoff"] or "unknown",
+        })
+        shutil.rmtree(lineage_root, ignore_errors=True)
         mlflow.log_params(base)
         mlflow.log_params({
             "n_bootstrap": n_bootstrap,
@@ -435,6 +509,14 @@ def train_and_register(
             )
             if version is None:
                 raise RuntimeError(f"No registered version found for run {run.info.run_id}")
+            for tag, value in {
+                "dataset_digest": lineage["dataset"]["digest"],
+                "git_commit": lineage["code"]["git_commit"],
+                "feature_set_sha256": feature_set.digest,
+                "dbt_run_id": lineage["transform"]["dbt_run_id"] or "unknown",
+                "data_cutoff": lineage["dataset"]["system_cutoff"] or "unknown",
+            }.items():
+                client.set_model_version_tag(register_name, str(version), tag, str(value))
             client.set_registered_model_alias(register_name, alias, version)
             print(f"Set alias '{alias}' -> version {version}")
         else:
@@ -483,6 +565,14 @@ def training_pipeline(
         aws_access_key_id=aws_access_key_id,
         aws_secret_access_key=aws_secret_access_key,
     ).set_caching_options(False)
+    kubernetes.use_secret_as_env(
+        snap,
+        secret_name=os.getenv("KFP_TRAINING_CREDENTIALS_SECRET", "training-s3-credentials"),
+        secret_key_to_env={
+            "AWS_ACCESS_KEY_ID": "AWS_ACCESS_KEY_ID",
+            "AWS_SECRET_ACCESS_KEY": "AWS_SECRET_ACCESS_KEY",
+        },
+    )
     # Parallel/distributed tuning via Ray (connect to an external cluster by setting `ray_address` in UI)
     tune = ray_tune_hyperparams(
         data=snap.outputs["output_csv"],
@@ -492,7 +582,7 @@ def training_pipeline(
         gpus_per_trial=ray_gpus_per_trial,
         ray_address=ray_address,
     ).set_caching_options(False)
-    train_and_register(
+    train = train_and_register(
         data=snap.outputs["output_csv"],
         best_params_json=tune.output,
         config_json=config_json,
@@ -508,3 +598,11 @@ def training_pipeline(
         ci_level=ci_level,
         decision_threshold=decision_threshold,
     ).set_caching_options(False)
+    kubernetes.use_secret_as_env(
+        train,
+        secret_name=os.getenv("KFP_TRAINING_CREDENTIALS_SECRET", "training-s3-credentials"),
+        secret_key_to_env={
+            "AWS_ACCESS_KEY_ID": "AWS_ACCESS_KEY_ID",
+            "AWS_SECRET_ACCESS_KEY": "AWS_SECRET_ACCESS_KEY",
+        },
+    )

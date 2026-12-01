@@ -7,4 +7,4 @@ resources:
   - ../../../eks-oss/scoring/test
 components:
   - ../../rendered/managed-endpoints
-  - ../../../../ml/k8s/knative/components/kafka-auth
+  - ../../../../ml/knative/components/kafka-auth

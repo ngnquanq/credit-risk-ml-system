@@ -35,7 +35,7 @@ Quick Start
    - Install KubeRay operator (Helm) and apply the cluster manifest:
      helm repo add kuberay https://ray-project.github.io/kuberay-helm && helm repo update
      helm install kuberay-operator kuberay/kuberay-operator -n ray-system --create-namespace
-     kubectl apply -f platform/ml/k8s/kuberay-operator/raycluster.yaml
+     kubectl apply -f platform/ml/kuberay-operator/raycluster.yaml
 
 3) Upload to KFP UI and supply the snapshot, registry and trial run parameters:
    - s3_endpoint: http://minio.minio.svc.cluster.local:9000 (example)
@@ -43,7 +43,7 @@ Quick Start
    - object_key: path/to/your.csv
    - mlflow_tracking_uri: http://mlflow.ml.svc.cluster.local:80 (example)
    - mlflow_s3_endpoint_url: http://minio.minio.svc.cluster.local:9000
-   - aws_access_key_id / aws_secret_access_key: MinIO creds (consider K8s secrets + KFP params)
+   - aws_access_key_id / aws_secret_access_key: optional manual-run credentials; automated retraining leaves these blank
    - experiment: credit-risk
    - register_name: credit_risk_model
    - alias: leave empty during validation so the candidate stays unpromoted
@@ -54,8 +54,20 @@ Quick Start
    - ray_gpus_per_trial: 0.0
 
 Security
-- Use K8s Secrets + KFP runtime parameterization for credentials.
+- Automated runs attach `training-s3-credentials` to the `fetch_minio_snapshot` and
+  `train_and_register` component pods as `AWS_ACCESS_KEY_ID` and
+  `AWS_SECRET_ACCESS_KEY`. Create it in the namespace where KFP launches component
+  pods, scoped to training snapshot reads and the MLflow artifact store. Manual runs
+  may still use explicit credential parameters. Never pass credentials through
+  automated Airflow configuration or KFP run parameters.
 - If your cluster blocks egress, pre-bake images with required packages.
+
+The drift evaluator rejects a published `application_train` object unless it
+contains the configured feature set and `TARGET`. The warehouse's raw Home
+Credit `application_train` source does not contain the derived bureau, POS, and
+previous-application features required by the current model. A gold, labeled
+training export from the validated mart is still required before the automated
+evaluator can submit a candidate run; raw snapshots remain fail-closed.
 
 Future
 - Optionally integrate Katib, or connect to a KubeRay-managed RayCluster for multi-pod tuning.

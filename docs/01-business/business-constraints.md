@@ -86,3 +86,15 @@ API Service → Business Rules Engine → {
 - Monitor false negative rates (good customers rejected by rules)
 - A/B test rule threshold adjustments
 - Generate business intelligence reports on rejection patterns
+## E10 lab acceptance scenarios
+
+Use synthetic fixtures to define how a future screening result would be represented. These scenarios do not activate a policy or change the live decision flow.
+
+| Synthetic case | Expected handling | Evidence |
+|---|---|---|
+| Required field or document omitted | Ask the applicant to complete intake | Field-specific validation feedback |
+| Complete intake and a bureau dependency is unavailable | Leave eligibility unresolved and use the existing retry or manual review path | Dependency reason and no adverse decision from the outage |
+| Complete intake and a proposed threshold would match | Record the proposed rule ID and version in a shadow evaluation result | Existing decision remains authoritative |
+| Complete intake and no approved hard rule applies | Continue to the model | Separate screening outcome and model outcome |
+
+Before enabling any hard rule, record the credit policy approval, exact units and comparison boundaries, treatment of missing data, applicable cohort, and applicant-facing reason. Compare the proposed rule in shadow mode against the existing process, including affected volume, manual-review impact and group-level outcomes. The candidate must preserve separate audit evidence for rule-based and model-based decisions.

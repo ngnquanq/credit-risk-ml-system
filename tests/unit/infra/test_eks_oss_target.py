@@ -168,7 +168,7 @@ def test_every_service_account_of_the_terraform_iam_module_exists_in_the_repo_or
     first_party = {"api-service": "api-gateway", "promoter": "model-serving", "triton": "model-serving", "scoring": "kserve",
                    "monitoring": "kserve", "feast-apply": "feature-registry", "feast-stream": "feature-registry", "flink": "data-services"}
     manifests = ""
-    for path in list((ROOT / "services").rglob("serviceaccount*.yaml")) + [ROOT / "platform/ml/k8s/triton/base/serviceaccount.yaml"]:
+    for path in list((ROOT / "services").rglob("serviceaccount*.yaml")) + [ROOT / "platform/ml/triton/base/serviceaccount.yaml"]:
         manifests += path.read_text()
     for sa, namespace in first_party.items():
         assert f'sa = "{sa}"' in text and f'namespace = "{namespace}"' in text

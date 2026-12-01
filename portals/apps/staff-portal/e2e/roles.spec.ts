@@ -27,7 +27,7 @@ test("loan officer sees no decide buttons and no score (ADR-0013, UAT-06c)", asy
   await expect(page.getByText(/P\(default\)/)).toHaveCount(0);
 });
 
-test("underwriter cannot open their own submission (E11 AC5)", async ({ page }) => {
+test("underwriter can open the review queue (E11 AC5)", async ({ page }) => {
   test.skip(!users.underwriter, "E2E_UNDERWRITER_USER not set");
   await signIn(page, users.underwriter!);
   await page.goto("/reviews");

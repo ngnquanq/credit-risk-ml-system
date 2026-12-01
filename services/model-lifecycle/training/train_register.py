@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Optional
 
 import json
+import shutil
 import tempfile
 from datetime import datetime, timezone
 
@@ -51,10 +52,12 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # services/model-lifecycle: the validation package
     from feature_catalog.catalog import Catalog, load_set_status
     from feature_preprocessing import build_preprocessor, ece_score, load_feature_set, select_training_data
+    from lineage import stage_frame
     from serving_export import export_serving_artifacts
 else:
     from feature_catalog.catalog import Catalog, load_set_status
     from .feature_preprocessing import build_preprocessor, ece_score, load_feature_set, select_training_data
+    from .lineage import stage_frame
     from .serving_export import export_serving_artifacts
 
 
@@ -219,6 +222,44 @@ def main() -> int:
     logger.info("📝 Logging to MLflow")
     mlflow.set_experiment(args.experiment)
     with mlflow.start_run() as run:
+        # Persist only the selected model inputs and target. select_training_data
+        # has already removed the source entity id and any non-feature columns.
+        lineage_frame = X_train.copy()
+        lineage_frame["TARGET"] = y_train.to_numpy()
+        lineage_root = Path(tempfile.mkdtemp(prefix="crq-lineage-"))
+        lineage = stage_frame(lineage_frame, lineage_root)
+        import os
+        import platform
+        import sklearn
+        import xgboost
+        lineage.update({
+            "code": {
+                "git_commit": os.environ.get("GIT_COMMIT", "unknown"),
+                "image_digest": os.environ.get("IMAGE_DIGEST", "unknown"),
+                "seed": args.random_state,
+                "libraries": {"python": platform.python_version(), "pandas": pd.__version__,
+                              "scikit_learn": sklearn.__version__, "xgboost": xgboost.__version__},
+            },
+            "transform": {"feature_set_version": feature_set.version,
+                          "feature_set_sha256": feature_set.digest,
+                          "dbt_git_sha": os.environ.get("DBT_GIT_SHA"),
+                          "dbt_run_id": os.environ.get("DBT_RUN_ID")},
+            "dataset": {**lineage["dataset"], "event_time": {"from": None, "to": None},
+                        "system_cutoff": os.environ.get("DATA_SYSTEM_CUTOFF"),
+                        "source_tables": [], "mutable_sources": [], "query_sha256": None,
+                        "source_file_sha256": __import__("hashlib").sha256(Path(args.data).read_bytes()).hexdigest()},
+        })
+        mlflow.log_dict(lineage, "lineage.json")
+        mlflow.log_artifact(str(lineage_root / "profile.json"), artifact_path="lineage")
+        mlflow.log_artifact(str(lineage_root / "training.parquet"), artifact_path="staging")
+        mlflow.set_tags({
+            "dataset_digest": lineage["dataset"]["digest"],
+            "git_commit": lineage["code"]["git_commit"],
+            "feature_set_sha256": feature_set.digest,
+            "dbt_run_id": lineage["transform"]["dbt_run_id"] or "unknown",
+            "data_cutoff": lineage["dataset"]["system_cutoff"] or "unknown",
+        })
+        shutil.rmtree(lineage_root, ignore_errors=True)
         mlflow.log_params({
             **{f"model_{k}": v for k, v in MODEL_PARAMS.items()},
             "model_type":          MODEL_TYPE,
@@ -317,6 +358,14 @@ def main() -> int:
             if version is None:
                 logger.warning("Could not resolve model version for this run; alias not set")
             else:
+                for tag, value in {
+                    "dataset_digest": lineage["dataset"]["digest"],
+                    "git_commit": lineage["code"]["git_commit"],
+                    "feature_set_sha256": feature_set.digest,
+                    "dbt_run_id": lineage["transform"]["dbt_run_id"] or "unknown",
+                    "data_cutoff": lineage["dataset"]["system_cutoff"] or "unknown",
+                }.items():
+                    client.set_model_version_tag(args.register_name, str(version), tag, str(value))
                 client.set_registered_model_alias(args.register_name, args.alias, str(version))
                 logger.info(f"   Alias '{args.alias}' -> version {version}\n")
 

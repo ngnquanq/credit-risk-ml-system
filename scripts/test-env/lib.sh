@@ -68,9 +68,33 @@ ops_sql() {
   kubectl exec -i -n data-services ops-postgres-0 -- sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At -c "$1"' sh "$1"
 }
 
-# Sum of the latest offsets of a topic (messages ever written; retention aside it is the record count). 0 if the topic is absent.
+# Query the same broker and client security settings used by the deployed feature consumer.
 topic_end_offset() {
-  kubectl exec -n data-services kafka-broker-0 -- bash -lc \
-    "kafka-get-offsets --bootstrap-server localhost:9092 --topic '$1' --time latest 2>/dev/null" 2>/dev/null \
-    | awk -F: '{s += $3} END {print s + 0}'
+  kubectl exec -i -n data-services deploy/feature-consumer -- python - "$1" "$TARGET" <<'PYCODE'
+import os
+import sys
+
+from confluent_kafka import Consumer, TopicPartition
+from transport_security.kafka_security import kafka_client_config
+
+topic, target = sys.argv[1:]
+bootstrap = os.environ["KAFKA_BOOTSTRAP_SERVERS"]
+in_cluster = all(host.strip().startswith("kafka-broker.") for host in bootstrap.split(","))
+if in_cluster != (target == "eks-oss"):
+    sys.exit("Kafka bootstrap does not match the requested test target")
+consumer = Consumer({
+    "bootstrap.servers": bootstrap,
+    "group.id": "crs-smoke-offset-probe",
+    "enable.auto.commit": False,
+    **kafka_client_config(),
+})
+try:
+    meta = consumer.list_topics(timeout=10).topics.get(topic)
+    if not meta or meta.error or not meta.partitions:
+        sys.exit("Required smoke-test topic is unavailable")
+    print(sum(consumer.get_watermark_offsets(TopicPartition(topic, part), timeout=10)[1]
+              for part in meta.partitions))
+finally:
+    consumer.close()
+PYCODE
 }

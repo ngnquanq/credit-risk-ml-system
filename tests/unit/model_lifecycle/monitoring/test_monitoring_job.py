@@ -106,6 +106,78 @@ def test_csi_sees_a_jump_in_missing_values():
     assert top["missing_rate"] == pytest.approx(0.5, abs=0.03) and top["expected_missing_rate"] == pytest.approx(0.05)
 
 
+def test_input_quality_reports_invalid_numeric_values_ranges_and_new_categories():
+    scores = rng.beta(2, 20, 200)
+    raw = make_events(scores)
+    frame = live_inputs(len(raw)).astype({"AMT": "object"})
+    frame.loc[:9, "AMT"] = "not-a-number"
+    frame.loc[10:19, "AMT"] = float(REF["AMT"].max()) * 5
+    frame.loc[:9, "KIND"] = "new-category"
+    result = run_report(raw, reader=inputs.InMemoryInputReader(frame))
+    quality = result["input_quality"]
+    assert quality["status"] == "investigate"
+    assert quality["features"]["AMT"]["invalid_type"] == 10
+    assert quality["features"]["AMT"]["out_of_range"] >= 10
+    assert quality["features"]["KIND"]["unseen_category"] == 10
+    assert result["overall_status"] in {"investigate", "shift"}
+
+
+def test_override_report_is_version_scoped_and_separates_unscored_reviews():
+    rows = [
+        {"model_version": "7", "score": 0.3, "outcome": "approved"},
+        {"model_version": "7", "score": 0.4, "outcome": "rejected"},
+        {"model_version": "7", "score": None, "outcome": "approved"},
+        {"model_version": "6", "score": 0.2, "outcome": "rejected"},
+        {"model_version": None, "score": 0.2, "outcome": "approved"},
+    ]
+    result = run_report(make_events(rng.beta(2, 20, 100)), override_rows=rows)["overrides"]
+    assert result["events"] == 3 and result["attributed"] == 2
+    assert result["unscored"] == 1 and result["unattributable"] == 1
+    assert result["other_versions"] == {"6": 1}
+    assert result["by_direction"] == {"toward_approval": 1, "toward_rejection": 1}
+    assert result["direction_rate"]["toward_approval"] == pytest.approx(0.5)
+
+
+def test_postgres_override_reader_uses_original_automated_row_and_no_ids():
+    class FakeCursor:
+        description = [("outcome",), ("model_version",), ("score",)]
+
+        def __init__(self):
+            self.sql = ""
+            self.params = None
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return None
+
+        def execute(self, sql, params):
+            self.sql, self.params = sql, params
+
+        def fetchall(self):
+            return [("approved", "7", 0.22)]
+
+    class FakeConnection:
+        def __init__(self):
+            self.cursor_value = FakeCursor()
+
+        def cursor(self):
+            return self.cursor_value
+
+    from datetime import datetime, timezone
+
+    conn = FakeConnection()
+    rows = inputs.PostgresOverrideReader(conn).read(datetime(2025, 1, 1, tzinfo=timezone.utc),
+                                                     datetime(2025, 1, 2, tzinfo=timezone.utc))
+    assert rows == [{"outcome": "approved", "model_version": "7", "score": 0.22}]
+    assert "automated_decision IS TRUE" in conn.cursor_value.sql
+    assert "ORDER BY sk_id_curr, id ASC" in conn.cursor_value.sql
+    assert "from_status" in conn.cursor_value.sql and "LIMIT" not in conn.cursor_value.sql
+    assert "sk_id_curr" not in rows[0] and "reviewer" not in rows[0]
+    assert len(conn.cursor_value.params) == 2
+
+
 def test_csi_lists_inputs_the_reader_cannot_supply():
     n = 500
     reader = inputs.InMemoryInputReader(live_inputs(n).drop(columns=["AGE"]))
@@ -131,9 +203,25 @@ def test_prometheus_text_has_gauges_with_labels():
     r = run_report(make_events(rng.beta(2, 20, n)), reader=inputs.InMemoryInputReader(live_inputs(n)))
     text = prometheus.render(r)
     assert '# TYPE model_monitoring_score_psi gauge' in text
+    assert 'model_monitoring_score_psi_events{model_version="7"} 2000' in text
     assert 'model_monitoring_csi{model_version="7",feature="AMT"}' in text
     assert 'model_monitoring_status{model_version="7",kind="overall"}' in text
+    assert 'model_monitoring_input_missing_rate{model_version="7",feature="AGE"}' in text
+    assert "model_monitoring_override_direction" not in text  # no review reader was configured
     assert "nan" not in text.lower()
+
+
+def test_prometheus_exposes_review_direction_only_when_reader_is_available():
+    raw = make_events(rng.beta(2, 20, 100))
+    report = run_report(raw, override_rows=[
+        {"model_version": "7", "score": 0.3, "outcome": "approved"},
+        {"model_version": "7", "score": 0.4, "outcome": "rejected"},
+    ])
+    text = prometheus.render(report)
+    assert 'model_monitoring_override_direction{model_version="7",direction="toward_approval"} 1' in text
+    assert 'model_monitoring_override_direction{model_version="7",direction="toward_rejection"} 1' in text
+    assert text.count("# TYPE model_monitoring_override_direction gauge") == 1
+    assert "model_monitoring_override_unscored" in text
 
 
 class FakeClickHouse:

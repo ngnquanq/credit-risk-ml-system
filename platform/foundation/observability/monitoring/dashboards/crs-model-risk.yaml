@@ -1,0 +1,194 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: crs-model-risk
+  namespace: monitoring
+  labels:
+    grafana_dashboard: "1"
+data:
+  crs-model-risk.json: |
+    {
+      "uid": "crs-model-risk",
+      "title": "Credit decisions \u00b7 Model risk",
+      "tags": [
+        "credit-risk"
+      ],
+      "schemaVersion": 39,
+      "version": 1,
+      "refresh": "30s",
+      "time": {
+        "from": "now-6h",
+        "to": "now"
+      },
+      "links": [],
+      "panels": [
+        {
+          "id": 1,
+          "title": "Champion score PSI",
+          "description": "Risk owner: interpret only recent, sufficiently sampled windows. PSI \u2265 0.25 starts an eligibility check for challenger training.",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 0,
+            "w": 12,
+            "h": 8
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "expr": "model_monitoring_score_psi{job=\"model_monitoring\"}",
+              "refId": "A"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "title": "Decision events in the monitoring window",
+          "description": "Below 100 events, score drift is insufficiently sampled. Check coverage and report freshness.",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 0,
+            "w": 12,
+            "h": 8
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "expr": "model_monitoring_events{job=\"model_monitoring\"}",
+              "refId": "A"
+            }
+          ]
+        },
+        {
+          "id": 3,
+          "title": "Model input quality by feature",
+          "description": "Data engineer: investigate input schema, null rates or stale data before authorizing any model response.",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 8,
+            "w": 12,
+            "h": 8
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit"
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "expr": "{__name__=~\"model_monitoring_(input_missing|invalid_type|out_of_range|unseen_category)_rate\",job=\"model_monitoring\"}",
+              "refId": "A"
+            }
+          ]
+        },
+        {
+          "id": 4,
+          "title": "Review direction by model version",
+          "description": "Risk owner: inspect direction and sample size. Use audit for an individual reviewer and reason.",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 8,
+            "w": 12,
+            "h": 8
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "expr": "model_monitoring_override_direction{job=\"model_monitoring\"}",
+              "refId": "A"
+            }
+          ]
+        },
+        {
+          "id": 5,
+          "title": "Manual-review rate",
+          "description": "Credit Ops: reconcile workload and investigate spikes by model version and decision reasons.",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 16,
+            "w": 12,
+            "h": 8
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit"
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "expr": "model_monitoring_manual_review_rate{job=\"model_monitoring\"}",
+              "refId": "A"
+            }
+          ]
+        },
+        {
+          "id": 6,
+          "title": "Time since monitoring report",
+          "description": "On-call: investigate failed report runs before relying on drift indicators.",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 16,
+            "w": 12,
+            "h": 8
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s"
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "expr": "time() - push_time_seconds{job=\"model_monitoring\"}",
+              "refId": "A"
+            }
+          ]
+        }
+      ]
+    }

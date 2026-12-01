@@ -64,14 +64,14 @@ jobs:
             --exclude tests \
             --exclude notebook \
             --exclude node_modules \
-            --exclude platform/ml/k8s/kubeflow \
-            --exclude 'platform/ml/k8s/kserve/kserve-*' \
-            --exclude platform/ml/k8s/knative/vendor \
-            --exclude platform/ml/k8s/model-registry \
-            --exclude platform/ml/k8s/model-serving/bundle-storage \
-            --exclude platform/ml/k8s/training-data-storage/charts \
-            --exclude platform/ml/k8s/training-data-storage/templates \
-            --exclude platform/ml/k8s/kuberay-operator \
+            --exclude platform/ml/kubeflow \
+            --exclude 'platform/ml/kserve/kserve-*' \
+            --exclude platform/ml/knative/vendor \
+            --exclude platform/ml/model-registry \
+            --exclude platform/ml/model-serving/bundle-storage \
+            --exclude platform/ml/training-data-storage/charts \
+            --exclude platform/ml/training-data-storage/templates \
+            --exclude platform/ml/kuberay-operator \
             --exclude platform/foundation/observability/logging/eck-stack \
             --exclude platform/foundation/observability/monitoring/kube-prometheus-stack \
             --exclude platform/foundation/observability/tracing/jaeger \
@@ -195,14 +195,14 @@ jobs:
         run: |
           mkdir -p .security-scan/manifests
           while IFS= read -r file; do
-            [[ "$file" =~ ^platform/ml/k8s/kubeflow/ ]] && continue
-            [[ "$file" =~ ^platform/ml/k8s/kserve/kserve-[^/]+/ ]] && continue
-            [[ "$file" =~ ^platform/ml/k8s/knative/vendor/ ]] && continue
-            [[ "$file" =~ ^platform/ml/k8s/model-registry/ ]] && continue
-            [[ "$file" =~ ^platform/ml/k8s/model-serving/bundle-storage/ ]] && continue
-            [[ "$file" =~ ^platform/ml/k8s/training-data-storage/charts/ ]] && continue
-            [[ "$file" =~ ^platform/ml/k8s/training-data-storage/templates/ ]] && continue
-            [[ "$file" =~ ^platform/ml/k8s/kuberay-operator/ ]] && continue
+            [[ "$file" =~ ^platform/ml/kubeflow/ ]] && continue
+            [[ "$file" =~ ^platform/ml/kserve/kserve-[^/]+/ ]] && continue
+            [[ "$file" =~ ^platform/ml/knative/vendor/ ]] && continue
+            [[ "$file" =~ ^platform/ml/model-registry/ ]] && continue
+            [[ "$file" =~ ^platform/ml/model-serving/bundle-storage/ ]] && continue
+            [[ "$file" =~ ^platform/ml/training-data-storage/charts/ ]] && continue
+            [[ "$file" =~ ^platform/ml/training-data-storage/templates/ ]] && continue
+            [[ "$file" =~ ^platform/ml/kuberay-operator/ ]] && continue
             [[ "$file" =~ ^platform/foundation/observability/logging/eck-stack/ ]] && continue
             [[ "$file" =~ ^platform/foundation/observability/monitoring/kube-prometheus-stack/ ]] && continue
             [[ "$file" =~ ^platform/foundation/observability/tracing/jaeger/ ]] && continue

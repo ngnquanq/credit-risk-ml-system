@@ -1,0 +1,92 @@
+# Lab profile: LocalExecutor and a single active DAG run. On a small Minikube
+# node, these modest requests are intentional; check schedulable headroom first.
+airflow:
+  executor: LocalExecutor
+  fernetKeySecretName: warehouse-airflow-crypto
+  webserverSecretKeySecretName: warehouse-airflow-crypto
+  images:
+    airflow:
+      repository: credit-warehouse-airflow
+      tag: dev
+      pullPolicy: IfNotPresent
+  webserver:
+    defaultUser:
+      enabled: false
+    service:
+      type: ClusterIP
+    replicas: 1
+    resources:
+      requests: {cpu: 100m, memory: 192Mi}
+      limits: {cpu: 500m, memory: 768Mi}
+  scheduler:
+    replicas: 1
+    resources:
+      requests: {cpu: 250m, memory: 384Mi}
+      limits: {cpu: "1", memory: 1536Mi}
+  triggerer:
+    enabled: false
+  statsd:
+    enabled: false
+  flower:
+    enabled: false
+  redis:
+    enabled: false
+  postgresql:
+    enabled: true
+    image:
+      registry: docker.io
+      repository: bitnamilegacy/postgresql
+      tag: 16.1.0-debian-11-r15
+    primary:
+      resources:
+        requests: {cpu: 50m, memory: 128Mi}
+        limits: {cpu: 250m, memory: 256Mi}
+  dags:
+    persistence:
+      enabled: false
+    gitSync:
+      enabled: false
+  config:
+    core:
+      load_examples: "False"
+      dags_are_paused_at_creation: "True"
+      parallelism: "2"
+      max_active_tasks_per_dag: "1"
+    scheduler:
+      min_file_process_interval: "30"
+  extraEnv: |-
+    - name: TRAINING_SNAPSHOT_BUCKET
+      value: credit-risk-snapshots
+    - name: TRAINING_SNAPSHOT_PREFIX
+      value: snapshots
+    - name: TRAINING_SNAPSHOT_S3_ENDPOINT
+      valueFrom: {configMapKeyRef: {name: shared-endpoints, key: TRAINING_MINIO_URL}}
+    - name: AWS_ENDPOINT_URL
+      valueFrom: {configMapKeyRef: {name: shared-endpoints, key: TRAINING_MINIO_URL}}
+    - name: CLICKHOUSE_HOST
+      valueFrom: {configMapKeyRef: {name: shared-endpoints, key: CLICKHOUSE_HOST}}
+    - name: DBT_TIMEOUT_SECONDS
+      value: "7200"
+    - name: CLICKHOUSE_TIMEOUT_SECONDS
+      value: "7200"
+    - name: PUSHGATEWAY_URL
+      value: http://model-monitoring-pushgateway.monitoring.svc.cluster.local:9091
+    - name: KFP_DRY_RUN
+      value: "true"
+    - name: KFP_ENDPOINT
+      value: http://ml-pipeline.kubeflow.svc.cluster.local:8888
+    - name: KFP_TRAINING_PIPELINE_FILE
+      value: /opt/airflow/dags/training_pipeline.yaml
+    - name: KFP_EXPERIMENT
+      value: credit-risk-retraining
+    - name: KFP_NAMESPACE
+      value: kubeflow
+  extraEnvFrom: |-
+    - secretRef:
+        name: warehouse-airflow-secrets
+  createUserJob:
+    useHelmHooks: false
+    applyCustomEnv: false
+  migrateDatabaseJob:
+    useHelmHooks: false
+    applyCustomEnv: false

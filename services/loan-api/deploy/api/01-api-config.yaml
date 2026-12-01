@@ -14,6 +14,8 @@ data:
   API_PORT: "8000"
   DEBUG: "false"
   LOG_LEVEL: "INFO"
+  # Review lease workflow is opt-in; platform/environments/dev enables it for the local lab.
+  APP_REVIEW_LEASES_ENABLED: "false"
   
   # Addresses of other services (OPS_DB_HOST, MINIO_ENDPOINT, Kafka) come from the shared-endpoints ConfigMap.
   MINIO_BUCKET: "loan-documents"

@@ -1,0 +1,132 @@
+import hashlib
+import json
+
+import pytest
+
+from warehouse_refresh import REQUIRED_TABLES, load_snapshot, verify_payload
+
+
+class FakeS3:
+    def __init__(self, objects):
+        self.objects = objects
+
+    def get_object(self, Bucket, Key):
+        if Key not in self.objects:
+            error = KeyError(Key)
+            error.response = {"Error": {"Code": "NoSuchKey"}}
+            raise error
+        return {"Body": FakeBody(self.objects[Key])}
+
+
+class FakeBody:
+    def __init__(self, data):
+        self.data = data
+
+    def read(self):
+        return self.data
+
+
+def snapshot_objects(snapshot_id="snap-001"):
+    prefix = f"snapshots/{snapshot_id}/"
+    table_entries = {}
+    objects = {}
+    for table in REQUIRED_TABLES:
+        csv_bytes = b"SK_ID_CURR,TARGET\n1,0\n" if table == "application_train" else b"SK_ID_CURR\n1\n"
+        key = f"{prefix}{table}.csv"
+        objects[key] = csv_bytes
+        table_entries[table] = {
+            "key": key,
+            "sha256": hashlib.sha256(csv_bytes).hexdigest(),
+            "bytes": len(csv_bytes),
+            "row_count": 1,
+            "format": "csv",
+        }
+    table_entries["application_train"]["checks"] = {
+        "not_null": ["TARGET"],
+        "unique": ["SK_ID_CURR"],
+    }
+    manifest = {
+        "schema_version": 1,
+        "snapshot_id": snapshot_id,
+        "created_at_utc": "2026-11-30T00:00:00Z",
+        "tables": table_entries,
+    }
+    manifest_bytes = json.dumps(manifest).encode()
+    manifest_key = f"{prefix}manifest.json"
+    objects[manifest_key] = manifest_bytes
+    objects["snapshots/latest.json"] = json.dumps({
+        "snapshot_id": snapshot_id,
+        "manifest_key": manifest_key,
+        "manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(),
+    }).encode()
+    return objects
+
+
+def test_load_snapshot_verifies_immutable_manifest_and_required_contract():
+    snapshot = load_snapshot(FakeS3(snapshot_objects()), "bucket", "snapshots")
+
+    assert snapshot.snapshot_id == "snap-001"
+    assert snapshot.staging_database.startswith("application_dwh_stage_snap_001_")
+    assert snapshot.candidate_database.startswith("application_mart_v_snap_001_")
+    assert snapshot.prefix == "snapshots"
+
+
+def test_load_snapshot_rejects_manifest_outside_snapshot_prefix():
+    objects = snapshot_objects()
+    pointer = json.loads(objects["snapshots/latest.json"])
+    pointer["manifest_key"] = "other/manifest.json"
+    objects["snapshots/latest.json"] = json.dumps(pointer).encode()
+
+    with pytest.raises(ValueError, match="inside the immutable snapshot prefix"):
+        load_snapshot(FakeS3(objects), "bucket", "snapshots")
+
+
+def test_load_snapshot_requires_labeled_training_checks():
+    objects = snapshot_objects()
+    manifest_key = "snapshots/snap-001/manifest.json"
+    manifest = json.loads(objects[manifest_key])
+    manifest["tables"]["application_train"]["checks"]["not_null"] = []
+    manifest_bytes = json.dumps(manifest).encode()
+    objects[manifest_key] = manifest_bytes
+    objects["snapshots/latest.json"] = json.dumps({
+        "snapshot_id": "snap-001",
+        "manifest_key": manifest_key,
+        "manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(),
+    }).encode()
+
+    with pytest.raises(ValueError, match="TARGET not null"):
+        load_snapshot(FakeS3(objects), "bucket", "snapshots")
+
+
+def test_snapshot_id_cannot_be_reused_with_a_new_manifest_digest():
+    objects = snapshot_objects()
+    old_manifest_key = "snapshots/snap-001/manifest.json"
+    old_digest = hashlib.sha256(objects[old_manifest_key]).hexdigest()
+    history_key = "snapshots/published/history/snap-001.json"
+    objects[history_key] = json.dumps({
+        "manifest_key": old_manifest_key,
+        "manifest_sha256": old_digest,
+    }).encode()
+    changed = json.loads(objects[old_manifest_key])
+    changed["created_at_utc"] = "2026-11-30T01:00:00Z"
+    changed_bytes = json.dumps(changed).encode()
+    objects[old_manifest_key] = changed_bytes
+    objects["snapshots/latest.json"] = json.dumps({
+        "snapshot_id": "snap-001",
+        "manifest_key": old_manifest_key,
+        "manifest_sha256": hashlib.sha256(changed_bytes).hexdigest(),
+    }).encode()
+
+    with pytest.raises(ValueError, match="different manifest checksum"):
+        load_snapshot(FakeS3(objects), "bucket", "snapshots")
+
+
+def test_verify_payload_checks_both_hash_and_row_count():
+    payload = b"SK_ID_CURR,TARGET\n1,0\n"
+    entry = {"bytes": len(payload), "sha256": hashlib.sha256(payload).hexdigest(), "row_count": 1}
+
+    assert verify_payload(payload, entry) == [{"SK_ID_CURR": "1", "TARGET": "0"}]
+    with pytest.raises(ValueError, match="SHA-256"):
+        verify_payload(payload, {**entry, "sha256": "0" * 64})
+    with pytest.raises(ValueError, match="row count"):
+        verify_payload(payload, {**entry, "row_count": 2})

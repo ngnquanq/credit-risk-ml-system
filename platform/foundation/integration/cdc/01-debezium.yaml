@@ -100,6 +100,10 @@ spec:
             # pod at about 50 applications/s (2026-11-28 load test). Keep the heap below the limit.
             - name: KAFKA_HEAP_OPTS
               value: "-Xms256M -Xmx1G"
+          volumeMounts:
+            - name: aws-rds-ca
+              mountPath: /etc/aws-rds-ca
+              readOnly: true
           resources:
             requests:
               memory: 512Mi
@@ -119,6 +123,11 @@ spec:
               port: 8083
             initialDelaySeconds: 60
             periodSeconds: 15
+      volumes:
+        - name: aws-rds-ca
+          configMap:
+            name: aws-rds-ca
+            optional: true
 ---
 # Debezium Connect Service
 apiVersion: v1

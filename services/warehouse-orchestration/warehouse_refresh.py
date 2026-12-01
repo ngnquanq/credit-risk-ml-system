@@ -1,0 +1,476 @@
+"""Fail-closed, snapshot-based ClickHouse warehouse refresh helpers.
+
+The S3 manifest and its data objects are immutable inputs. All loads and dbt
+builds happen in run-specific databases; the stable mart database is exchanged
+only after the complete dbt test suite passes.
+"""
+
+from __future__ import annotations
+
+import csv
+import hashlib
+import io
+import json
+import os
+import re
+import subprocess
+import tempfile
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from typing import Any, Iterable
+from urllib.parse import urlparse
+
+import boto3
+import requests
+
+
+REQUIRED_TABLES = {
+    "application_train": "application_train.csv",
+    "application_test": "application_test.csv",
+    "bureau": "bureau.csv",
+    "bureau_balance": "bureau_balance.csv",
+    "previous_application": "previous_application.csv",
+    "pos_cash_balance": "POS_CASH_balance.csv",
+    "installments_payments": "installments_payments.csv",
+    "credit_card_balance": "credit_card_balance.csv",
+}
+SNAPSHOT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$")
+IDENTIFIER_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+@dataclass(frozen=True)
+class Snapshot:
+    snapshot_id: str
+    created_at_utc: str
+    manifest: dict[str, Any]
+    bucket: str
+    prefix: str
+    manifest_key: str
+    manifest_sha256: str
+    published: bool = False
+
+    def _database_suffix(self) -> str:
+        slug = re.sub(r"[^A-Za-z0-9_]", "_", self.snapshot_id)
+        suffix = hashlib.sha256(self.snapshot_id.encode("utf-8")).hexdigest()[:12]
+        return f"{slug}_{suffix}"
+
+    @property
+    def staging_database(self) -> str:
+        return f"application_dwh_stage_{self._database_suffix()}"
+
+    @property
+    def candidate_database(self) -> str:
+        return f"application_mart_v_{self._database_suffix()}"
+
+
+def _s3_uri(uri: str) -> tuple[str, str]:
+    parsed = urlparse(uri)
+    if parsed.scheme != "s3" or not parsed.netloc or not parsed.path.lstrip("/"):
+        raise ValueError(f"Expected s3://bucket/key URI, got {uri!r}")
+    return parsed.netloc, parsed.path.lstrip("/")
+
+
+def _read_s3(s3: Any, bucket: str, key: str) -> bytes:
+    body = s3.get_object(Bucket=bucket, Key=key)["Body"]
+    return body.read()
+
+
+def load_snapshot(s3: Any, bucket: str, prefix: str) -> Snapshot:
+    """Resolve latest.json and verify the immutable manifest and table contract.
+
+    `latest.json` is a small pointer with `snapshot_id`, `manifest_key`, and
+    `manifest_sha256`. It may change; the referenced manifest and table objects
+    must be immutable and scoped below `<prefix>/<snapshot_id>/`.
+    """
+    prefix = prefix.strip("/")
+    pointer_key = f"{prefix}/latest.json" if prefix else "latest.json"
+    pointer = json.loads(_read_s3(s3, bucket, pointer_key))
+    snapshot_id = str(pointer.get("snapshot_id", ""))
+    if not SNAPSHOT_ID_RE.fullmatch(snapshot_id):
+        raise ValueError("latest.json contains an invalid snapshot_id")
+    expected_prefix = f"{prefix}/{snapshot_id}/" if prefix else f"{snapshot_id}/"
+    manifest_key = pointer.get("manifest_key")
+    if not isinstance(manifest_key, str) or not manifest_key.startswith(expected_prefix):
+        raise ValueError("manifest_key must be inside the immutable snapshot prefix")
+    manifest_bytes = _read_s3(s3, bucket, manifest_key)
+    digest = hashlib.sha256(manifest_bytes).hexdigest()
+    if digest != pointer.get("manifest_sha256"):
+        raise ValueError("manifest checksum does not match latest.json")
+    registry_key = f"{prefix}/manifests/{snapshot_id}.json" if prefix else f"manifests/{snapshot_id}.json"
+    try:
+        registered = json.loads(_read_s3(s3, bucket, registry_key))
+    except Exception as exc:
+        error_code = getattr(exc, "response", {}).get("Error", {}).get("Code")
+        if error_code not in {"NoSuchKey", "404", "NotFound"}:
+            raise
+    else:
+        if registered.get("manifest_sha256") != digest or registered.get("manifest_key") != manifest_key:
+            raise ValueError("snapshot_id has already been observed with a different manifest checksum or key")
+    manifest = json.loads(manifest_bytes)
+    if manifest.get("schema_version") != 1 or manifest.get("snapshot_id") != snapshot_id:
+        raise ValueError("unsupported or mismatched snapshot manifest")
+    created_at = manifest.get("created_at_utc")
+    try:
+        parsed_created_at = datetime.fromisoformat(str(created_at).replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError("created_at_utc must be an ISO-8601 timestamp") from exc
+    if parsed_created_at.tzinfo is None or parsed_created_at.utcoffset() is None:
+        raise ValueError("created_at_utc must include a UTC offset")
+    tables = manifest.get("tables")
+    if not isinstance(tables, dict):
+        raise ValueError("manifest tables must be an object")
+    missing = sorted(set(REQUIRED_TABLES) - set(tables))
+    if missing:
+        raise ValueError(f"manifest missing required tables: {', '.join(missing)}")
+    for name, entry in tables.items():
+        if not IDENTIFIER_RE.fullmatch(name) or not isinstance(entry, dict):
+            raise ValueError(f"invalid table entry {name!r}")
+        key = entry.get("key")
+        if not isinstance(key, str) or not key.startswith(expected_prefix):
+            raise ValueError(f"table {name} key must be inside the immutable snapshot prefix")
+        if entry.get("format") != "csv":
+            raise ValueError(f"table {name} format must be csv")
+        if not re.fullmatch(r"[0-9a-f]{64}", str(entry.get("sha256", ""))):
+            raise ValueError(f"table {name} requires a lowercase SHA-256 digest")
+        if not isinstance(entry.get("bytes"), int) or entry["bytes"] <= 0:
+            raise ValueError(f"table {name} bytes must be positive")
+        if not isinstance(entry.get("row_count"), int) or entry["row_count"] <= 0:
+            raise ValueError(f"table {name} row_count must be positive")
+    train_checks = tables["application_train"].get("checks", {})
+    if "TARGET" not in train_checks.get("not_null", []):
+        raise ValueError("application_train manifest must require TARGET not null")
+    if "SK_ID_CURR" not in train_checks.get("unique", []):
+        raise ValueError("application_train manifest must require SK_ID_CURR unique")
+    published = False
+    history_key = f"{prefix}/published/history/{snapshot_id}.json" if prefix else f"published/history/{snapshot_id}.json"
+    try:
+        history = json.loads(_read_s3(s3, bucket, history_key))
+    except Exception as exc:
+        error_code = getattr(exc, "response", {}).get("Error", {}).get("Code")
+        if error_code not in {"NoSuchKey", "404", "NotFound"}:
+            raise
+    else:
+        if history.get("manifest_sha256") != digest:
+            raise ValueError("snapshot_id has already been published with a different manifest checksum")
+        if history.get("manifest_key") != manifest_key:
+            raise ValueError("snapshot_id has already been published with a different manifest key")
+        published = True
+    return Snapshot(snapshot_id, str(created_at), manifest, bucket, prefix, manifest_key, digest, published)
+
+
+def pin_snapshot(s3: Any, snapshot: Snapshot) -> None:
+    """Pin a snapshot id to one manifest digest before any staging side effects."""
+    key = f"{snapshot.prefix}/manifests/{snapshot.snapshot_id}.json" if snapshot.prefix else f"manifests/{snapshot.snapshot_id}.json"
+    body = json.dumps({
+        "snapshot_id": snapshot.snapshot_id,
+        "manifest_key": snapshot.manifest_key,
+        "manifest_sha256": snapshot.manifest_sha256,
+    }, sort_keys=True).encode("utf-8")
+    try:
+        s3.put_object(Bucket=snapshot.bucket, Key=key, Body=body, ContentType="application/json", IfNoneMatch="*")
+    except Exception as exc:
+        error_code = getattr(exc, "response", {}).get("Error", {}).get("Code")
+        if error_code not in {"PreconditionFailed", "412", "ConditionalRequestConflict"}:
+            raise
+        current = json.loads(_read_s3(s3, snapshot.bucket, key))
+        if current.get("manifest_sha256") != snapshot.manifest_sha256 or current.get("manifest_key") != snapshot.manifest_key:
+            raise ValueError("snapshot_id has already been pinned to a different manifest") from exc
+
+
+def verify_payload(payload: bytes, entry: dict[str, Any]) -> list[dict[str, str]]:
+    if len(payload) != entry["bytes"]:
+        raise ValueError("CSV byte count does not match manifest")
+    if hashlib.sha256(payload).hexdigest() != entry["sha256"]:
+        raise ValueError("CSV SHA-256 does not match manifest")
+    try:
+        rows = csv.DictReader(io.StringIO(payload.decode("utf-8-sig")))
+        if not rows.fieldnames:
+            raise ValueError("CSV has no header")
+        if len(set(rows.fieldnames)) != len(rows.fieldnames):
+            raise ValueError("CSV contains duplicate column names")
+        if any(not IDENTIFIER_RE.fullmatch(name or "") for name in rows.fieldnames):
+            raise ValueError("CSV contains an invalid column identifier")
+        materialized = list(rows)
+    except UnicodeDecodeError as exc:
+        raise ValueError("CSV must be UTF-8 encoded") from exc
+    if len(materialized) != entry["row_count"]:
+        raise ValueError("CSV row count does not match manifest")
+    return materialized
+
+
+def _quote_identifier(name: str) -> str:
+    if not IDENTIFIER_RE.fullmatch(name):
+        raise ValueError(f"unsafe ClickHouse identifier {name!r}")
+    return f"`{name}`"
+
+
+def _infer_type(values: Iterable[str]) -> str:
+    values = list(values)
+    sample = [value for value in values if value not in (None, "")]
+    nullable = len(sample) != len(values)
+    if not sample:
+        return "Nullable(String)"
+    if all(re.fullmatch(r"-?\d+", value) for value in sample):
+        base = "Int64"
+    else:
+        try:
+            for value in sample:
+                float(value)
+            base = "Float64"
+        except ValueError:
+            base = "String"
+    return f"Nullable({base})" if nullable else base
+
+
+def _http_url(host: str) -> str:
+    host = host.removeprefix("http://").removeprefix("https://").rstrip("/")
+    return f"http://{host}:{os.getenv('CLICKHOUSE_HTTP_PORT', '8123')}/"
+
+
+class ClickHouseHTTP:
+    def __init__(self) -> None:
+        self.url = _http_url(os.environ["CLICKHOUSE_HOST"])
+        self.auth = (os.environ["CLICKHOUSE_USER"], os.environ["CLICKHOUSE_PASSWORD"])
+        self.timeout = int(os.getenv("CLICKHOUSE_TIMEOUT_SECONDS", "900"))
+
+    def execute(self, sql: str, data: Any = None) -> str:
+        response = requests.post(
+            self.url,
+            params={
+                "query": sql,
+                "input_format_csv_empty_as_default": "1",
+                "date_time_input_format": "best_effort",
+            },
+            data=data,
+            auth=self.auth,
+            timeout=self.timeout,
+        )
+        if not response.ok:
+            raise RuntimeError(f"ClickHouse query failed ({response.status_code}): {response.text[:1000]}")
+        return response.text
+
+    def count(self, database: str, table: str) -> int:
+        return int(self.execute(f"SELECT count() FROM {_quote_identifier(database)}.{_quote_identifier(table)} FORMAT TabSeparated").strip())
+
+
+def stage_tables(snapshot: Snapshot, s3: Any, client: ClickHouseHTTP) -> None:
+    db = snapshot.staging_database
+    client.execute(f"CREATE DATABASE IF NOT EXISTS {_quote_identifier(db)} ENGINE = Atomic")
+    for table, entry in snapshot.manifest["tables"].items():
+        with tempfile.NamedTemporaryFile(prefix=f"warehouse-{table}-", suffix=".csv") as local_csv:
+            digest = hashlib.sha256()
+            byte_count = 0
+            response = s3.get_object(Bucket=snapshot.bucket, Key=entry["key"])
+            for chunk in response["Body"].iter_chunks(chunk_size=8 * 1024 * 1024):
+                if chunk:
+                    local_csv.write(chunk)
+                    digest.update(chunk)
+                    byte_count += len(chunk)
+            local_csv.flush()
+            if byte_count != entry["bytes"] or digest.hexdigest() != entry["sha256"]:
+                raise ValueError(f"{table} bytes or SHA-256 does not match manifest")
+            header, sample, row_count = _inspect_csv(local_csv.name)
+            if row_count != entry["row_count"]:
+                raise ValueError(f"{table} row count does not match manifest")
+            column_sql = ", ".join(
+                f"{_quote_identifier(column)} {_infer_type([row.get(column) for row in sample])}"
+                for column in header
+            )
+            table_id = _quote_identifier(table)
+            client.execute(f"DROP TABLE IF EXISTS {_quote_identifier(db)}.{table_id}")
+            client.execute(f"CREATE TABLE {_quote_identifier(db)}.{table_id} ({column_sql}) ENGINE = MergeTree ORDER BY tuple()")
+            with open(local_csv.name, "rb") as csv_body:
+                client.execute(f"INSERT INTO {_quote_identifier(db)}.{table_id} FORMAT CSVWithNames", csv_body)
+        loaded = client.count(db, table)
+        if loaded != entry["row_count"]:
+            raise ValueError(f"ClickHouse row count mismatch for {table}: expected {entry['row_count']}, got {loaded}")
+        _validate_checks(client, db, table, entry.get("checks", {}))
+
+
+def _inspect_csv(path: str, sample_size: int = 2000) -> tuple[list[str], list[dict[str, str]], int]:
+    """Count a CSV without retaining its rows; keep only a bounded type sample."""
+    sample: list[dict[str, str]] = []
+    count = 0
+    with open(path, "r", encoding="utf-8-sig", newline="") as handle:
+        rows = csv.DictReader(handle)
+        header = rows.fieldnames or []
+        if not header:
+            raise ValueError("CSV has no header")
+        if len(set(header)) != len(header) or any(not IDENTIFIER_RE.fullmatch(name or "") for name in header):
+            raise ValueError("CSV has duplicate or invalid column names")
+        for row in rows:
+            if None in row:
+                raise ValueError("CSV row has more columns than its header")
+            if count < sample_size:
+                sample.append(row)
+            count += 1
+    return header, sample, count
+
+
+def _validate_checks(client: ClickHouseHTTP, database: str, table: str, checks: dict[str, Any]) -> None:
+    relation = f"{_quote_identifier(database)}.{_quote_identifier(table)}"
+    for column in checks.get("not_null", []):
+        quoted = _quote_identifier(column)
+        count = int(client.execute(f"SELECT countIf(isNull({quoted})) FROM {relation} FORMAT TabSeparated").strip())
+        if count:
+            raise ValueError(f"not_null check failed for {table}.{column}: {count} null rows")
+    for column in checks.get("unique", []):
+        quoted = _quote_identifier(column)
+        duplicates = int(client.execute(f"SELECT count() FROM (SELECT {quoted} FROM {relation} GROUP BY {quoted} HAVING count() > 1) FORMAT TabSeparated").strip())
+        if duplicates:
+            raise ValueError(f"unique check failed for {table}.{column}: {duplicates} duplicate values")
+
+
+def build_candidate(snapshot: Snapshot) -> None:
+    candidate = snapshot.candidate_database
+    env = os.environ.copy()
+    env.update({
+        "WAREHOUSE_SOURCE_DATABASE": snapshot.staging_database,
+        "DBT_TARGET_DATABASE": candidate,
+        "DBT_CLICKHOUSE_HOST": os.environ["CLICKHOUSE_HOST"],
+    })
+    project_dir = os.getenv("DBT_PROJECT_DIR", "/opt/ml_data_mart")
+    subprocess.run(
+        [os.getenv("DBT_EXECUTABLE", "dbt"), "build", "--project-dir", project_dir, "--profiles-dir", project_dir, "--target", "gold"],
+        check=True,
+        env=env,
+        timeout=int(os.getenv("DBT_TIMEOUT_SECONDS", "7200")),
+    )
+
+
+def publish_candidate(snapshot: Snapshot, client: ClickHouseHTTP) -> None:
+    candidate = snapshot.candidate_database
+    # Existing application_mart tables are a stable serving surface and remain
+    # untouched. New consumers resolve one published database through this
+    # single-row latest view; every candidate database is immutable and retained.
+    client.execute("CREATE DATABASE IF NOT EXISTS application_mart_control ENGINE = Atomic")
+    client.execute(
+        "CREATE TABLE IF NOT EXISTS application_mart_control.publication_events "
+        "(snapshot_id String, database_name String, manifest_key String, manifest_sha256 String, "
+        "published_at_utc DateTime64(3, 'UTC')) ENGINE = MergeTree ORDER BY published_at_utc"
+    )
+    client.execute(
+        "CREATE OR REPLACE VIEW application_mart_control.current_publication AS "
+        "SELECT snapshot_id, database_name, manifest_key, manifest_sha256, published_at_utc "
+        "FROM application_mart_control.publication_events ORDER BY published_at_utc DESC LIMIT 1"
+    )
+    published_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
+    values = "\t".join((snapshot.snapshot_id, candidate, snapshot.manifest_key, snapshot.manifest_sha256, published_at))
+    client.execute("INSERT INTO application_mart_control.publication_events FORMAT TabSeparated", values.encode())
+    _publish_snapshot_pointer(snapshot, published_at)
+    try:
+        _push_publish_metric()
+    except requests.RequestException:
+        # Metrics must not turn a successful data publication into a failed DAG.
+        pass
+
+
+def _publish_snapshot_pointer(snapshot: Snapshot, published_at: str) -> None:
+    s3 = boto3.client("s3", endpoint_url=os.getenv("TRAINING_SNAPSHOT_S3_ENDPOINT"))
+    history_key = f"{snapshot.prefix}/published/history/{snapshot.snapshot_id}.json"
+    latest_key = f"{snapshot.prefix}/published/latest.json"
+    pointer = {
+        "schema_version": 1,
+        "snapshot_id": snapshot.snapshot_id,
+        "manifest_key": snapshot.manifest_key,
+        "manifest_sha256": snapshot.manifest_sha256,
+        "published_at_utc": published_at,
+    }
+    body = json.dumps(pointer, sort_keys=True).encode("utf-8")
+    s3.put_object(Bucket=snapshot.bucket, Key=history_key, Body=body, ContentType="application/json")
+    s3.put_object(Bucket=snapshot.bucket, Key=latest_key, Body=body, ContentType="application/json")
+
+
+def publish_snapshot_pointers(snapshot: Snapshot) -> None:
+    """Repair the latest pointer after a prior run committed history but failed late."""
+    key = f"{snapshot.prefix}/published/history/{snapshot.snapshot_id}.json" if snapshot.prefix else f"published/history/{snapshot.snapshot_id}.json"
+    history = json.loads(_read_s3(boto3.client("s3", endpoint_url=os.getenv("TRAINING_SNAPSHOT_S3_ENDPOINT")), snapshot.bucket, key))
+    if history.get("manifest_sha256") != snapshot.manifest_sha256:
+        raise ValueError("published history checksum does not match the selected manifest")
+    latest_key = f"{snapshot.prefix}/published/latest.json" if snapshot.prefix else "published/latest.json"
+    s3 = boto3.client("s3", endpoint_url=os.getenv("TRAINING_SNAPSHOT_S3_ENDPOINT"))
+    s3.put_object(Bucket=snapshot.bucket, Key=latest_key, Body=json.dumps(history, sort_keys=True).encode(), ContentType="application/json")
+
+
+def _push_publish_metric() -> None:
+    endpoint = os.getenv("PUSHGATEWAY_URL")
+    if not endpoint:
+        return
+    response = requests.put(
+        f"{endpoint.rstrip('/')}/metrics/job/credit_warehouse",
+        data=f"crs_warehouse_last_publish_timestamp_seconds {datetime.now().timestamp()}\n",
+        headers={"Content-Type": "text/plain; version=0.0.4"},
+        timeout=10,
+    )
+    response.raise_for_status()
+
+
+def resolve_latest_snapshot() -> Snapshot:
+    bucket = os.environ["TRAINING_SNAPSHOT_BUCKET"]
+    prefix = os.environ.get("TRAINING_SNAPSHOT_PREFIX", "snapshots")
+    endpoint = os.getenv("TRAINING_SNAPSHOT_S3_ENDPOINT")
+    return load_snapshot(boto3.client("s3", endpoint_url=endpoint), bucket, prefix)
+
+
+def run_dbt(snapshot: Snapshot) -> None:
+    """Create a run-specific candidate database, then execute dbt build/tests."""
+    client = ClickHouseHTTP()
+    client.execute(f"CREATE DATABASE IF NOT EXISTS {_quote_identifier(snapshot.candidate_database)} ENGINE = Atomic")
+    build_candidate(snapshot)
+
+
+REPORTING_MARTS = ("mart_status_history_daily", "mart_decision_reporting_daily")
+
+
+def build_and_publish_reporting_marts(run_id: str, client: ClickHouseHTTP) -> str:
+    """Build and test reporting tables in isolation, then atomically swap each table."""
+    suffix = hashlib.sha256(run_id.encode("utf-8")).hexdigest()[:12]
+    candidate = f"application_mart_reporting_{suffix}"
+    client.execute(f"CREATE DATABASE IF NOT EXISTS {_quote_identifier(candidate)} ENGINE = Atomic")
+
+    env = os.environ.copy()
+    env.update({
+        "DBT_TARGET_DATABASE": candidate,
+        "DBT_CLICKHOUSE_HOST": os.environ["CLICKHOUSE_HOST"],
+    })
+    project_dir = os.getenv("DBT_PROJECT_DIR", "/opt/ml_data_mart")
+    subprocess.run(
+        [
+            os.getenv("DBT_EXECUTABLE", "dbt"),
+            "build",
+            "--project-dir",
+            project_dir,
+            "--profiles-dir",
+            project_dir,
+            "--target",
+            "gold",
+            "--select",
+            *REPORTING_MARTS,
+        ],
+        check=True,
+        env=env,
+        timeout=int(os.getenv("DBT_TIMEOUT_SECONDS", "7200")),
+    )
+
+    client.execute("CREATE DATABASE IF NOT EXISTS application_mart ENGINE = Atomic")
+    for table in REPORTING_MARTS:
+        quoted_table = _quote_identifier(table)
+        candidate_table = f"{_quote_identifier(candidate)}.{quoted_table}"
+        present = int(client.execute(
+            "SELECT count() FROM system.tables "
+            f"WHERE database = '{candidate}' AND name = '{table}' FORMAT TabSeparated"
+        ).strip())
+        if not present:
+            raise RuntimeError(f"validated dbt build did not create {candidate}.{table}")
+
+        existing = int(client.execute(
+            "SELECT count() FROM system.tables "
+            f"WHERE database = 'application_mart' AND name = '{table}' FORMAT TabSeparated"
+        ).strip())
+        stable_table = f"application_mart.{quoted_table}"
+        if existing:
+            client.execute(f"EXCHANGE TABLES {candidate_table} AND {stable_table}")
+        else:
+            client.execute(f"RENAME TABLE {candidate_table} TO {stable_table}")
+    return candidate
+

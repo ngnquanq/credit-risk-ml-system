@@ -12,6 +12,8 @@ COPY --from=builder /opt/venv /opt/venv
 WORKDIR /app
 # The promoter, and the two shared libraries it imports. Nothing else from the repository.
 COPY services/model-lifecycle/promoter/*.py /app/promoter/
+# Same canonical digest implementation used by the training entrypoint.
+COPY services/model-lifecycle/training/lineage.py /app/lineage.py
 # The champion validation gate (pure function, no third-party imports); must exist at build time.
 COPY services/model-lifecycle/validation/*.py /app/validation/
 COPY libs/preprocessing /app/preprocessing

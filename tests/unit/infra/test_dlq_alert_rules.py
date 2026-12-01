@@ -13,7 +13,7 @@ def _rendered():
     import subprocess
 
     out = subprocess.run(["kubectl", "kustomize", str(MON / "rules")], capture_output=True, text=True, check=True).stdout
-    rule = next(d for d in yaml.safe_load_all(out) if d and d["kind"] == "PrometheusRule")
+    rule = next(d for d in yaml.safe_load_all(out) if d and d["kind"] == "PrometheusRule" and d["metadata"]["name"] == "crs-dlq-alerts")
     return {r["alert"]: r["expr"] for g in rule["spec"]["groups"] for r in g["rules"]}
 
 

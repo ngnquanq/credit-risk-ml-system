@@ -122,6 +122,22 @@ data:
     CREATE DATABASE IF NOT EXISTS application_dwh;
     CREATE DATABASE IF NOT EXISTS application_external;
 
+    -- Read-only mirror of the operational application_status_log. BI sync inserts
+    -- rows only; retries replace by the immutable source id and marts consume FINAL.
+    CREATE TABLE IF NOT EXISTS application_dwh.application_status_log
+    (
+      id UInt64,
+      event_id Nullable(String),
+      sk_id_curr String,
+      status LowCardinality(String),
+      created_at DateTime64(6, 'UTC'),
+      created_by String,
+      metadata String,
+      ingested_at DateTime64(6, 'UTC')
+    )
+    ENGINE = ReplacingMergeTree(ingested_at)
+    ORDER BY id;
+
     -- Views are created in load-data.sh after external tables are populated
     -- (ClickHouse 25.6+ validates VIEW sources eagerly; tables must exist first)
 

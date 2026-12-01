@@ -31,6 +31,7 @@ class Settings:
     load_timeout_seconds: float = 120.0
     request_timeout_seconds: float = 30.0
     batch_rows: int = 512
+    strict_lineage: bool = False  # explicit lab gate; legacy versions remain usable when disabled
     validation_thresholds: dict = field(default_factory=dict)  # handed to the validation gate as it is
     workdir: str = "/tmp/promoter"
     heartbeat_path: str = "/tmp/promoter-heartbeat"
@@ -47,6 +48,9 @@ class Settings:
             raise ValueError("VALIDATION_THRESHOLDS must be a JSON object") from exc
         if not isinstance(validation_thresholds, dict):
             raise ValueError("VALIDATION_THRESHOLDS must be a JSON object")
+        lineage_enforcement = os.getenv("LINEAGE_ENFORCEMENT", "false").strip().lower()
+        if lineage_enforcement not in ("true", "false"):
+            raise ValueError("LINEAGE_ENFORCEMENT must be 'true' or 'false'")
 
         # The explicit settings override the JSON map, which in turn overrides defaults.
         direct_overrides = {
@@ -87,6 +91,7 @@ class Settings:
             load_timeout_seconds=_float("LOAD_TIMEOUT_SECONDS", d.load_timeout_seconds),
             request_timeout_seconds=_float("REQUEST_TIMEOUT_SECONDS", d.request_timeout_seconds),
             batch_rows=int(os.getenv("PARITY_BATCH_ROWS", str(d.batch_rows))),
+            strict_lineage=lineage_enforcement == "true",
             validation_thresholds=validation_thresholds,
             workdir=os.getenv("WORKDIR", d.workdir),
             heartbeat_path=os.getenv("HEARTBEAT_PATH", d.heartbeat_path),

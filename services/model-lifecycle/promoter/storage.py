@@ -25,6 +25,7 @@ class Storage(Protocol):
     def model_present(self, version: str) -> bool: ...
     def publish(self, version: str, directory: Path) -> str: ...
     def fetch_bundle(self, version: str, dest: Path) -> Path: ...
+    def freeze_training_data(self, version: str, path: Path, expected_digest: str) -> str: ...
     def get_config(self) -> str | None: ...
     def put_config(self, text: str) -> None: ...
 
@@ -93,6 +94,23 @@ class S3Storage:
             (dest / name).write_bytes(data)
         verify_bundle(dest)
         return dest
+
+    def freeze_training_data(self, version: str, path: Path, expected_digest: str) -> str:
+        """Write the verified Parquet extract once beside the immutable serving bundle."""
+        import pandas as pd
+        try:
+            from training.lineage import dataset_digest
+        except ImportError:  # the minimal promoter image ships this module as /app/lineage.py
+            from lineage import dataset_digest
+
+        frame = pd.read_parquet(path)
+        actual = dataset_digest(frame)
+        if actual != expected_digest:
+            raise ConflictError(f"training data digest mismatch: expected {expected_digest}, got {actual}")
+        key = f"{self._model}/{version}/lineage/training.parquet"
+        if not self._get(self._bundles, key):
+            self._put_once(self._bundles, key, path)
+        return f"s3://{self._bundles}/{key}"
 
     def get_config(self) -> str | None:
         data = self._get(self._models, f"{self._model}/config.pbtxt")

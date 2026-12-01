@@ -24,7 +24,7 @@ spec:
       restartPolicy: OnFailure
       containers:
         - name: dbt
-          image: dbt-clickhouse:dev
+          image: dbt-clickhouse
           imagePullPolicy: IfNotPresent
           command: ["dbt"]
           args: ["run", "--project-dir", ".", "--profiles-dir", ".", "--target", "gold"]

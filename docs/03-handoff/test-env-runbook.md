@@ -31,6 +31,8 @@ Service on the lab needs an external IP (kourier stays `<pending>`).
 
 Exit codes of the e2e script: 0 passed, 1 a check failed, 3 Flink has no running jobs (nothing was submitted).
 
+The same smoke entry point supports both targets. Run `make test-env-e2e TARGET=eks-oss ENV=test` or `make test-env-e2e TARGET=aws-managed ENV=test` after the selected overlay is active. Export the lab applicant portal client secret before running. The check reads Kafka offsets through the deployed feature consumer, refuses a mismatched broker, and records runtime image IDs and ready Triton model versions in the JSON. Save each result separately and compare image IDs and model versions before comparing behavior. In the managed emulator run, PostgreSQL and Redis remain in-cluster.
+
 ## Flink is a user step
 
 The scripts never submit Flink jobs. When there are none running, `test-env-up` prints a notice and `test-env-e2e` stops with exit 3. Run on the lab, then repeat the make target:

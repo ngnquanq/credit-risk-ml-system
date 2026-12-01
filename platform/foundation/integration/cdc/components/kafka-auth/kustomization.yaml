@@ -10,14 +10,11 @@ patches:
   - target: {kind: Deployment, name: debezium-connect}
     patch: |-
       - op: add
-        path: /spec/template/spec/volumes
-        value:
-          - name: kafka-ca
-            configMap: {name: kafka-ca, optional: true}
+        path: /spec/template/spec/volumes/-
+        value: {name: kafka-ca, configMap: {name: kafka-ca, optional: true}}
       - op: add
-        path: /spec/template/spec/containers/0/volumeMounts
-        value:
-          - {name: kafka-ca, mountPath: /etc/kafka-ca, readOnly: true}
+        path: /spec/template/spec/containers/0/volumeMounts/-
+        value: {name: kafka-ca, mountPath: /etc/kafka-ca, readOnly: true}
       - op: add
         path: /spec/template/spec/containers/0/env/-
         value: {name: KAFKA_SASL_USERNAME, valueFrom: {secretKeyRef: {name: kafka-client-credentials, key: KAFKA_SASL_USERNAME}}}

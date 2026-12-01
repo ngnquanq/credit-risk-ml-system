@@ -30,6 +30,7 @@ SCHEMA_VERSION = 1
 MIN_EVENTS = 100
 _RANK = {stability.STABLE: 0, stability.INVESTIGATE: 1, stability.SHIFT: 2}
 INSUFFICIENT = "insufficient_data"
+QUALITY_ALERT_RATE = 0.01
 
 
 def _rate(count: int, total: int) -> Optional[float]:
@@ -111,15 +112,12 @@ def _expected_missing(spec: Mapping[str, Any]) -> float:
 
 def _csi_section(
     feature_spec: Mapping[str, Any],
-    champion: Sequence[DecisionEvent],
-    reader: Optional[InputReader],
+    frame: Optional[pd.DataFrame],
     min_events: int,
 ) -> dict:
     features: Mapping[str, Any] = feature_spec["features"]
-    ids = sorted({e.sk_id_curr for e in champion if e.probability is not None and e.sk_id_curr})
-    if reader is None:
+    if frame is None:
         return {"status": "no_reader", "unavailable_features": sorted(features)}
-    frame = reader.read(ids, list(features)) if ids else pd.DataFrame()
     if len(frame) < min_events:
         return {
             "status": INSUFFICIENT,
@@ -151,6 +149,92 @@ def _csi_section(
     }
 
 
+def _input_quality_section(feature_spec: Mapping[str, Any], frame: Optional[pd.DataFrame]) -> dict:
+    """Check model inputs against training-time types, extrema, categories and nulls.
+
+    Only explicit training extrema are used as numeric bounds. Older bundles carry
+    quantile edges only, which are deliberately not treated as valid-range limits.
+    """
+    if frame is None:
+        return {"status": "no_reader", "features": {}}
+    rows = int(len(frame))
+    results: dict[str, dict] = {}
+    findings = False
+    for name, spec in feature_spec["features"].items():
+        if name not in frame.columns:
+            results[name] = {"status": "unavailable", "rows": rows}
+            continue
+        values = frame[name]
+        missing = values.isna()
+        entry: dict[str, Any] = {
+            "rows": rows,
+            "missing": int(missing.sum()),
+            "missing_rate": float(missing.mean()) if rows else None,
+        }
+        if spec["type"] == "numeric":
+            numeric = pd.to_numeric(values, errors="coerce")
+            finite = numeric.notna() & numeric.map(lambda value: math.isfinite(float(value)) if pd.notna(value) else False)
+            invalid = ~missing & ~finite
+            entry["invalid_type"] = int(invalid.sum())
+            minimum, maximum = spec.get("minimum"), spec.get("maximum")
+            if minimum is not None and maximum is not None:
+                out_of_range = finite & ((numeric < minimum) | (numeric > maximum))
+                entry.update({"range_check_available": True, "out_of_range": int(out_of_range.sum()),
+                              "minimum": float(minimum), "maximum": float(maximum)})
+            else:
+                entry.update({"range_check_available": False, "out_of_range": 0})
+            denominator = max(rows - entry["missing"], 1)
+            entry["invalid_type_rate"] = entry["invalid_type"] / denominator
+            entry["out_of_range_rate"] = entry["out_of_range"] / denominator
+            bad = max(entry["invalid_type_rate"], entry["out_of_range_rate"]) >= QUALITY_ALERT_RATE
+        else:
+            categories = set(spec["categories"])
+            def category_key(value: Any) -> str:
+                if isinstance(value, str):
+                    return value
+                if isinstance(value, (int, float)):
+                    return repr(float(value))
+                return str(value)
+            unseen = (~missing) & ~values.map(lambda value: category_key(value) in categories if pd.notna(value) else True)
+            entry["unseen_category"] = int(unseen.sum())
+            denominator = max(rows - entry["missing"], 1)
+            entry["unseen_category_rate"] = entry["unseen_category"] / denominator
+            bad = entry["unseen_category_rate"] >= QUALITY_ALERT_RATE
+        entry["status"] = "investigate" if bad else "stable"
+        findings |= bad
+        results[name] = entry
+    available = [entry for entry in results.values() if entry["status"] != "unavailable"]
+    status = "investigate" if findings else ("stable" if rows > 0 and available else INSUFFICIENT)
+    return {"status": status, "rows": rows, "features": results}
+
+
+def _override_section(rows: Optional[Sequence[Mapping[str, Any]]], model_version: str) -> dict:
+    """Aggregate review outcomes against the immutable first automated score row.
+
+    The reader returns only review outcome and original automated-model fields; no
+    application identifiers or reviewer identifiers are included in this report.
+    """
+    if rows is None:
+        return {"status": "no_reader", "events": 0, "attributed": 0, "unscored": 0, "unattributable": 0,
+                "other_versions": {}, "by_direction": {"toward_approval": 0, "toward_rejection": 0}}
+    version_rows = [row for row in rows if row.get("model_version") == model_version]
+    attributable = [row for row in version_rows if row.get("score") is not None]
+    directions = {
+        "toward_approval": sum(row.get("outcome") == "approved" for row in attributable),
+        "toward_rejection": sum(row.get("outcome") == "rejected" for row in attributable),
+    }
+    # Reviews without a matching model version cannot be assigned to this version;
+    # matching-version reviews without a valid original score are reported separately.
+    unscored = sum(row.get("score") is None for row in version_rows)
+    unattributable = sum(not row.get("model_version") for row in rows)
+    other_versions = Counter(str(row["model_version"]) for row in rows
+                             if row.get("model_version") and row.get("model_version") != model_version)
+    return {"status": "available", "events": len(version_rows), "attributed": len(attributable),
+            "unscored": unscored, "unattributable": unattributable, "other_versions": dict(other_versions),
+            "by_direction": directions,
+            "direction_rate": {key: _rate(value, len(attributable)) for key, value in directions.items()}}
+
+
 def _json_safe(value: Any) -> Any:
     if isinstance(value, float) and not math.isfinite(value):
         return None
@@ -172,12 +256,20 @@ def build_report(
     duplicates_dropped: int = 0,
     min_events: int = MIN_EVENTS,
     now: Optional[datetime] = None,
+    override_rows: Optional[Sequence[Mapping[str, Any]]] = None,
 ) -> dict:
     champion = [e for e in events if e.model_version == model_version]
     others = Counter(e.model_version or "none" for e in events if e.model_version != model_version)
     score = _score_section(score_spec, champion, min_events)
     shadow = _shadow_section(score_spec, champion, min_events)
-    csi = _csi_section(feature_spec, champion, reader, min_events) if feature_spec else {"status": "no_baseline"}
+    frame: Optional[pd.DataFrame] = None
+    if feature_spec and reader is not None:
+        features = feature_spec["features"]
+        ids = sorted({e.sk_id_curr for e in champion if e.probability is not None and e.sk_id_curr})
+        frame = reader.read(ids, list(features)) if ids else pd.DataFrame()
+    csi = _csi_section(feature_spec, frame, min_events) if feature_spec else {"status": "no_baseline"}
+    input_quality = _input_quality_section(feature_spec, frame) if feature_spec else {"status": "no_baseline", "features": {}}
+    overrides = _override_section(override_rows, model_version)
     return _json_safe(
         {
             "schema_version": SCHEMA_VERSION,
@@ -194,11 +286,14 @@ def build_report(
             "score_psi": score,
             "shadow": shadow,
             "csi": csi,
+            "input_quality": input_quality,
+            "overrides": overrides,
             "psi_thresholds": {
                 "stable_below": stability.STABLE_BELOW,
                 "shift_above": stability.SHIFT_ABOVE,
                 "epsilon": stability.EPSILON,
             },
-            "overall_status": _worst([score["status"], csi["status"], shadow["status"]]),
+            "overall_status": _worst([score["status"], csi["status"], shadow["status"],
+                                       input_quality["status"] if input_quality["status"] in _RANK else INSUFFICIENT]),
         }
     )

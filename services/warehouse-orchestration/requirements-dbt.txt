@@ -1,0 +1,4 @@
+# Isolated in /opt/dbt-venv to avoid conflicting with Airflow constraints.
+dbt-core==1.9.2
+dbt-clickhouse==1.9.0
+psycopg[binary]==3.2.13

@@ -1,0 +1,20 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+.dashboard-content, .dashboard-content button {
+  font-family: Inter, system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: #111111;
+}
+.dashboard-content { background: #f4f4f5; }
+.dashboard-content .dashboard-component-chart-holder,
+.dashboard-content .dashboard-component-markdown {
+  background: #fff;
+  border: 1px solid #e4e4e7;
+  border-radius: 14px;
+}
+.dashboard-content .dashboard-component-markdown {
+  border-left: 4px solid #c8102e;
+  padding: 12px 16px;
+}
+.dashboard-content a { color: #9b0c23; }
+.dashboard-content :focus-visible { outline: 3px solid #c8102e; outline-offset: 2px; }

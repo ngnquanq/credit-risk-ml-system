@@ -15,10 +15,18 @@ signature is good. Build on the host Docker daemon, never push the image anywher
 
 ## Run
 
-`infra/emulator/run.sh start|stop|status|ca` starts the container on the Minikube network (`mlops`) at a fixed IP
+`infra/emulator/run.sh start|stop|status|ca` manages the local emulator container on the Minikube network (`mlops`) at a fixed IP
 (`192.168.49.50`, port 9297, resource endpoints 9298-9330), memory limit 3g, no published host ports, telemetry off.
-State directory: `~/crs-logs/p0/emulator-home` (mode 700); it holds `9297/ca.pem` and `9297/emulator_credentials`.
-`run.sh ca` copies the CA to `~/crs-logs/p0/emulator-ca.pem`. Do not `chmod` that directory with a glob.
+`start` creates the container if it is not running; `stop` removes it; `status` reports whether it is running and its
+current resource use. Starting after a stop creates a fresh emulator instance. This endpoint is reachable by workloads
+on that Docker network and is not published on a host port. It is a local test service, not a durable AWS account or
+shared environment.
+
+The state directory `~/crs-logs/p0/emulator-home` (mode 700) is mounted from the host and holds `9297/ca.pem` and
+`9297/emulator_credentials`. Those client files persist across container removal, but AWS resources created inside the
+emulator are in memory and do not persist: stopping and starting it again loses resources, keys, and secrets. Reapply
+the Terraform configuration to recreate them. `run.sh ca` copies the persisted CA to `~/crs-logs/p0/emulator-ca.pem`.
+Do not `chmod` the state directory with a glob.
 
 Client environment (see `probes/env.sh`): `AWS_ENDPOINT_URL=https://192.168.49.50:9297`,
 `AWS_CA_BUNDLE=<ca.pem>`, `AWS_SHARED_CREDENTIALS_FILE=<emulator_credentials>`, `AWS_DEFAULT_REGION=us-east-1`.

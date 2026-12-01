@@ -54,8 +54,8 @@ export function ContributionBars({ contributions, limit = 8 }: { contributions: 
         <span>raises risk ▶</span>
       </div>
       {entries.map(([name, value]) => (
-        <div key={name} style={{ display: "grid", gridTemplateColumns: "190px minmax(0,1fr) 56px", gap: 8, alignItems: "center", fontSize: 13 }}>
-          <span>{name}</span>
+        <div key={name} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1.2fr) 3rem", gap: 8, alignItems: "center", fontSize: 13 }}>
+          <span style={{ overflowWrap: "anywhere" }}>{name}</span>
           <div style={{ display: "flex", height: 14 }}>
             <div style={{ flex: 1, display: "flex", justifyContent: "flex-end", borderRight: "1px solid var(--grey-400)" }}>
               {value < 0 ? <div style={{ width: `${(Math.abs(value) / max) * 100}%`, background: "var(--grey-600)" }} /> : null}

@@ -6,6 +6,6 @@ resources:
   - ../../../eks-oss/scoring/prod
 components:
   - ../../rendered/managed-endpoints
-  - ../../../../ml/k8s/knative/components/kafka-auth
+  - ../../../../ml/knative/components/kafka-auth
   - ../../components/redis-tls-scoring
   - ../../components/kserve-redis-auth

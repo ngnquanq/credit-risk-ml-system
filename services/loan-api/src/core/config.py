@@ -13,6 +13,9 @@ class Settings(BaseSettings):
     app_version: str = Field(default="1.0.0", description="Application version")
     debug: bool = Field(default=False, description="Debug mode")
 
+    # Manual review lease protocol is opt-in, enabled only in lab until rollout is approved.
+    review_leases_enabled: bool = Field(default=False, description="Enable exclusive 15-minute review leases")
+
     # API Configuration
     api_host: str = Field(default="0.0.0.0", description="API host")
     api_port: int = Field(default=8000, description="API port")

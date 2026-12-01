@@ -16,6 +16,8 @@ import json
 import os
 from pathlib import Path
 import sys
+from datetime import datetime, timezone
+import hashlib
 from urllib.parse import urlsplit
 
 from loguru import logger
@@ -40,6 +42,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--report-out", default="/tmp/monitoring/report.json")
     p.add_argument("--prom-file", default="/tmp/monitoring/model_monitoring.prom")
     p.add_argument("--pushgateway-url", default=os.getenv("PUSHGATEWAY_URL"))
+    p.add_argument("--report-s3-bucket", default=os.getenv("MODEL_MONITORING_REPORT_BUCKET"),
+                   help="Optional durable bucket for immutable per-window JSON reports")
+    p.add_argument("--report-s3-prefix", default=os.getenv("MODEL_MONITORING_REPORT_PREFIX", "model-monitoring/reports"))
     return p
 
 
@@ -75,6 +80,35 @@ def _push(url: str, text: str) -> None:
         connection.close()
 
 
+def _persist_report(report: dict, *, bucket: str, prefix: str) -> str:
+    """Store a window report under a version-hashed, immutable object key."""
+    window = report.get("window")
+    if not isinstance(window, dict) or not window.get("to"):
+        raise ValueError("a durable monitoring report requires a bounded event window")
+    end = datetime.fromisoformat(str(window["to"]).replace("Z", "+00:00"))
+    if end.tzinfo is None:
+        raise ValueError("monitoring window end must include a timezone")
+    end = end.astimezone(timezone.utc)
+    version_hash = hashlib.sha256(report["model_version"].encode("utf-8")).hexdigest()[:24]
+    key = f"{prefix.strip('/')}/{version_hash}/{end:%Y%m%dT%H%M%SZ}.json".lstrip("/")
+    import boto3
+
+    session = boto3.session.Session(
+        aws_access_key_id=os.getenv("MODEL_MONITORING_REPORT_ACCESS_KEY_ID") or None,
+        aws_secret_access_key=os.getenv("MODEL_MONITORING_REPORT_SECRET_ACCESS_KEY") or None,
+        region_name=os.getenv("AWS_DEFAULT_REGION", "us-east-1"),
+    )
+    client = session.client("s3", endpoint_url=os.getenv("MODEL_MONITORING_REPORT_S3_ENDPOINT") or os.getenv("SERVING_MINIO_URL"))
+    client.put_object(
+        Bucket=bucket,
+        Key=key,
+        Body=(json.dumps(report, indent=2, sort_keys=True) + "\n").encode("utf-8"),
+        ContentType="application/json",
+        IfNoneMatch="*",
+    )
+    return f"s3://{bucket}/{key}"
+
+
 def run(args: argparse.Namespace, store=None, reader=None, raw_events=None) -> dict:
     """The job. ``store``, ``reader`` and ``raw_events`` can be injected (tests); otherwise built from ``args``."""
     window = None
@@ -102,14 +136,34 @@ def run(args: argparse.Namespace, store=None, reader=None, raw_events=None) -> d
     if reader is None and args.clickhouse:
         reader = _clickhouse_reader()
 
-    report = rep.build_report(
-        parsed, model_version=version, score_spec=score_spec, feature_spec=feature_spec, reader=reader,
-        window=window, duplicates_dropped=duplicates, min_events=args.min_events,
-    )
+    override_reader = None
+    if os.getenv("MONITORING_DATABASE_URL"):
+        import psycopg
+
+        connection = psycopg.connect(
+            os.environ["MONITORING_DATABASE_URL"],
+            options="-c default_transaction_read_only=on",
+        )
+        override_reader = inputs.PostgresOverrideReader(connection)
+    override_window = window or ev.window(args.window_hours)
+    override_rows = override_reader.read(*override_window) if override_reader is not None else None
+
+    try:
+        report = rep.build_report(
+            parsed, model_version=version, score_spec=score_spec, feature_spec=feature_spec, reader=reader,
+            window=window, duplicates_dropped=duplicates, min_events=args.min_events,
+            override_rows=override_rows,
+        )
+    finally:
+        if override_reader is not None:
+            override_reader.close()
     text = prometheus.render(report)
     for target, content in ((args.report_out, json.dumps(report, indent=2, sort_keys=True) + "\n"), (args.prom_file, text)):
         Path(target).parent.mkdir(parents=True, exist_ok=True)
         Path(target).write_text(content, encoding="utf-8")
+    durable_report = None
+    if args.report_s3_bucket:
+        durable_report = _persist_report(report, bucket=args.report_s3_bucket, prefix=args.report_s3_prefix)
     if args.pushgateway_url:
         try:
             _push(args.pushgateway_url, text)
@@ -123,6 +177,7 @@ def run(args: argparse.Namespace, store=None, reader=None, raw_events=None) -> d
         **{k: report[k] for k in LOG_FIELDS},
         csi_status=report["csi"]["status"],
         csi_top=[{"feature": r["feature"], "csi": r["csi"], "status": r["status"]} for r in top],
+        report_uri=durable_report,
     )
     return report
 

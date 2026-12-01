@@ -25,13 +25,18 @@ export function CustomerIdentity({ applicationId, applicant, canReveal }: {
     setBusy(true);
     setError("");
     const reason = String(new FormData(event.currentTarget).get("reason") ?? "");
-    const result = await revealIdentity(applicationId, reason);
-    setBusy(false);
-    if (result.ok) {
-      setRevealed(result.identity);
-      setOpen(false);
-    } else {
-      setError(result.message);
+    try {
+      const result = await revealIdentity(applicationId, reason);
+      if (result.ok) {
+        setRevealed(result.identity);
+        setOpen(false);
+      } else {
+        setError(result.message);
+      }
+    } catch {
+      setError("Could not load the details. Try again.");
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -52,7 +57,10 @@ export function CustomerIdentity({ applicationId, applicant, canReveal }: {
           <button type="button" className="btn" onClick={() => setRevealed(null)}>Hide</button>
         </div>
       ) : canReveal && !open ? (
-        <button type="button" className="btn" style={{ alignSelf: "flex-start" }} onClick={() => setOpen(true)}>
+        <button type="button" className="btn" style={{ alignSelf: "flex-start" }} onClick={() => {
+          setError("");
+          setOpen(true);
+        }}>
           Show citizen ID and phone
         </button>
       ) : null}
@@ -65,8 +73,11 @@ export function CustomerIdentity({ applicationId, applicant, canReveal }: {
           </div>
           {error ? <p className="error-text" role="alert" style={{ margin: 0 }}>{error}</p> : null}
           <div className="row">
-            <button className="btn btn-primary" type="submit" disabled={busy}>Show</button>
-            <button className="btn" type="button" onClick={() => setOpen(false)}>Cancel</button>
+            <button className="btn btn-primary" type="submit" disabled={busy}>{busy ? "Loading…" : "Show"}</button>
+            <button className="btn" type="button" disabled={busy} onClick={() => {
+              setOpen(false);
+              setError("");
+            }}>Cancel</button>
           </div>
         </form>
       ) : null}

@@ -61,3 +61,15 @@ Approval status follows each ADR. [ADR-0004](../adr/0004-kserve-and-bentoml-for-
 2. Establish the serving model's parity, AUC baseline, threshold rationale, fairness report and data lineage. Have the risk owner review O3 and O4 and attach the evidence to the O6 release record.
 3. Run the agreed load profile and failover and restore drills on the selected real-AWS target. Capture target-specific dependencies and access checks, application counts, latency and recovery times. Repeat on the other target for any comparative claims.
 4. Close the [release checklist](../release/checklist.md) and record the [UAT sign-off](../release/uat-signoff-template.md) for the candidate. Keep test and production evidence labeled with its target, environment and run date.
+
+## Lab follow-up, 2026-11-30
+
+| Scope | Evidence | Remaining acceptance |
+|---|---|---|
+| Shared smoke | `TARGET=eks-oss` passed 29/29 API checks plus six pipeline checks. Synthetic application `HS-8E8591F1` generated one readiness event and one automated decision with no new enrichment DLQ message. The run recorded the deployed image IDs and Triton `credit_risk:1` in `~/crs-lab-run/smoke-RD8kBU/result.json` on the lab. | Run the same fixture on the new candidate and on the managed test deployment. The managed smoke preflight rejected the current in-cluster Kafka before creating an application. Switching Kafka on a shared cluster requires coordinating the cutover and rollback. |
+| Model lineage | Direct and Kubeflow training paths capture the training frame digest and provenance. The test overlay requires lineage for newly routed champions. | Complete a live train–promote–reconstruct–rollback run. Verify the actual MLflow staging storage mapping before configuring deletion. |
+| Review workflow | API and staff portal implement an exclusive, renewable review lease. The feature is enabled in the dev overlay. | Verify upgrade from existing records on PostgreSQL with concurrent underwriter sessions and run the browser decision journey on the release candidate. |
+| Model monitoring | Alertmanager initially failed to start because the default webhook placeholder and root route matchers were invalid. After applying the lab override, Prometheus delivered a synthetic alert via Alertmanager to an in-cluster receiver. The current monitoring CronJob completed and Prometheus scraped its Pushgateway metrics. | Deploy the updated job image and provision the read-only PostgreSQL reader to exercise versioned override metrics. Observe the next scheduled invocation. Loan outcomes are required for delinquency and vintage analysis. |
+| Tracing and audit | The earlier lab run correlated logs by application ID and verified the audit chain. | A continuous trace from intake to decision and the auditor's timed reconstruction exercise remain open. |
+
+Prometheus provides the measurements for latency, backlog, error and model-monitoring objectives. Grafana shows how those signals change together and where to investigate. Kibana supplies per-application log evidence. Jaeger shows timing across connected spans. The audit trail records accountable business actions and their actors.

@@ -88,9 +88,14 @@ def _numeric_bins(column: pd.Series, n_bins: int) -> dict:
     values = pd.to_numeric(column, errors="coerce").to_numpy(dtype=np.float64, na_value=np.nan)
     edges = quantile_edges(values, n_bins)
     size = len(edges) + 2  # numeric bins, then the missing bin
+    finite = values[np.isfinite(values)]
     return {
         "type": "numeric",
         "edges": edges,
+        # Quantile edges are for CSI, not validity bounds. Keep observed finite extrema
+        # separately so input quality can identify values outside the training domain.
+        "minimum": float(finite.min()) if finite.size else None,
+        "maximum": float(finite.max()) if finite.size else None,
         "expected_share": _shares(assign(values, edges), size),
     }
 

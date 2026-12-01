@@ -5,7 +5,7 @@ Uses proper field-based storage instead of JSONB blob.
 
 import uuid
 
-from sqlalchemy import Column, Integer, String, DateTime, func, Date, Numeric, Text, Uuid
+from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, func, Date, Numeric, Text, Uuid
 from sqlalchemy.dialects.postgresql import BIGINT, JSONB
 from .base import Base
 
@@ -107,6 +107,17 @@ class ApplicationStatusLog(Base):
     # Map attribute 'event_metadata' to DB column named 'metadata' to avoid
     # clashing with SQLAlchemy's Base.metadata and match migration DDL.
     event_metadata = Column('metadata', JSONB)
+
+
+class ReviewLease(Base):
+    """Exclusive, renewable underwriter lease for a manual review case."""
+    __tablename__ = "review_lease"
+
+    sk_id_curr = Column(String(255), ForeignKey("loan_applications.sk_id_curr", ondelete="CASCADE"),
+                         primary_key=True, nullable=False)
+    reviewer_sub = Column(String(64), nullable=False)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    updated_at = Column(DateTime(timezone=True), server_default=func.current_timestamp(), nullable=False)
 
 
 class PolicyChange(Base):

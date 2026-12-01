@@ -220,16 +220,38 @@ def test_debezium_on_rds_in_prod_and_on_the_in_cluster_database_in_test(rendered
     docs = _build("cdc/prod")
     config = _kind(docs, "ConfigMap", "cdc-config")[0]["data"]
     assert config["CDC_REPLICATION_MODE"] == "rds"
+    assert config["CDC_DB_SSLMODE"] == "verify-full"
+    assert config["CDC_DB_SSLROOTCERT"] == "/etc/aws-rds-ca/global-bundle.pem"
+    assert any(d["kind"] == "ConfigMap" and d["metadata"]["name"] == "aws-rds-ca" for d in docs)
     assert config["CONFIG_STORAGE_REPLICATION_FACTOR"] == "3"
     (service,) = _kind(docs, "Service", "ops-postgres")
     assert service["spec"] == {"type": "ExternalName", "externalName": RDS}
     pod = dict(_pod_specs(docs))["debezium-connect"]
     envs = _env(pod)
     assert envs["CONNECT_SECURITY_PROTOCOL"] == "SASL_SSL" and envs["CONNECT_SASL_MECHANISM"] == "SCRAM-SHA-512"
+    assert any(v.get("configMap", {}).get("name") == "aws-rds-ca" for v in pod["volumes"])
+    assert any(v.get("configMap", {}).get("name") == "kafka-ca" for v in pod["volumes"])
+    container = next(c for c in pod["containers"] if c["name"] == "debezium")
+    assert {"name": "aws-rds-ca", "mountPath": "/etc/aws-rds-ca", "readOnly": True} in container["volumeMounts"]
+    assert {"name": "kafka-ca", "mountPath": "/etc/kafka-ca", "readOnly": True} in container["volumeMounts"]
     _render("test")
     docs = _build("cdc/test")
-    assert _kind(docs, "ConfigMap", "cdc-config")[0]["data"]["CDC_REPLICATION_MODE"] == "alter-role"
+    test_config = _kind(docs, "ConfigMap", "cdc-config")[0]["data"]
+    assert test_config["CDC_REPLICATION_MODE"] == "alter-role"
+    assert "CDC_DB_SSLMODE" not in test_config and "CDC_DB_SSLROOTCERT" not in test_config
+    assert not any(d["kind"] == "ConfigMap" and d["metadata"]["name"] == "aws-rds-ca" for d in docs)
     assert not _kind(docs, "Service", "ops-postgres")
+
+
+def test_cdc_role_job_uses_the_rds_endpoint_hostname_and_ca_for_verified_tls():
+    job = yaml.safe_load((ROOT / "platform/storage/operational-db/cdc-role-job.yaml").read_text())
+    pod = job["spec"]["template"]["spec"]
+    container = pod["containers"][0]
+    env = {item["name"]: item for item in container["env"]}
+    assert env["PGSSLROOTCERT"]["value"] == "/etc/aws-rds-ca/global-bundle.pem"
+    assert env["OPS_DB_HOST"]["valueFrom"]["configMapKeyRef"]["key"] == "OPS_DB_HOST"
+    assert '"${OPS_DB_HOST:-ops-postgres}"' in container["command"][-1]
+    assert any(v["name"] == "aws-rds-ca" and v["configMap"]["optional"] for v in pod["volumes"])
 
 
 @kubectl
@@ -263,8 +285,12 @@ def test_prod_keeps_the_irsa_roles_and_ecr_images_of_target_eks_oss(rendered):
 
 def test_renderer_writes_prod_only_files_in_prod_and_removes_them_for_test(tmp_path):
     prod = render_outputs.render(SAMPLE, "prod")
+    assert "cdc-config/global-bundle.pem" in prod
+    assert prod["cdc-config/global-bundle.pem"].startswith("-----BEGIN CERTIFICATE-----")
+    assert "aws-rds-ca" in prod["cdc-config/kustomization.yaml"]
     assert {"ops-postgres/kustomization.yaml", "ops-postgres/service.yaml"} <= set(prod)
     test = render_outputs.render(SAMPLE, "test")
+    assert "cdc-config/global-bundle.pem" not in test
     assert not any(name.startswith("ops-postgres") for name in test)
     out = tmp_path / "out"
     render_outputs.write(prod, out, ("ops-postgres",))

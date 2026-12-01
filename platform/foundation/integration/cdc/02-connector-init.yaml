@@ -34,6 +34,7 @@ data:
         \"table.include.list\": \"public.loan_applications\",
         \"snapshot.mode\": \"${CDC_SNAPSHOT_MODE}\",
         \"database.sslmode\": \"${CDC_DB_SSLMODE:-disable}\",
+        \"database.sslrootcert\": \"${CDC_DB_SSLROOTCERT:-}\",
         \"decimal.handling.mode\": \"double\"
       }"
 

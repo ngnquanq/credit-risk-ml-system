@@ -122,3 +122,35 @@ models:
         tests: [not_null, unique]
       - name: BUREAU_TOTAL_COUNT
         description: "Total bureau records per client"
+
+  - name: mart_status_history_daily
+    description: "Aggregate-only daily counts from the operational status history; no application identifier or metadata is exposed"
+    columns:
+      - name: status_date
+        tests: [not_null]
+      - name: status
+        tests: [not_null]
+      - name: status_event_count
+        tests: [not_null]
+      - name: applications_affected
+        tests: [not_null]
+      - name: event_id_present_count
+        tests: [not_null]
+
+  - name: mart_decision_reporting_daily
+    description: "Daily aggregate automated recommendation and final disposition metrics; excludes application keys, actor fields, reviewers, and reason payloads"
+    columns:
+      - name: recorded_date
+        tests: [not_null]
+      - name: record_kind
+        tests: [not_null]
+      - name: decision_record_count
+        tests: [not_null]
+      - name: scored_record_count
+        tests: [not_null]
+      - name: shadow_scored_record_count
+        tests: [not_null]
+      - name: shadow_error_count
+        tests: [not_null]
+      - name: legacy_record_count
+        tests: [not_null]

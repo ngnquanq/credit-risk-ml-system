@@ -22,6 +22,7 @@ there, so the PostgreSQL and Redis keys keep their in-cluster values (docs/03-ha
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib.util
 import json
 import shutil
@@ -34,6 +35,7 @@ HERE = Path(__file__).resolve().parent
 EKS_OSS_RENDERER = HERE.parent / "eks-oss" / "render_outputs.py"
 FEAST_STORE_CONFIG = HERE.parents[3] / "services" / "feature-store" / "deploy" / "feast-store-config.yaml"
 FEAST_REDIS_HOST_IN_CLUSTER = "feast-redis:6379"
+RDS_CA_BUNDLE = HERE / "rds-global-bundle.pem"
 
 
 def _load_eks_oss():
@@ -123,10 +125,28 @@ def render_cdc_config(config: dict[str, str], env: str) -> str:
     }
     if env == "prod":
         data["CDC_REPLICATION_MODE"] = "rds"
-        # Read by the connector init script once it passes database.sslmode (rds.force_ssl=1 refuses plain connections).
-        data["CDC_DB_SSLMODE"] = "require"
+        # Keep RDS trust separate from the MSK trust root. verify-full checks the CA and endpoint hostname.
+        data["CDC_DB_SSLMODE"] = "verify-full"
+        data["CDC_DB_SSLROOTCERT"] = "/etc/aws-rds-ca/global-bundle.pem"
         data["OPS_DB_PORT"] = config["RDS_PORT"]
-    return eks_oss._component([("{kind: ConfigMap, name: cdc-config}", eks_oss._config_map_patch("cdc-config", data))])
+    patches = [("{kind: ConfigMap, name: cdc-config}", eks_oss._config_map_patch("cdc-config", data))]
+    if env == "prod":
+        checksum = hashlib.sha256(RDS_CA_BUNDLE.read_bytes()).hexdigest()
+        component = eks_oss._component(patches + [(
+            "{kind: Deployment, name: debezium-connect}",
+            "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: debezium-connect\nspec:\n  template:\n    metadata:\n      annotations:\n        checksum/aws-rds-ca: " + checksum,
+        )])
+        component += (
+            "configMapGenerator:\n"
+            "  - name: aws-rds-ca\n"
+            "    files:\n"
+            "      - global-bundle.pem\n"
+            "    options:\n"
+            "      disableNameSuffixHash: true\n"
+        )
+    else:
+        component = eks_oss._component(patches)
+    return component
 
 
 def render_kafka_topics(config: dict[str, str]) -> str:
@@ -149,6 +169,7 @@ def render(outputs: dict, env: str) -> dict[str, str]:
         "kafka-topics/kustomization.yaml": render_kafka_topics(config),
     }
     if env == "prod":
+        files["cdc-config/global-bundle.pem"] = RDS_CA_BUNDLE.read_text()
         kustomization, service = render_ops_postgres(config)
         files["ops-postgres/kustomization.yaml"] = kustomization
         files["ops-postgres/service.yaml"] = service

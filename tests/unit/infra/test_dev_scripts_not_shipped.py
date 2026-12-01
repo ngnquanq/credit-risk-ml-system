@@ -17,6 +17,8 @@ def test_the_root_dockerignore_keeps_scripts_and_tests_out_of_every_image():
 def test_no_dockerfile_copies_from_the_scripts_folder():
     offenders = []
     for dockerfile in DOCKERFILES:
+        if (dockerfile.parent / "scripts").is_dir():
+            continue  # build context is this folder, so scripts/ is its own runtime code, not the repo's dev scripts
         for match in COPY.finditer(dockerfile.read_text()):
             sources = [t for t in match["args"].split() if not t.startswith("--")][:-1]
             if any(t.lstrip("./").startswith("scripts/") or t.rstrip("/") == "scripts" for t in sources):

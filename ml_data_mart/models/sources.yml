@@ -3,8 +3,8 @@ version: 2
 sources:
   - name: application_dwh
     description: "Silver layer - Raw data loaded from CSV files"
-    database: application_dwh
-    schema: application_dwh
+    database: "{{ env_var('WAREHOUSE_SOURCE_DATABASE', 'application_dwh') }}"
+    schema: "{{ env_var('WAREHOUSE_SOURCE_DATABASE', 'application_dwh') }}"
     tables:
       # Main application data
       - name: application_train
@@ -60,7 +60,23 @@ sources:
         
       - name: feature_selection_performance
         description: "Performance comparison across different feature sets"
-        
+
       # Metadata
       - name: homecredit_columns_description
         description: "Column descriptions and data dictionary"
+
+  - name: operational_status_history
+    description: "Restricted raw mirror of the operational status log; BI should query aggregate marts only"
+    database: application_dwh
+    schema: application_dwh
+    tables:
+      - name: application_status_log
+        description: "Append-only status history mirrored from operations by the read-only BI sync job"
+
+  - name: decision_reporting
+    description: "Restricted mirror containing the allowlisted scalar projection of decision_reporting_feed"
+    database: application_dwh
+    schema: application_dwh
+    tables:
+      - name: decision_reporting_feed
+        description: "Projected decision evidence; excludes application keys, people fields, and reason payloads"

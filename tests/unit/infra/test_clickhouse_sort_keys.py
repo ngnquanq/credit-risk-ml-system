@@ -7,6 +7,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 INIT_MANIFEST = ROOT / "platform/analytics/data-warehouse/02-clickhouse-init.yaml"
 MART_DIR = ROOT / "ml_data_mart/models/mart"
+# Daily aggregate marts hold a few rows per day and are read by date; they have no SK_ID_CURR column.
+DATE_ORDERED = {
+    "mart_status_history_daily.sql": "(status_date, status)",
+    "mart_decision_reporting_daily.sql": "(recorded_date, record_kind)",
+}
 MIGRATION = ROOT / "scripts/lab/clickhouse_sort_keys.sh"
 
 RAW_TABLE_KEYS = {
@@ -40,7 +45,10 @@ def test_every_mart_is_a_mergetree_ordered_by_sk_id_curr():
     assert marts
     for mart in marts:
         model = mart.read_text(encoding="utf-8")
-        assert re.search(r"\border_by\s*=\s*['\"]SK_ID_CURR['\"]", model), mart.name
+        if mart.name in DATE_ORDERED:
+            assert f"order_by='{DATE_ORDERED[mart.name]}'" in model, mart.name
+        else:
+            assert re.search(r"\border_by\s*=\s*['\"]SK_ID_CURR['\"]", model), mart.name
         assert re.search(r"\bengine\s*=\s*['\"]MergeTree\(\)['\"]", model), mart.name
 
 

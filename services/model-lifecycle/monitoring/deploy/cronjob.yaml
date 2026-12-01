@@ -55,12 +55,24 @@ spec:
                   valueFrom: {secretKeyRef: {name: monitoring-clickhouse-reader, key: CLICKHOUSE_USER}}
                 - name: CLICKHOUSE_PASSWORD
                   valueFrom: {secretKeyRef: {name: monitoring-clickhouse-reader, key: CLICKHOUSE_PASSWORD}}
+                - name: MONITORING_DATABASE_URL
+                  valueFrom: {secretKeyRef: {name: monitoring-postgres-reader, key: DATABASE_URL, optional: true}}
                 - name: AWS_ACCESS_KEY_ID
                   valueFrom: {secretKeyRef: {name: model-bundles-reader, key: AWS_ACCESS_KEY_ID}}
                 - name: AWS_SECRET_ACCESS_KEY
                   valueFrom: {secretKeyRef: {name: model-bundles-reader, key: AWS_SECRET_ACCESS_KEY}}
                 - name: AWS_DEFAULT_REGION
                   value: us-east-1
+                - name: MODEL_MONITORING_REPORT_BUCKET
+                  value: credit-risk-snapshots
+                - name: MODEL_MONITORING_REPORT_PREFIX
+                  value: model-monitoring/reports
+                - name: MODEL_MONITORING_REPORT_S3_ENDPOINT
+                  valueFrom: {configMapKeyRef: {name: shared-endpoints, key: TRAINING_MINIO_URL}}
+                - name: MODEL_MONITORING_REPORT_ACCESS_KEY_ID
+                  valueFrom: {secretKeyRef: {name: monitoring-report-writer, key: AWS_ACCESS_KEY_ID}}
+                - name: MODEL_MONITORING_REPORT_SECRET_ACCESS_KEY
+                  valueFrom: {secretKeyRef: {name: monitoring-report-writer, key: AWS_SECRET_ACCESS_KEY}}
               resources:
                 requests: {cpu: 100m, memory: 256Mi}
                 limits: {cpu: "1", memory: 1Gi}

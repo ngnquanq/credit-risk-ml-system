@@ -1,0 +1,113 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: status-history-sync
+  namespace: data-services
+  labels:
+    app: status-history-sync
+spec:
+  schedule: "*/5 * * * *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 240
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    metadata:
+      labels:
+        app: status-history-sync
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 300
+      template:
+        metadata:
+          labels:
+            app: status-history-sync
+        spec:
+          automountServiceAccountToken: false
+          restartPolicy: OnFailure
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+          containers:
+            - name: sync
+              image: dbt-clickhouse
+              imagePullPolicy: IfNotPresent
+              command: ["python", "scripts/status_history_sync.py"]
+              env:
+                - name: CLICKHOUSE_HOST
+                  valueFrom:
+                    configMapKeyRef: {name: shared-endpoints, key: CLICKHOUSE_HOST}
+                - name: POSTGRES_STATUS_DSN
+                  valueFrom:
+                    secretKeyRef:
+                      name: bi-status-history-reader
+                      key: dsn
+                - name: STATUS_HISTORY_OVERLAP_ROWS
+                  value: "1000"
+                - name: STATUS_HISTORY_BATCH_SIZE
+                  value: "5000"
+              resources:
+                requests:
+                  memory: 128Mi
+                  cpu: 100m
+                limits:
+                  memory: 512Mi
+                  cpu: 500m
+---
+# The short overlap catches ordinary delayed commits; this daily full scan closes
+# the gap for transactions that committed after the overlap had moved past them.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: status-history-reconcile
+  namespace: data-services
+  labels:
+    app: status-history-sync
+spec:
+  schedule: "17 2 * * *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    metadata:
+      labels:
+        app: status-history-sync
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 1800
+      template:
+        metadata:
+          labels:
+            app: status-history-sync
+        spec:
+          automountServiceAccountToken: false
+          restartPolicy: OnFailure
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+          containers:
+            - name: reconcile
+              image: dbt-clickhouse
+              imagePullPolicy: IfNotPresent
+              command: ["python", "scripts/status_history_sync.py", "--full-scan"]
+              env:
+                - name: CLICKHOUSE_HOST
+                  valueFrom:
+                    configMapKeyRef: {name: shared-endpoints, key: CLICKHOUSE_HOST}
+                - name: POSTGRES_STATUS_DSN
+                  valueFrom:
+                    secretKeyRef:
+                      name: bi-status-history-reader
+                      key: dsn
+                - name: STATUS_HISTORY_BATCH_SIZE
+                  value: "5000"
+              resources:
+                requests:
+                  memory: 128Mi
+                  cpu: 100m
+                limits:
+                  memory: 512Mi
+                  cpu: 500m

@@ -102,6 +102,13 @@ prometheus:
 ## Alertmanager Configuration
 alertmanager:
   enabled: true
+  config:
+    route:
+      receiver: "null"
+      matchers: []
+      routes: []
+    receivers:
+      - name: "null"
 
   # Expose Alertmanager via NodePort
   service:

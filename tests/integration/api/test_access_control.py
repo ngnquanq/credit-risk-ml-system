@@ -1,8 +1,9 @@
 """API access control (E11 AC1–AC12, ADR-0013) with audited decisions (E13)."""
 
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 
 import pytest
+from sqlalchemy.future import select
 
 from infrastructure.persistence.models.sqlalchemy_models import ApplicationStatusLog, LoanApplication
 
@@ -110,6 +111,65 @@ async def test_underwriter_review_is_recorded_and_audited(api_client, act_as, ap
     review = [e for e in audit.events if e["action"] == "review_decision"][-1]
     assert review["outcome"] == "allowed"
     assert review["details"]["to_status"] == "approved"
+
+
+async def test_review_lease_is_exclusive_renewable_and_required_for_decision(
+    api_client, act_as, apps, audit, monkeypatch, db_session
+):
+    from core import settings
+    from infrastructure.persistence.models.sqlalchemy_models import ReviewLease
+
+    monkeypatch.setattr(settings, "review_leases_enabled", True)
+    act_as("uw-1", "staff", {"underwriter"})
+    claim_path = f"/api/v1/reviews/{apps['B1']}/claim"
+    first = await api_client.post(claim_path)
+    assert first.status_code == 200
+    expiry = datetime.fromisoformat(first.json()["expires_at"].replace("Z", "+00:00"))
+    if expiry.tzinfo is None:  # SQLite drops timezone metadata while PostgreSQL preserves it.
+        expiry = expiry.replace(tzinfo=timezone.utc)
+    assert 14 * 60 < (expiry - datetime.now(expiry.tzinfo)).total_seconds() <= 15 * 60
+    before_renew = expiry
+
+    act_as("uw-2", "staff", {"underwriter"})
+    denied_claim = await api_client.post(claim_path)
+    assert denied_claim.status_code == 409
+    denied_decision = await api_client.post(f"/api/v1/reviews/{apps['B1']}/decision", json={
+        "outcome": "approved", "reason_code": "INCOME_VERIFIED", "reason": "Payslips confirm the income"})
+    assert denied_decision.status_code == 409
+
+    act_as("uw-1", "staff", {"underwriter"})
+    renewed = await api_client.post(claim_path)
+    assert renewed.status_code == 200
+    renewed_expiry = datetime.fromisoformat(renewed.json()["expires_at"].replace("Z", "+00:00"))
+    if renewed_expiry.tzinfo is None:
+        renewed_expiry = renewed_expiry.replace(tzinfo=timezone.utc)
+    assert renewed_expiry > before_renew
+    assert audit.events[-1]["action"] == "claim_review"
+    assert audit.events[-1]["details"]["operation"] == "claim"
+
+    released = await api_client.delete(claim_path)
+    assert released.status_code == 200 and released.json()["released"] is True
+    assert audit.events[-1]["details"]["operation"] == "release"
+    act_as("uw-2", "staff", {"underwriter"})
+    assert (await api_client.post(claim_path)).status_code == 200
+
+    act_as("uw-1", "staff", {"underwriter"})
+    decision = await api_client.post(f"/api/v1/reviews/{apps['B1']}/decision", json={
+        "outcome": "approved", "reason_code": "INCOME_VERIFIED", "reason": "Payslips confirm the income"})
+    assert decision.status_code == 409
+    act_as("uw-2", "staff", {"underwriter"})
+    decision = await api_client.post(f"/api/v1/reviews/{apps['B1']}/decision", json={
+        "outcome": "approved", "reason_code": "INCOME_VERIFIED", "reason": "Payslips confirm the income"})
+    assert decision.status_code == 201
+    assert (await db_session.execute(select(ReviewLease).where(ReviewLease.sk_id_curr == "B1"))).scalar_one_or_none() is None
+
+
+async def test_review_lease_endpoints_are_hidden_when_disabled(api_client, act_as, apps, monkeypatch):
+    from core import settings
+
+    monkeypatch.setattr(settings, "review_leases_enabled", False)
+    act_as("uw-1", "staff", {"underwriter"})
+    assert (await api_client.post(f"/api/v1/reviews/{apps['B1']}/claim")).status_code == 404
 
 
 async def test_loan_officer_cannot_decide(api_client, act_as, apps):

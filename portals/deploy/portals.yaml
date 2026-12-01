@@ -90,6 +90,7 @@ spec:
             - {name: PORTAL_BASE_URL, value: "https://$(STAFF_HOST)"}
             - {name: SESSION_REDIS_URL, value: "redis://session-redis.portals.svc:6379/1"}
             - {name: API_BASE_URL, value: "http://api-service.api-gateway.svc"}
+            - {name: REVIEW_LEASES_ENABLED, value: "false"}
           readinessProbe: {httpGet: {path: /forbidden, port: 3000}, periodSeconds: 10}
           securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true}
           resources: {requests: {cpu: 100m, memory: 192Mi}, limits: {memory: 384Mi}}

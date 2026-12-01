@@ -305,8 +305,8 @@ k8s-training-data-storage: ## Deploy training data storage (MinIO for versioned 
 	@test -n "$(MINIO_SECRET_KEY)" || (echo "MINIO_SECRET_KEY is required. Copy .env.example to .env or export it." && exit 2)
 	@echo "Deploying training data storage..."
 	kubectl create ns training-data || true
-	@helm upgrade --install training-minio ./platform/ml/k8s/training-data-storage -n training-data \
-		-f platform/ml/k8s/training-data-storage/minio.values.yaml \
+	@helm upgrade --install training-minio ./platform/ml/training-data-storage -n training-data \
+		-f platform/ml/training-data-storage/minio.values.yaml \
 		--set auth.rootUser="$(MINIO_ACCESS_KEY)" \
 		--set auth.rootPassword="$(MINIO_SECRET_KEY)"
 	@echo "Training data storage deployed (namespace: training-data)"
@@ -330,13 +330,13 @@ ON a.SK_ID_CURR = t.SK_ID_CURR"
 k8s-kubeflow: ## Deploy Kubeflow Pipelines for training orchestration
 	@echo "Deploying Kubeflow Pipelines v2.14.3 (using local manifests)..."
 	@echo "Installing cluster-scoped resources..."
-	kubectl apply -k platform/ml/k8s/kubeflow/manifests/kustomize/cluster-scoped-resources
+	kubectl apply -k platform/ml/kubeflow/manifests/kustomize/cluster-scoped-resources
 	@echo "Waiting for CRDs to be established..."
 	kubectl wait --for condition=established --timeout=60s crd/applications.app.k8s.io
 	@echo "Installing dev environment..."
-	kubectl apply -k platform/ml/k8s/kubeflow/manifests/kustomize/env/dev
+	kubectl apply -k platform/ml/kubeflow/manifests/kustomize/env/dev
 	@echo "Installing platform-agnostic components..."
-	kubectl apply -k platform/ml/k8s/kubeflow/manifests/kustomize/env/platform-agnostic
+	kubectl apply -k platform/ml/kubeflow/manifests/kustomize/env/platform-agnostic
 	@echo "Patching MinIO deployment with valid image..."
 	@kubectl patch deployment minio -n kubeflow --type='json' -p='[{"op": "replace", "path": "/spec/template/spec/containers/0/image", "value":"minio/minio:RELEASE.2024-01-01T16-36-33Z"}]' || true
 	@echo "Removing GCP-specific proxy-agent (not needed for on-prem)..."
@@ -348,9 +348,9 @@ k8s-kubeflow: ## Deploy Kubeflow Pipelines for training orchestration
 k8s-ray: ## Deploy Ray cluster for distributed hyperparameter tuning
 	@echo "Deploying Ray cluster (1 head + 2 workers)..."
 	kubectl create ns ray || true
-	helm upgrade --install kuberay-operator ./platform/ml/k8s/kuberay-operator \
-		-n ray -f platform/ml/k8s/kuberay-operator/values.yaml
-	kubectl apply -f platform/ml/k8s/kuberay-operator/raycluster.yaml
+	helm upgrade --install kuberay-operator ./platform/ml/kuberay-operator \
+		-n ray -f platform/ml/kuberay-operator/values.yaml
+	kubectl apply -f platform/ml/kuberay-operator/raycluster.yaml
 	@echo "Ray cluster deployed (namespace: ray)"
 	@echo "Check status: kubectl get raycluster -n ray"
 
@@ -359,12 +359,12 @@ k8s-model-registry: ## Deploy MLflow model registry with Postgres + MinIO backen
 	@test -n "$(MINIO_SECRET_KEY)" || (echo "MINIO_SECRET_KEY is required. Copy .env.example to .env or export it." && exit 2)
 	@echo "Deploying MLflow model registry..."
 	kubectl create ns model-registry || true
-	@helm upgrade --install minio platform/ml/k8s/model-registry/minio -n model-registry \
-		-f platform/ml/k8s/model-registry/minio/values.internal.yaml \
+	@helm upgrade --install minio platform/ml/model-registry/minio -n model-registry \
+		-f platform/ml/model-registry/minio/values.internal.yaml \
 		--set auth.rootUser="$(MINIO_ACCESS_KEY)" \
 		--set auth.rootPassword="$(MINIO_SECRET_KEY)"
-	@helm upgrade --install mlflow ./platform/ml/k8s/model-registry/ -n model-registry \
-		-f platform/ml/k8s/model-registry/values.internal.yaml \
+	@helm upgrade --install mlflow ./platform/ml/model-registry/ -n model-registry \
+		-f platform/ml/model-registry/values.internal.yaml \
 		--set artifactRoot.s3.awsAccessKeyId="$(MINIO_ACCESS_KEY)" \
 		--set artifactRoot.s3.awsSecretAccessKey="$(MINIO_SECRET_KEY)"
 	@echo "MLflow registry deployed (namespace: model-registry)"
@@ -372,13 +372,13 @@ k8s-model-registry: ## Deploy MLflow model registry with Postgres + MinIO backen
 
 k8s-knative-serving: ## Install Knative Serving v1.13.1 (from vendored manifests)
 	@echo "Installing Knative Serving v1.13.1..."
-	kubectl apply -f platform/ml/k8s/knative/vendor/serving/v1.13.1-serving-crds.yaml
+	kubectl apply -f platform/ml/knative/vendor/serving/v1.13.1-serving-crds.yaml
 	kubectl wait --for=condition=Established --all --timeout=300s crd
-	kubectl apply -f platform/ml/k8s/knative/vendor/serving/v1.13.1-serving-core.yaml
+	kubectl apply -f platform/ml/knative/vendor/serving/v1.13.1-serving-core.yaml
 	kubectl wait --for=condition=available --timeout=300s deployment/controller -n knative-serving
 	kubectl wait --for=condition=available --timeout=300s deployment/activator -n knative-serving
 	@echo "Installing net-kourier networking layer..."
-	kubectl apply -f platform/ml/k8s/knative/vendor/serving/v1.13.0-kourier.yaml
+	kubectl apply -f platform/ml/knative/vendor/serving/v1.13.0-kourier.yaml
 	kubectl wait --for=condition=available --timeout=300s deployment/webhook -n knative-serving
 	kubectl patch configmap/config-network --namespace knative-serving --type merge --patch '{"data":{"ingress-class":"kourier.ingress.networking.knative.dev"}}'
 	kubectl wait --for=condition=available --timeout=300s deployment/net-kourier-controller -n knative-serving
@@ -387,18 +387,18 @@ k8s-knative-serving: ## Install Knative Serving v1.13.1 (from vendored manifests
 
 k8s-knative-eventing: ## Install Knative Eventing v1.13.7 (from vendored manifests)
 	@echo "Installing Knative Eventing v1.13.7..."
-	kubectl apply -f platform/ml/k8s/knative/vendor/eventing/v1.13.7-eventing-crds.yaml
+	kubectl apply -f platform/ml/knative/vendor/eventing/v1.13.7-eventing-crds.yaml
 	kubectl wait --for=condition=Established --all --timeout=300s crd
-	kubectl apply -f platform/ml/k8s/knative/vendor/eventing/v1.13.7-eventing-core.yaml
+	kubectl apply -f platform/ml/knative/vendor/eventing/v1.13.7-eventing-core.yaml
 	kubectl wait --for=condition=available --timeout=300s deployment/eventing-controller -n knative-eventing
 	@echo "Knative Eventing installed"
 
 k8s-knative-kafka: ## Install Knative Kafka Source/Sink v1.13.6 (from vendored manifests)
 	@echo "Installing Knative Kafka components v1.13.6..."
-	kubectl apply -f platform/ml/k8s/knative/vendor/kafka/v1.13.6-eventing-kafka-controller.yaml
-	kubectl apply -f platform/ml/k8s/knative/vendor/kafka/v1.13.6-eventing-kafka-source.yaml
-	kubectl apply -f platform/ml/k8s/knative/vendor/kafka/v1.13.6-eventing-kafka-sink.yaml
-	kubectl apply -f platform/ml/k8s/knative/vendor/kafka/v1.13.6-eventing-kafka-channel.yaml
+	kubectl apply -f platform/ml/knative/vendor/kafka/v1.13.6-eventing-kafka-controller.yaml
+	kubectl apply -f platform/ml/knative/vendor/kafka/v1.13.6-eventing-kafka-source.yaml
+	kubectl apply -f platform/ml/knative/vendor/kafka/v1.13.6-eventing-kafka-sink.yaml
+	kubectl apply -f platform/ml/knative/vendor/kafka/v1.13.6-eventing-kafka-channel.yaml
 	kubectl wait --for=condition=available --timeout=300s deployment/kafka-controller -n knative-eventing
 	kubectl wait --for=condition=available --timeout=300s deployment/kafka-channel-receiver -n knative-eventing
 	@echo "Patching KafkaChannel bootstrap servers..."
@@ -408,7 +408,7 @@ k8s-knative-kafka: ## Install Knative Kafka Source/Sink v1.13.6 (from vendored m
 
 k8s-knative-stack: k8s-knative-serving k8s-knative-eventing k8s-knative-kafka ## Install complete Knative stack
 	@echo "Applying Knative configuration..."
-	sed 's#<set-via-KAFKA_BOOTSTRAP_SERVERS>#$(KAFKA_BOOTSTRAP_SERVERS)#' platform/ml/k8s/knative/serving-config.yaml | kubectl apply -f -
+	sed 's#<set-via-KAFKA_BOOTSTRAP_SERVERS>#$(KAFKA_BOOTSTRAP_SERVERS)#' platform/ml/knative/serving-config.yaml | kubectl apply -f -
 	@echo "Knative stack installed (Serving + Eventing + Kafka)"
 
 k8s-scoring-pipeline: ## Deploy scoring event pipeline (Sequence + KafkaSource + KafkaSinks)
@@ -422,9 +422,9 @@ k8s-knative-complete: k8s-knative-stack k8s-kserve k8s-scoring-pipeline ## Compl
 	kubectl wait --for=condition=available --timeout=300s deployment/webhook -n knative-serving
 	kubectl wait --for=condition=available --timeout=300s deployment/activator -n knative-serving
 	@echo "Deploying RBAC for KafkaSource..."
-	kubectl apply -f platform/ml/k8s/knative/kafka-rbac.yaml
+	kubectl apply -f platform/ml/knative/kafka-rbac.yaml
 	@echo "Enabling Knative addressable resolver in KServe..."
-	cd platform/ml/k8s/kserve/kserve-main && helm upgrade kserve . -n kserve --reuse-values --set kserve.controller.knativeAddressableResolver.enabled=true
+	cd platform/ml/kserve/kserve-main && helm upgrade kserve . -n kserve --reuse-values --set kserve.controller.knativeAddressableResolver.enabled=true
 	@echo "Restarting KServe controller to detect Knative Serving..."
 	kubectl rollout restart deployment/kserve-controller-manager -n kserve
 	kubectl wait --for=condition=available --timeout=120s deployment/kserve-controller-manager -n kserve
@@ -451,16 +451,16 @@ k8s-kserve: k8s-cert-manager ## Deploy KServe for model serving infrastructure
 	@echo "Deploying KServe (CRDs + main components)..."
 	kubectl create ns kserve || true
 	@echo "Installing KServe standard components..."
-	kubectl apply -f platform/ml/k8s/kserve/standard-install.yaml
+	kubectl apply -f platform/ml/kserve/standard-install.yaml
 	@echo ""
 	@echo "Installing KServe CRDs..."
-	helm upgrade --install kserve-crd platform/ml/k8s/kserve/kserve-crd -n kserve
+	helm upgrade --install kserve-crd platform/ml/kserve/kserve-crd -n kserve
 	@echo "Waiting for CRDs to be established..."
 	kubectl wait --for=condition=established --timeout=120s crd/inferenceservices.serving.kserve.io crd/clusterservingruntimes.serving.kserve.io
 	@echo ""
 	@echo "Installing KServe main components (creates Certificate and Issuer)..."
 	@if ! kubectl get deployment/kserve-controller-manager -n kserve >/dev/null 2>&1; then \
-		helm upgrade --install kserve platform/ml/k8s/kserve/kserve-main -n kserve \
+		helm upgrade --install kserve platform/ml/kserve/kserve-main -n kserve \
 			--set kserve.controller.knativeAddressableResolver.enabled=true \
 			--set kserve.servingruntime.install=false; \
 	fi
@@ -469,11 +469,11 @@ k8s-kserve: k8s-cert-manager ## Deploy KServe for model serving infrastructure
 	kubectl wait --for=jsonpath='{.webhooks[0].clientConfig.caBundle}' --timeout=120s \
 		validatingwebhookconfiguration/clusterservingruntime.serving.kserve.io
 	@echo "Installing serving runtimes after the KServe webhook is ready..."
-	helm upgrade kserve platform/ml/k8s/kserve/kserve-main -n kserve --reuse-values \
+	helm upgrade kserve platform/ml/kserve/kserve-main -n kserve --reuse-values \
 		--set kserve.controller.knativeAddressableResolver.enabled=true --set kserve.servingruntime.install=true
 	kubectl rollout status deployment/kserve-controller-manager -n kserve --timeout=120s
 	@echo "Configuring Kafka DNS resolution for scoring pods..."
-	kubectl apply -f platform/ml/k8s/kserve/kafka-broker-service.yaml
+	kubectl apply -f platform/ml/kserve/kafka-broker-service.yaml
 	@echo "KServe deployed (namespace: kserve)"
 
 k8s-model-serving: ## Deploy the serving object store (MinIO); Triton and the promoter have their own targets
@@ -483,7 +483,7 @@ k8s-model-serving: ## Deploy the serving object store (MinIO); Triton and the pr
 	kubectl create ns model-serving || true
 	@$(MAKE) k8s-shared-config
 	@kubectl create secret generic model-serving-minio-credentials -n model-serving --from-literal=AWS_ACCESS_KEY_ID="$(MINIO_ACCESS_KEY)" --from-literal=AWS_SECRET_ACCESS_KEY="$(MINIO_SECRET_KEY)" --dry-run=client -o yaml | kubectl apply -f -
-	@cd platform/ml/k8s/model-serving/bundle-storage && \
+	@cd platform/ml/model-serving/bundle-storage && \
 		helm upgrade --install serving-minio . -n model-serving -f values.internal.yaml --set auth.rootUser="$(MINIO_ACCESS_KEY)" --set auth.rootPassword="$(MINIO_SECRET_KEY)"
 	@echo "Model serving storage deployed (namespace: model-serving)"
 
@@ -511,7 +511,7 @@ k8s-model-buckets: ## Create the triton-models and model-bundles buckets, their 
 	@test -n "$(FEAST_WRITER_ACCESS_KEY)" -a -n "$(FEAST_WRITER_SECRET_KEY)" || (echo "FEAST_WRITER_ACCESS_KEY and FEAST_WRITER_SECRET_KEY are required" >&2 && exit 2)
 	@kubectl create ns kserve --dry-run=client -o yaml | kubectl apply -f - >/dev/null
 	@kubectl create ns feature-registry --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-	@{ printf "TR_AK='%s'\nTR_SK='%s'\nBR_AK='%s'\nBR_SK='%s'\nPW_AK='%s'\nPW_SK='%s'\nFR_AK='%s'\nFR_SK='%s'\nFW_AK='%s'\nFW_SK='%s'\n" "$$TRITON_READER_ACCESS_KEY" "$$TRITON_READER_SECRET_KEY" "$$BUNDLE_READER_ACCESS_KEY" "$$BUNDLE_READER_SECRET_KEY" "$$PROMOTER_WRITER_ACCESS_KEY" "$$PROMOTER_WRITER_SECRET_KEY" "$$FEAST_READER_ACCESS_KEY" "$$FEAST_READER_SECRET_KEY" "$$FEAST_WRITER_ACCESS_KEY" "$$FEAST_WRITER_SECRET_KEY"; cat platform/ml/k8s/model-serving/provision-buckets.sh; } | kubectl exec -i -n model-serving deploy/serving-minio -- sh
+	@{ printf "TR_AK='%s'\nTR_SK='%s'\nBR_AK='%s'\nBR_SK='%s'\nPW_AK='%s'\nPW_SK='%s'\nFR_AK='%s'\nFR_SK='%s'\nFW_AK='%s'\nFW_SK='%s'\n" "$$TRITON_READER_ACCESS_KEY" "$$TRITON_READER_SECRET_KEY" "$$BUNDLE_READER_ACCESS_KEY" "$$BUNDLE_READER_SECRET_KEY" "$$PROMOTER_WRITER_ACCESS_KEY" "$$PROMOTER_WRITER_SECRET_KEY" "$$FEAST_READER_ACCESS_KEY" "$$FEAST_READER_SECRET_KEY" "$$FEAST_WRITER_ACCESS_KEY" "$$FEAST_WRITER_SECRET_KEY"; cat platform/ml/model-serving/provision-buckets.sh; } | kubectl exec -i -n model-serving deploy/serving-minio -- sh
 	@kubectl create secret generic triton-models-reader -n model-serving --from-literal=AWS_ACCESS_KEY_ID="$$TRITON_READER_ACCESS_KEY" --from-literal=AWS_SECRET_ACCESS_KEY="$$TRITON_READER_SECRET_KEY" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
 	@kubectl create secret generic promoter-storage-writer -n model-serving --from-literal=AWS_ACCESS_KEY_ID="$$PROMOTER_WRITER_ACCESS_KEY" --from-literal=AWS_SECRET_ACCESS_KEY="$$PROMOTER_WRITER_SECRET_KEY" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
 	@kubectl create secret generic model-bundles-reader -n kserve --from-literal=AWS_ACCESS_KEY_ID="$$BUNDLE_READER_ACCESS_KEY" --from-literal=AWS_SECRET_ACCESS_KEY="$$BUNDLE_READER_SECRET_KEY" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
@@ -522,7 +522,7 @@ k8s-model-buckets: ## Create the triton-models and model-bundles buckets, their 
 k8s-triton: ## Deploy Triton (TRITON_DEVICE=gpu|cpu)
 	@test "$(TRITON_DEVICE)" = gpu -o "$(TRITON_DEVICE)" = cpu || (echo "TRITON_DEVICE must be gpu or cpu" >&2 && exit 2)
 	@$(MAKE) k8s-shared-config
-	kubectl apply -k platform/ml/k8s/triton$(if $(filter cpu,$(TRITON_DEVICE)),/cpu,)
+	kubectl apply -k platform/ml/triton$(if $(filter cpu,$(TRITON_DEVICE)),/cpu,)
 	kubectl -n model-serving rollout status deploy/triton --timeout=600s
 
 k8s-promoter: ## Deploy the promoter; it writes the scoring routing ConfigMap in kserve (TRITON_DEVICE=gpu|cpu, must match k8s-triton)
@@ -641,7 +641,7 @@ ENV ?= test
 EKS_OSS := platform/targets/eks-oss
 EKS_OSS_TF := infra/terraform/targets/eks-oss
 EMULATOR_STATE_DIR ?= $(HOME)/crs-logs/p0/emulator-home/9297
-# The CPU variant of Triton: the same patch as platform/ml/k8s/triton/cpu (no GPU limit), as a variable because of its commas.
+# The CPU variant of Triton: the same patch as platform/ml/triton/cpu (no GPU limit), as a variable because of its commas.
 TRITON_CPU_PATCH := [{"op":"remove","path":"/spec/template/spec/containers/0/resources/limits/nvidia.com~1gpu"}]
 # KEY=VALUE files that put_secrets.py reads (the process environment fills the rest).
 EKS_OSS_ENV_FILES ?= $(wildcard $(HOME)/crs-lab.env $(HOME)/crs-serving.env)

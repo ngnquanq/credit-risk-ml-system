@@ -4,4 +4,4 @@ kind: Kustomization
 resources:
   - ../base
 components:
-  - ../../../../ml/k8s/triton/components/extra-ca
+  - ../../../../ml/triton/components/extra-ca

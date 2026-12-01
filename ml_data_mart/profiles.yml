@@ -4,10 +4,10 @@ ml_data_mart:
       type: clickhouse
       host: "{{ env_var('DBT_CLICKHOUSE_HOST', 'localhost') }}"
       port: 8123
-      user: default
-      password: ""
-      database: application_mart  # Gold layer - final analytical tables
-      schema: application_mart    # Must match database in ClickHouse
+      user: "{{ env_var('CLICKHOUSE_USER') }}"
+      password: "{{ env_var('CLICKHOUSE_PASSWORD') }}"
+      database: "{{ env_var('DBT_TARGET_DATABASE', 'application_mart') }}"
+      schema: "{{ env_var('DBT_TARGET_DATABASE', 'application_mart') }}"
       secure: false
       connect_timeout: 10
       send_receive_timeout: 300

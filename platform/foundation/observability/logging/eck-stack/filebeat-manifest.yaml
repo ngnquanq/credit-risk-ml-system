@@ -9,6 +9,9 @@ spec:
   elasticsearchRef:
     name: elasticsearch
   config:
+    output.elasticsearch:
+      # Keep lab batches below Elasticsearch's indexing-pressure limit.
+      bulk_max_size: 20
     filebeat:
       autodiscover:
         providers:

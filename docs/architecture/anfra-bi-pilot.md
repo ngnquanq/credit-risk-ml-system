@@ -1,0 +1,14 @@
+# Anfra pilot for credit decision reporting
+
+Use the existing aggregate views and compare with Superset over the same UTC dates. Anfra supports both PostgreSQL and ClickHouse in one project. Define each source separately and compose their results in the dashboard. Keep connection credentials out of Git. See [Anfra data sources](https://anfra.ai/docs/local-dev/data-sources).
+
+| Dashboard | Evidence available today | Decision it supports |
+|---|---|---|
+| Decision operations | Daily submissions and latest submission timestamp from ops-db. Decision counts and scored-record coverage from ClickHouse, split by model version and decision band. | Data platform and risk owners can investigate a reporting gap, a volume change, or a rise in unscored records. Daily counts from different sources describe activity on each date. They do not establish a submission-cohort conversion rate. |
+| Model monitoring | Decision mix and score coverage can use the decision mart. Feature drift and distribution shifts require publishing model-monitoring report aggregates as a separate dataset. | A model owner can compare versions and investigate missing evidence. Label shadow coverage explicitly and require matched decision policies before reporting projected approval swaps. |
+| Review and overrides | Paired recommendations and final decisions, timestamps and reason codes require a restricted application-level transform. Publish only aggregate outputs. | Underwriting can distinguish changes in review workload, aged cases and policy exceptions. The [OCC Retail Lending handbook](https://www.occ.gov/publications-and-resources/publications/comptrollers-handbook/files/retail-lending/pub-ch-retail-lending.pdf#page=16) distinguishes high- and low-side overrides and calls for exception monitoring by type. |
+| Portfolio outcomes | Funding, payment history and days past due are required. Use dated origination cohorts at comparable time on book. | Credit risk can review vintage delinquency and losses when the outcomes have matured. See [OCC guidance on vintage analysis](https://occ.gov/publications-and-resources/publications/comptrollers-handbook/files/retail-lending/pub-ch-retail-lending.pdf#page=40). |
+
+Start with Decision operations. Use the portal's Inter typography, white surfaces and red status accents. Add a shared UTC date filter, separate submission and decision activity trends, and a detail table filtered by model version. Make source freshness and denominators visible with the numbers. Anfra's [interaction gallery](https://anfra.ai/data-apps/dashboard-interactions-gallery/) shows date filters and click-to-filter patterns.
+
+Before comparing with Superset, verify the live source row counts, a date filter on each source, exact metric parity for one day, and authenticated access before sharing beyond the lab. Run the pilot on loopback. [Anfra quick start](https://anfra.ai/docs/overview/quick-start) · [Self-hosting](https://anfra.ai/docs/self-host)

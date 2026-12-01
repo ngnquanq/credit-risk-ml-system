@@ -42,7 +42,7 @@ Kafka's consumer group protocol assigns 1 partition per replica, giving ~4x thro
 
 ### Fix 2: Increase coordination TTL
 
-**File:** `platform/ml/k8s/feature-store/feast-configmap.yaml`
+**File:** `platform/ml/feature-store/feast-configmap.yaml`
 
 - `FEAST_COORDINATION_TTL`: `300` -> `3600` (5 minutes -> 1 hour)
 

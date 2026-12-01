@@ -28,10 +28,10 @@ Parts:
 | Shared preprocessing | `libs/preprocessing` | `fit`, `transform`, `params_digest`. Used by training and serving |
 | Validation | `services/model-lifecycle/validation/` | Holdout metrics, `validation.json`, the champion gate, bins and PSI |
 | Promoter | `services/model-lifecycle/promoter/` | Stateless reconciler. The only writer of the repository and the routing |
-| Triton | `platform/ml/k8s/triton/` | One Deployment in `model-serving`, FIL backend, explicit model control |
+| Triton | `platform/ml/triton/` | One Deployment in `model-serving`, FIL backend, explicit model control |
 | Scoring | `services/scoring/` | One Knative Service. Feast, `transform`, Triton, policy |
 | Monitoring | `services/model-lifecycle/monitoring/` | Daily CronJob in `kserve`: PSI, CSI, shadow comparison, decision mix |
-| Bundle storage | `platform/ml/k8s/model-serving/bundle-storage` | MinIO `serving-minio.model-serving:9000` |
+| Bundle storage | `platform/ml/model-serving/bundle-storage` | MinIO `serving-minio.model-serving:9000` |
 
 ## The serving bundle
 
@@ -67,7 +67,7 @@ model-bundles/
     score_bins.json  feature_bins.json
 ```
 
-Version folders are write-once. The promoter never overwrites one and never deletes. `make k8s-model-buckets` creates the buckets (also `feast-registry`), five MinIO users and the Secrets through `platform/ml/k8s/model-serving/provision-buckets.sh`. Keys come from environment variables and are never printed. Credentials are separate Secrets:
+Version folders are write-once. The promoter never overwrites one and never deletes. `make k8s-model-buckets` creates the buckets (also `feast-registry`), five MinIO users and the Secrets through `platform/ml/model-serving/provision-buckets.sh`. Keys come from environment variables and are never printed. Credentials are separate Secrets:
 
 | Secret | Namespace | Access |
 |---|---|---|
@@ -100,7 +100,7 @@ dynamic_batching { max_queue_delay_microseconds: 200 }
 
 `output__0[:, 1]` is the probability of default. `treeshap_output[:, :n]` is the SHAP value per feature in raw margin space, and the last column is the bias. The row sums to the raw margin. Scoring checks this additivity before it builds reason codes. Confirmed on the lab Triton 2.74.0 (FIL backend, 23 features): `input__0` is `[-1, 23]`, `output__0` is `[-1, 2]`, `treeshap_output` is `[-1, 24]`. The FIL backend refuses to load a model with `output_class` unless the `threshold` parameter exists, even when `predict_proba` is true, so the promoter writes `threshold` (unused).
 
-The `versions` list is sorted by number, not by role. `instance_group` is `KIND_CPU` when the promoter runs with `TRITON_DEVICE=cpu`. The CPU variant of the Deployment is `platform/ml/k8s/triton/cpu`.
+The `versions` list is sorted by number, not by role. `instance_group` is `KIND_CPU` when the promoter runs with `TRITON_DEVICE=cpu`. The CPU variant of the Deployment is `platform/ml/triton/cpu`.
 
 Triton starts with `--model-repository=s3://http://serving-minio.model-serving.svc.cluster.local:9000/triton-models --model-control-mode=explicit --load-model=credit_risk --strict-model-config=true --exit-on-error=false --strict-readiness=false`. The `s3://http://host:port/bucket` form works against MinIO (confirmed: Triton read the empty bucket at start and loaded version 1 later). The repository can be empty at first start, and the pod is Ready without a model so that the promoter can reach it and load one. Requests always name `model_version`. The default version is never used.
 
@@ -302,7 +302,7 @@ Measured 2026-11-27 on the lab host, one Minikube node (profile `mlops`), nothin
 | Server | Triton from `crs/tritonserver-fil:26.10` (FIL backend), one replica, namespace `model-serving` |
 | Model | `credit_risk` version 1 (champion): 723 trees, depth 4, 23 features. Version 2 (challenger) is loaded too, idle |
 | Config written by the promoter | `max_batch_size: 1024`, `instance_group [{count: 1, kind: KIND_GPU, gpus: [0]}]` (`KIND_CPU` for the CPU run), `dynamic_batching {max_queue_delay_microseconds: 200}` (Triton reports `preferred_batch_size: [1024]`), `output__0` is `[2]`, `treeshap_output` is `[24]` |
-| Pod resources | GPU variant: requests 1 CPU / 2 Gi, limits 4 CPU / 4 Gi / 1 GPU. CPU variant (`platform/ml/k8s/triton/cpu`): requests 2 CPU, limits 4 CPU. The 4-core limit is a CFS quota, not a pinning |
+| Pod resources | GPU variant: requests 1 CPU / 2 Gi, limits 4 CPU / 4 Gi / 1 GPU. CPU variant (`platform/ml/triton/cpu`): requests 2 CPU, limits 4 CPU. The 4-core limit is a CFS quota, not a pinning |
 | Client | `scripts/bench/triton_bench.py`: Python `tritonclient` over gRPC, threads in one process, in a pod in namespace `kserve` (scoring image) on the same node, through the `triton` Service. Latency is measured per request on the client, so it includes serialisation, the Service hop and the network stack |
 | Inputs | 1000 real rows: the `x__*` columns of `credit_risk/1/golden.parquet` in `model-bundles` (float32, no NaN). Each worker walks through different slices. A batch of 1024 repeats 24 of those rows |
 | Run | 15 s per scenario after 10 warm-up requests (30 s for batch 1, concurrency 1). No request failed in any scenario |

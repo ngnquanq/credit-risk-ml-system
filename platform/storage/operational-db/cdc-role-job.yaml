@@ -36,6 +36,15 @@ spec:
             - name: CDC_DB_SSLMODE
               valueFrom:
                 configMapKeyRef: {name: cdc-config, key: CDC_DB_SSLMODE, optional: true}
+            - name: PGSSLROOTCERT
+              value: /etc/aws-rds-ca/global-bundle.pem
+            - name: OPS_DB_HOST
+              valueFrom:
+                configMapKeyRef: {name: shared-endpoints, key: OPS_DB_HOST, optional: true}
+          volumeMounts:
+            - name: aws-rds-ca
+              mountPath: /etc/aws-rds-ca
+              readOnly: true
           command:
             - sh
             - -ec
@@ -46,7 +55,7 @@ spec:
                 rds) export CDC_ROLE_ATTRS="LOGIN" CDC_REPLICATION_SQL="GRANT rds_replication TO debezium_cdc" ;;
                 *) echo "CDC_REPLICATION_MODE must be alter-role or rds" >&2; exit 2 ;;
               esac
-              psql -X -v ON_ERROR_STOP=1 -h ops-postgres -U ops_admin -d operations <<'SQL'
+              psql -X -v ON_ERROR_STOP=1 -h "${OPS_DB_HOST:-ops-postgres}" -U ops_admin -d operations <<'SQL'
               \getenv cdc_password CDC_DB_PASSWORD
               \getenv role_attrs CDC_ROLE_ATTRS
               \getenv replication_sql CDC_REPLICATION_SQL
@@ -65,3 +74,8 @@ spec:
               GRANT SELECT ON TABLE public.loan_applications TO debezium_cdc;
               COMMIT;
               SQL
+      volumes:
+        - name: aws-rds-ca
+          configMap:
+            name: aws-rds-ca
+            optional: true

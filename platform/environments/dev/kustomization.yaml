@@ -21,6 +21,13 @@ patches:
   - target: {kind: Deployment, name: "(applicant|staff)-portal"}
     patch: |-
       - {op: replace, path: /spec/replicas, value: 1}
+  # Review leases are enabled only in the local development lab; all shared targets default off.
+  - target: {kind: Deployment, name: staff-portal}
+    patch: |-
+      - {op: add, path: /spec/template/spec/containers/0/env/-, value: {name: REVIEW_LEASES_ENABLED, value: "true"}}
+  - target: {kind: ConfigMap, name: api-config}
+    patch: |-
+      - {op: replace, path: /data/APP_REVIEW_LEASES_ENABLED, value: "true"}
 replacements:
   - source: {kind: ConfigMap, name: public-hosts, namespace: identity, fieldPath: data.AUTH_HOST}
     targets:

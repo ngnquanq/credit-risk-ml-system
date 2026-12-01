@@ -188,6 +188,9 @@ name = "the promoter depends on shared libraries only"
 type = "forbidden"
 source_modules = ["promoter"]
 forbidden_modules = ["audit", "authz", "core", "decisions", "domain", "entrypoints", "identity", "infrastructure", "workflows", "scoring", "training", "flink", "feast_repo", "feature_catalog"]
+# The one shared module: the Dockerfile ships training/lineage.py as /app/lineage.py so the promoter
+# and the trainer compute the same dataset digest. In the image the import falls back to `lineage`.
+ignore_imports = ["promoter.storage -> training.lineage"]
 
 [[tool.importlinter.contracts]]
 name = "the validation library depends on no service"

@@ -4,6 +4,7 @@ kind: Kustomization
 namespace: monitoring
 resources:
   - dlq-alerts.yaml
+  - credit-workflows.yaml
 components:
   - ../../../../../contracts/topics
 replacements:

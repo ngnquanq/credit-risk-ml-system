@@ -100,6 +100,10 @@ export interface ReviewItem {
   reasons: string[];
   branch_id: string | null;
   can_review: boolean;
+  lease_active?: boolean;
+  lease_held_by_you?: boolean;
+  lease_expires_at?: string | null;
+  review_lease_required?: boolean;
 }
 
 export interface AuditEventView {
@@ -154,6 +158,7 @@ export const paths = {
   explanation: (id: string) => `/api/v1/applications/${encodeURIComponent(id)}/explanation`,
   reviews: "/api/v1/reviews",
   reviewDecision: (id: string) => `/api/v1/reviews/${encodeURIComponent(id)}/decision`,
+  reviewClaim: (id: string) => `/api/v1/reviews/${encodeURIComponent(id)}/claim`,
   audit: (resource: string) => `/api/v1/audit?resource=${encodeURIComponent(resource)}`,
   policyChanges: "/api/v1/policy-changes",
   policyDecision: (id: number) => `/api/v1/policy-changes/${id}/decision`,

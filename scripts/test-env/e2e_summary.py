@@ -123,6 +123,7 @@ def main(argv: list[str] | None = None) -> int:
     pii.add_argument("application_id")
     summary = sub.add_parser("summary")
     summary.add_argument("--dir", required=True, type=Path)
+    summary.add_argument("--target", choices=("eks-oss", "aws-managed"), default="eks-oss")
     args = parser.parse_args(argv)
 
     if args.command == "app-id":
@@ -146,6 +147,21 @@ def main(argv: list[str] | None = None) -> int:
         pii=_read(d, "pii.txt", "not checked").strip(), triton_source=_read(d, "triton_source.txt", "unknown").strip(),
         triton_ready=parse_triton_index(_read(d, "triton_index.json")),
     )
+    result["target"] = args.target
+    result["environment"] = "test"
+    result["dependencies"] = {
+        "kafka": "in-cluster" if args.target == "eks-oss" else "emulated-msk",
+        "postgresql": "in-cluster", "redis": "in-cluster",
+    }
+    result["runtime_images"] = _read(d, "runtime-images.txt").splitlines()
+    try:
+        index = json.loads(_read(d, "triton_index.json"))
+        result["ready_model_versions"] = [
+            {"model": row["name"], "version": row.get("version")}
+            for row in index if isinstance(row, dict) and row.get("state") == "READY" and row.get("name")
+        ]
+    except (ValueError, TypeError):
+        result["ready_model_versions"] = []
     print(json.dumps(result, indent=2))
     return 0 if result["passed"] else 1
 

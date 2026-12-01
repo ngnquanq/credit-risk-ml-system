@@ -1,5 +1,5 @@
 # One IRSA role per Kubernetes ServiceAccount that talks to AWS. Policies are derived from
-# platform/ml/k8s/model-serving/provision-buckets.sh (reader and writer per bucket) and the bucket list in the storage module.
+# platform/ml/model-serving/provision-buckets.sh (reader and writer per bucket) and the bucket list in the storage module.
 variable "name_prefix" { type = string }
 variable "oidc_provider_arn" { type = string }
 variable "oidc_host" { type = string }

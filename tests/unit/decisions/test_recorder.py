@@ -39,6 +39,15 @@ def test_decision_is_recorded_once(writer):
     assert row.metadata["feature_set_sha256"] == "9f2c"
 
 
+def test_shadow_result_is_retained_as_advisory_evidence(writer):
+    shadow = {"version": "8", "probability": 0.42, "band": "UNDER_REVIEW",
+              "reason_codes": ["EXT_SCORE_LOW"]}
+    DecisionRecorder(writer).handle_decision(_decision(shadow=shadow))
+    row = writer.rows[0]
+    assert row.metadata["shadow"] == shadow
+    assert row.status == "manual_review"  # challenger evidence never changes the disposition
+
+
 def test_unknown_application_is_reported(writer):
     event = {**_decision(), "sk_id_curr": "999"}
     assert DecisionRecorder(writer).handle_decision(event) is RecordResult.UNKNOWN_APPLICATION

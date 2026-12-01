@@ -58,8 +58,7 @@ The master password of RDS is write-only.
 
 ## Open items
 
-- `cdc/02-connector-init.yaml` does not pass `database.sslmode`; with `rds.force_ssl=1` the connector needs `"database.sslmode": "${CDC_DB_SSLMODE}"`
-  (the rendered `cdc-config` already sets `CDC_DB_SSLMODE=require`). The CDC role Job also connects without `PGSSLMODE`.
+- Debezium and the CDC role Job use `verify-full` for managed RDS with the RDS global CA bundle mounted separately from the MSK trust root.
 - `APP_OPS_DB_SSLMODE=verify-full` needs the RDS CA bundle mounted and `APP_OPS_DB_SSLROOTCERT`; prod starts with `require`.
 - Kafka ACLs per SCRAM user are not set (MSK allows every authenticated user); do it with `kafka-acls` in the prod session.
 - The schema registry, Kafka UI and the Kafka brokers of `message-broker/` are not deployed here; the schema registry would need SASL settings if it is used.

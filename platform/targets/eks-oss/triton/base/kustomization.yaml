@@ -1,10 +1,10 @@
 # Target eks-oss, Triton: the model repository is read from S3 (s3://$(SERVING_MINIO_URL)/triton-models, SERVING_MINIO_URL from
-# shared-endpoints, which shared-config sets). For TRITON_DEVICE=cpu point resources at ../../../ml/k8s/triton/cpu.
+# shared-endpoints, which shared-config sets). For TRITON_DEVICE=cpu point resources at ../../../ml/triton/cpu.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: model-serving
 resources:
-  - ../../../../ml/k8s/triton
+  - ../../../../ml/triton
 components:
   - ../../rendered/shared-endpoints   # the Triton kustomization generates shared-endpoints too; keep the S3 keys
 patches:

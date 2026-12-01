@@ -1,0 +1,207 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: crs-operations
+  namespace: monitoring
+  labels:
+    grafana_dashboard: "1"
+data:
+  crs-operations.json: |
+    {
+      "uid": "crs-operations",
+      "title": "Credit decisions \u00b7 Operations",
+      "tags": [
+        "credit-risk"
+      ],
+      "schemaVersion": 39,
+      "version": 1,
+      "refresh": "30s",
+      "time": {
+        "from": "now-6h",
+        "to": "now"
+      },
+      "links": [
+        {
+          "type": "link",
+          "title": "Flow drill-down",
+          "url": "/d/crs-flow",
+          "targetBlank": true
+        },
+        {
+          "type": "link",
+          "title": "Kibana lab",
+          "url": "http://localhost:19561/app/discover#/view/crs-case",
+          "targetBlank": true
+        }
+      ],
+      "panels": [
+        {
+          "id": 1,
+          "title": "Latest synthetic portal journey met 15 seconds",
+          "description": "Latest browser probe only. A value of 0 requires investigation. Missing data means no probe in the last hour. The 95% application SLO requires a representative sample.",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 0,
+            "w": 12,
+            "h": 8
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit"
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "expr": "crs_portal_probe_within_15s and (time() - crs_portal_probe_timestamp_seconds < 3600)",
+              "refId": "A"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "title": "Scoring unavailable by cause",
+          "description": "Model serving owner: inspect the affected dependency. A scoring outage is routed to manual review.",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 0,
+            "w": 12,
+            "h": 8
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "expr": "sum by (cause) (increase(scoring_unavailable_decisions_total[15m]))",
+              "refId": "A"
+            }
+          ]
+        },
+        {
+          "id": 3,
+          "title": "Champion inference p95",
+          "description": "Scoring owner: if high alongside Triton errors, inspect readiness and GPU saturation. This measures inference only.",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 8,
+            "w": 12,
+            "h": 8
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s"
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "expr": "histogram_quantile(0.95,sum by (le) (rate(scoring_triton_latency_seconds_bucket{role=\"champion\"}[5m])))",
+              "refId": "A"
+            }
+          ]
+        },
+        {
+          "id": 4,
+          "title": "Kafka backlog by consumer group",
+          "description": "Data platform owner: look for sustained growth, then check broker, consumer errors and offsets. This is record count.",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 8,
+            "w": 12,
+            "h": 8
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "expr": "sum by (consumergroup,topic) (kafka_consumergroup_lag)",
+              "refId": "A"
+            }
+          ]
+        },
+        {
+          "id": 5,
+          "title": "New dead letters in 15 minutes",
+          "description": "On-call: identify the failing stage and check the DLQ redrive runbook before replaying.",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 16,
+            "w": 12,
+            "h": 8
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "expr": "sum by (topic) (increase(kafka_topic_partition_current_offset{topic=~\"hc[.]([^.]+[.])*dlq\"}[15m]))",
+              "refId": "A"
+            }
+          ]
+        },
+        {
+          "id": 6,
+          "title": "Time since successful warehouse publish",
+          "description": "Data engineer: open refresh_credit_warehouse and compare the last manifest, checksum and dbt result.",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 16,
+            "w": 12,
+            "h": 8
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s"
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "expr": "time() - crs_warehouse_last_publish_timestamp_seconds",
+              "refId": "A"
+            }
+          ]
+        }
+      ]
+    }

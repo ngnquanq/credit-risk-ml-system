@@ -1,0 +1,38 @@
+# Optional: SASL/SCRAM over TLS for the Knative KafkaSource and the two KafkaSinks. Not enabled by default.
+# Include next to services/scoring/deploy from a target overlay:
+#   resources: [../../services/scoring/deploy]
+#   components: [../../platform/ml/knative/components/kafka-auth]
+#
+# Needs one Secret, knative-kafka-auth, in the kserve namespace (made by External Secrets, see
+# platform/foundation/external-secrets). The Knative resources read these keys:
+#   protocol        SASL_SSL (or SASL_PLAINTEXT, SSL, PLAINTEXT)
+#   sasl.mechanism  SCRAM-SHA-512
+#   user, password  the SCRAM credentials
+#   ca.crt          CA certificate of the brokers (omit for a public CA such as MSK's)
+# The Role kafka-source-role (platform/ml/knative/kafka-rbac.yaml) allows get on this one Secret only.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+components:
+  - ../../../../foundation/external-secrets/components/knative-kafka-auth
+patches:
+  - target: {kind: KafkaSource}
+    patch: |-
+      - op: add
+        path: /spec/net
+        value:
+          sasl:
+            enable: true
+            type: {secretKeyRef: {name: knative-kafka-auth, key: sasl.mechanism}}
+            user: {secretKeyRef: {name: knative-kafka-auth, key: user}}
+            password: {secretKeyRef: {name: knative-kafka-auth, key: password}}
+          tls:
+            enable: true
+            caCert: {secretKeyRef: {name: knative-kafka-auth, key: ca.crt}}
+  - target: {kind: KafkaSink}
+    patch: |-
+      - op: add
+        path: /spec/auth
+        value:
+          secret:
+            ref:
+              name: knative-kafka-auth

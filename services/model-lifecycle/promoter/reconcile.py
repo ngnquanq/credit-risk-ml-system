@@ -114,6 +114,28 @@ class Reconciler:
                 key, current, [champion.version], "validation_failed", "; ".join(reasons) or "refused", desired, reasons=reasons
             )
 
+        # New training runs carry a digest tag and staged Parquet artifact. Keep a
+        # currently routed legacy champion usable; legacy versions without lineage
+        # are also accepted through the historical path for compatibility.
+        expected_data_digest = champion.tags.get("dataset_digest")
+        new_champion = current is None or current.champion != champion.version
+        if self.s.strict_lineage and new_champion and not expected_data_digest:
+            return self._reject(
+                key, current, [champion.version], "lineage_missing",
+                "strict lineage enforcement requires dataset_digest on a new champion", desired,
+            )
+        if expected_data_digest and new_champion:
+            try:
+                fetch_frame = getattr(self.source, "fetch_training_frame")
+                freeze_frame = getattr(self.storage, "freeze_training_data")
+                local_frame = fetch_frame(champion, Path(self.s.workdir) / "lineage" / champion.version)
+                frozen_uri = freeze_frame(champion.version, local_frame, expected_data_digest)
+                self.source.mark_frozen_extract(champion, frozen_uri)
+                self.emit("model.lineage_frozen", model=self.s.mlflow_model_name, version=champion.version,
+                          dataset_digest=expected_data_digest, frozen_extract_uri=frozen_uri)
+            except Exception as exc:
+                return self._reject(key, current, [champion.version], "lineage_failed", str(exc), desired)
+
         # 1. Stored, verified and write-once. A champion that fails here stops everything; a challenger that fails
         #    is skipped so that it can never block a champion switch or an emergency rollback.
         shas: dict[str, str] = {}

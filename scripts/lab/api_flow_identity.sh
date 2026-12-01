@@ -20,6 +20,7 @@ client_id='CID=$($K get clients -r customers -q clientId=applicant-portal --fiel
 
 up() {
   local jwks_url pod attempt
+  : "${APPLICANT_PORTAL_CLIENT_SECRET:?Set the lab applicant portal client secret}"
   umask 077
   [ -f "$USER_ENV" ] || python3 -c "import secrets; print('export LAB_APPLICANT_PASSWORD=' + secrets.token_urlsafe(18))" > "$USER_ENV"
   set -a; . "$USER_ENV"; set +a
@@ -74,7 +75,7 @@ YAML
     '"$client_id"' $K update clients/$CID -r customers -s directAccessGrantsEnabled=true' APPLICANT_PW="$LAB_APPLICANT_PASSWORD"
 
   # 3. Token (through a short-lived port-forward)
-  kubectl port-forward -n identity svc/keycloak 18080:8080 >/dev/null 2>&1 & pf=$!; trap 'kill $pf 2>/dev/null; rm -rf "$dir"' RETURN; sleep 3
+  kubectl port-forward -n identity svc/keycloak 18080:8080 >/dev/null 2>&1 & pf=$!; trap 'kill "$pf" 2>/dev/null || true; rm -rf "$dir"' RETURN; sleep 3
   python3 - "$EMAIL" "$TOKEN_FILE" <<'PY'
 import json, os, sys, urllib.parse, urllib.request
 email, out = sys.argv[1:3]

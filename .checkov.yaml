@@ -19,14 +19,14 @@ evaluate-variables: true
 # Vendored charts and operators are updated from upstream, not maintained as
 # first-party policy. Their generated manifests are therefore excluded.
 skip-path:
-  - ^platform/ml/k8s/kubeflow/.*
-  - ^platform/ml/k8s/kserve/kserve-[^/]+/.*
-  - ^platform/ml/k8s/knative/vendor/.*
-  - ^platform/ml/k8s/model-registry/.*
-  - ^platform/ml/k8s/model-serving/bundle-storage/.*
-  - ^platform/ml/k8s/training-data-storage/charts/.*
-  - ^platform/ml/k8s/training-data-storage/templates/.*
-  - ^platform/ml/k8s/kuberay-operator/.*
+  - ^platform/ml/kubeflow/.*
+  - ^platform/ml/kserve/kserve-[^/]+/.*
+  - ^platform/ml/knative/vendor/.*
+  - ^platform/ml/model-registry/.*
+  - ^platform/ml/model-serving/bundle-storage/.*
+  - ^platform/ml/training-data-storage/charts/.*
+  - ^platform/ml/training-data-storage/templates/.*
+  - ^platform/ml/kuberay-operator/.*
   - ^platform/foundation/observability/logging/eck-stack/.*
   - ^platform/foundation/observability/monitoring/kube-prometheus-stack/.*
   - ^platform/foundation/observability/tracing/jaeger/.*

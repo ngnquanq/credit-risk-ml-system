@@ -36,6 +36,12 @@ class Source(Protocol):
     def fetch_manifest(self, version: ModelVersion, dest: Path) -> bytes:
         """Download only manifest.json of the run (to compare with what storage already holds)."""
 
+    def fetch_training_frame(self, version: ModelVersion, dest: Path) -> Path:
+        """Download the run's staged lineage Parquet frame."""
+
+    def mark_frozen_extract(self, version: ModelVersion, uri: str) -> None:
+        """Record the immutable training extract URI on the registered model version."""
+
 
 class MlflowSource:
     def __init__(self, model_name: str, tracking_uri: str | None = None, client=None):
@@ -78,3 +84,11 @@ class MlflowSource:
         dest.mkdir(parents=True, exist_ok=True)
         local = self._client.download_artifacts(version.run_id, f"{SERVING_DIR}/manifest.json", str(dest))
         return Path(local).read_bytes()
+
+    def fetch_training_frame(self, version: ModelVersion, dest: Path) -> Path:
+        dest.mkdir(parents=True, exist_ok=True)
+        local = self._client.download_artifacts(version.run_id, "staging/training.parquet", str(dest))
+        return Path(local)
+
+    def mark_frozen_extract(self, version: ModelVersion, uri: str) -> None:
+        self._client.set_model_version_tag(self._model, version.version, "frozen_extract_uri", uri)

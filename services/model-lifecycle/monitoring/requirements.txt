@@ -3,5 +3,6 @@ numpy==1.26.4
 pandas==2.2.3
 boto3==1.40.26
 clickhouse-connect==0.8.18
+psycopg[binary]==3.2.6
 confluent-kafka==2.5.3
 loguru==0.7.2

@@ -9,7 +9,7 @@ test-env-up: ## Test env up, idempotent, safe after a reboot (TARGET=eks-oss|aws
 	@ENV=$(ENV) TARGET=$(TARGET) PYTHON="$(PYTHON)" bash $(TEST_ENV_DIR)/up.sh
 
 test-env-e2e: ## Test env end-to-end: api_flow plus one decision per application, readiness, DLQ, PII and Triton checks; JSON summary, non-zero on failure
-	@ENV=$(ENV) PYTHON="$(PYTHON)" bash $(TEST_ENV_DIR)/e2e.sh
+	@ENV=$(ENV) TARGET=$(TARGET) PYTHON="$(PYTHON)" bash $(TEST_ENV_DIR)/e2e.sh
 
 test-env-status: ## Test env status table: Minikube, emulator, key deployments, Flink jobs, PII from an earlier emulator
 	@bash $(TEST_ENV_DIR)/status.sh

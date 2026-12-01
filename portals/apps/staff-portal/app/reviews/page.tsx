@@ -27,7 +27,10 @@ export default async function ReviewQueue() {
                   {item.can_review ? (
                     <Link className="btn" href={`/reviews/${encodeURIComponent(item.application_id)}`}>Open</Link>
                   ) : (
-                    <span className="muted">You submitted this one</span>
+                    <div className="stack">
+                      <Link className="btn" href={`/reviews/${encodeURIComponent(item.application_id)}`}>View read-only</Link>
+                      <small className="muted">You submitted this one</small>
+                    </div>
                   )}
                 </td>
               </tr>

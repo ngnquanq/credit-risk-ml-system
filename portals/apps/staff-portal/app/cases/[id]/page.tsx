@@ -1,6 +1,9 @@
 import { paths, type ApplicationView, type DecisionView } from "@crs/api";
 import { ApiError, api, assertMutation, requireSession } from "@crs/auth/server";
 import { Card, CsrfField, ReasonList, StatusBadge, formatVnd, shortRef } from "@crs/ui";
+import Link from "next/link";
+import styles from "../../workspace.module.css";
+import { CustomerLookup } from "./CustomerLookup";
 import { notFound, redirect } from "next/navigation";
 import { CustomerIdentity } from "../../CustomerIdentity";
 
@@ -55,28 +58,25 @@ export default async function CaseView({ params }: { params: Promise<{ id: strin
   );
 
   return (
-    <div className="stack">
-      <div className="row" style={{ justifyContent: "space-between" }}>
-        <h1 style={{ margin: 0 }}>Application {shortRef(decision.application_id)}</h1>
+    <div className={styles.workspace}>
+      <aside aria-label="Loan officer workspace">
+        <Card title={session.branchId ? `Branch ${session.branchId}` : "Loan officer"}>
+          <ul className={styles.sideList}>
+            <li><Link className={styles.queueEntry} href="/applications/new">New application</Link></li>
+            <li><a className={styles.queueEntry} aria-current="page" href="#application">Current application</a></li>
+            <li><a className={styles.queueEntry} href="#customer-lookup">Customer lookup</a></li>
+          </ul>
+        </Card>
+      </aside>
+      <div className={`stack ${styles.content}`}>
+      <div className={styles.caseHeader} id="application">
+        <div>
+          <small className="muted">Application {shortRef(decision.application_id)}</small>
+          <h1 className={styles.title} aria-label={`Application ${shortRef(application.id)}`}>{application.applicant?.full_name ?? shortRef(application.id)} · {formatVnd(application.amt_credit)}</h1>
+        </div>
         <StatusBadge status={decision.status} />
       </div>
-      <div className="grid">
-        <Card title="Customer">
-          <CustomerIdentity applicationId={application.id} applicant={application.applicant} canReveal />
-          <p className="muted" style={{ margin: 0, fontSize: 12 }}>
-            Full numbers only for the officer who entered this application; the reason is logged.
-          </p>
-        </Card>
-        <Card title="Application">
-          <table>
-            <tbody>
-              <tr><th scope="row">Credit amount</th><td className="amount">{formatVnd(application.amt_credit)}</td></tr>
-              <tr><th scope="row">Annual income</th><td className="amount">{formatVnd(application.amt_income_total)}</td></tr>
-              <tr><th scope="row">Documents</th>
-                <td>{application.documents.length ? application.documents.map((d) => DOCUMENT_LABEL.get(d) ?? d).join(", ") : "none"}</td></tr>
-            </tbody>
-          </table>
-        </Card>
+      <div className={styles.twoColumns}>
         <Card title="Relationship with us (internal)">
           {profile ? (
             <>
@@ -106,6 +106,7 @@ export default async function CaseView({ params }: { params: Promise<{ id: strin
           <p className="muted" style={{ margin: 0, fontSize: 12 }}>Model score and factor weights are visible to underwriters only.</p>
         </Card>
       </div>
+      <div className={styles.twoColumns}>
       <Card title="Note for the underwriter">
         <form action={addNote} className="stack">
           <CsrfField token={session.csrfToken} />
@@ -124,6 +125,27 @@ export default async function CaseView({ params }: { params: Promise<{ id: strin
           <button className="btn btn-primary" type="submit">Attach to case</button>
         </form>
       </Card>
+      <section id="customer-lookup"><CustomerLookup csrfToken={session.csrfToken} /></section>
+      </div>
+      <div className={styles.twoColumns}>
+        <Card title="Customer">
+          <CustomerIdentity applicationId={application.id} applicant={application.applicant} canReveal />
+          <p className="muted" style={{ margin: 0, fontSize: 12 }}>
+            Full numbers only for the officer who entered this application; the reason is logged.
+          </p>
+        </Card>
+        <Card title="Application">
+          <table>
+            <tbody>
+              <tr><th scope="row">Credit amount</th><td className="amount">{formatVnd(application.amt_credit)}</td></tr>
+              <tr><th scope="row">Annual income</th><td className="amount">{formatVnd(application.amt_income_total)}</td></tr>
+              <tr><th scope="row">Documents</th>
+                <td>{application.documents.length ? application.documents.map((d) => DOCUMENT_LABEL.get(d) ?? d).join(", ") : "none"}</td></tr>
+            </tbody>
+          </table>
+        </Card>
+      </div>
+      </div>
     </div>
   );
 }
