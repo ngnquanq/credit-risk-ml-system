@@ -46,6 +46,10 @@ class DecisionRecorder:
         """A model score never overrides manual review: keep it for the reviewer in a non-automated row."""
         if self._writer.automated_status(sk_id_curr) != "manual_review":
             return RecordResult.ALREADY_DECIDED
+        # Attach only while the application is still in review. Once a person approved or rejected it, a late score
+        # would add a manual_review row and put the application back in the queue: drop it (and count it) instead.
+        if self._writer.latest_disposition(sk_id_curr) != "manual_review":
+            return RecordResult.ALREADY_DECIDED
         # score and model fields stay at the top level because the review queue reads the latest row's metadata
         attached = {**metadata, "reasons": [SCORE_ATTACHED], "late_score": {**metadata, "status": score_status}}
         row = StatusRow(event_id=event_id, sk_id_curr=sk_id_curr, status="manual_review", created_by=CREATED_BY,

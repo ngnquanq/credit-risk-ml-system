@@ -29,7 +29,7 @@ spec:
             seccompProfile: {type: RuntimeDefault}
           containers:
             - name: publish
-              image: crs/reporting-publish:dev   # local build tag (make build-reporting-publish); a release overlay pins a digest
+              image: crs/reporting-publish   # tag from platform/config/images
               imagePullPolicy: IfNotPresent
               command: [python, -m, reporting_publish.main]
               env:

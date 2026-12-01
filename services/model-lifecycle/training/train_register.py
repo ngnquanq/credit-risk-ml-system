@@ -52,12 +52,12 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # services/model-lifecycle: the validation package
     from feature_catalog.catalog import Catalog, load_set_status
     from feature_preprocessing import build_preprocessor, ece_score, load_feature_set, select_training_data
-    from lineage import stage_frame
+    from lineage import stage_frame, stage_holdout
     from serving_export import export_serving_artifacts
 else:
     from feature_catalog.catalog import Catalog, load_set_status
     from .feature_preprocessing import build_preprocessor, ece_score, load_feature_set, select_training_data
-    from .lineage import stage_frame
+    from .lineage import stage_frame, stage_holdout
     from .serving_export import export_serving_artifacts
 
 
@@ -228,6 +228,10 @@ def main() -> int:
         lineage_frame["TARGET"] = y_train.to_numpy()
         lineage_root = Path(tempfile.mkdtemp(prefix="crq-lineage-"))
         lineage = stage_frame(lineage_frame, lineage_root)
+        # The held-out rows, same columns plus TARGET and no ids, for the BI development baseline (reporting-publish).
+        holdout_frame = X_test.copy()
+        holdout_frame["TARGET"] = y_test.to_numpy()
+        lineage["holdout"] = stage_holdout(holdout_frame, lineage_root)
         import os
         import platform
         import sklearn
@@ -252,6 +256,7 @@ def main() -> int:
         mlflow.log_dict(lineage, "lineage.json")
         mlflow.log_artifact(str(lineage_root / "profile.json"), artifact_path="lineage")
         mlflow.log_artifact(str(lineage_root / "training.parquet"), artifact_path="staging")
+        mlflow.log_artifact(str(lineage_root / "holdout.parquet"), artifact_path="staging")
         mlflow.set_tags({
             "dataset_digest": lineage["dataset"]["digest"],
             "git_commit": lineage["code"]["git_commit"],

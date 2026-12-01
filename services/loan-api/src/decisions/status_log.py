@@ -55,6 +55,13 @@ class StatusLogWriter(Protocol):
         """Status of the application's automated decision, or None when it has none."""
         ...
 
+    def latest_disposition(self, sk_id_curr: str) -> str | None:
+        """Latest approved / rejected / manual_review status of the application (a person's decision counts), or None."""
+        ...
+
+
+_DISPOSITIONS = frozenset({"approved", "rejected", "manual_review"})
+
 
 class InMemoryStatusLogWriter:
     """Test adapter with the same idempotency and foreign-key behaviour as PostgreSQL."""
@@ -70,6 +77,10 @@ class InMemoryStatusLogWriter:
             if row.sk_id_curr == sk_id_curr and row.automated_decision:
                 return row.status
         return None
+
+    def latest_disposition(self, sk_id_curr: str) -> str | None:
+        found = [r.status for r in self.rows if r.sk_id_curr == sk_id_curr and r.status in _DISPOSITIONS]
+        return found[-1] if found else None
 
     def insert_once(self, row: StatusRow) -> RecordResult:
         if self.known_applications is not None and row.sk_id_curr not in self.known_applications:
@@ -95,6 +106,10 @@ class PostgresStatusLogWriter:
     )
     _EVENT_SEEN = "SELECT 1 FROM application_status_log WHERE event_id = %s"
     _AUTOMATED_STATUS = "SELECT status FROM application_status_log WHERE sk_id_curr = %s AND automated_decision"
+    _LATEST_DISPOSITION = (
+        "SELECT status FROM application_status_log WHERE sk_id_curr = %s "
+        "AND status IN ('approved', 'rejected', 'manual_review') ORDER BY created_at DESC, id DESC LIMIT 1"
+    )
 
     def __init__(self, connect):
         self._connect = connect
@@ -104,6 +119,16 @@ class PostgresStatusLogWriter:
         try:
             with conn.cursor() as cur:
                 cur.execute(self._AUTOMATED_STATUS, (sk_id_curr,))
+                found = cur.fetchone()
+            return found[0] if found else None
+        finally:
+            conn.close()
+
+    def latest_disposition(self, sk_id_curr: str) -> str | None:
+        conn = self._connect()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(self._LATEST_DISPOSITION, (sk_id_curr,))
                 found = cur.fetchone()
             return found[0] if found else None
         finally:

@@ -62,12 +62,31 @@ def data_profile(frame: pd.DataFrame) -> dict:
     return {"rows": int(len(frame)), "columns": int(frame.shape[1]), "features": features}
 
 
-def stage_frame(frame: pd.DataFrame, directory: str | Path) -> dict:
-    """Write one run's staged Parquet and metadata, refusing unsafe identifier columns."""
-    forbidden = {"SK_ID_CURR", "SK_ID_BUREAU", "SK_ID_PREV"}
-    direct = sorted(forbidden.intersection(map(str, frame.columns)))
+FORBIDDEN_COLUMNS = frozenset({"SK_ID_CURR", "SK_ID_BUREAU", "SK_ID_PREV"})
+
+
+def _refuse_identifiers(frame: pd.DataFrame) -> None:
+    direct = sorted(FORBIDDEN_COLUMNS.intersection(map(str, frame.columns)))
     if direct:
         raise LineageError(f"staged model frame contains forbidden columns: {direct}")
+
+
+def stage_holdout(frame: pd.DataFrame, directory: str | Path) -> dict:
+    """Write the held-out test frame (model inputs plus TARGET, no ids) as holdout.parquet; return its digest entry.
+
+    Reporting scores the champion on it (ADR-0016: the digest is recorded in lineage.json next to the training
+    frame's, so the evidence of what the model was measured on is as reproducible as what it was trained on)."""
+    _refuse_identifiers(frame)
+    root = Path(directory)
+    root.mkdir(parents=True, exist_ok=True)
+    frame.to_parquet(root / "holdout.parquet", index=False)
+    return {"digest": dataset_digest(frame), "rows": len(frame), "columns": len(frame.columns),
+            "staged_frame": "holdout.parquet"}
+
+
+def stage_frame(frame: pd.DataFrame, directory: str | Path) -> dict:
+    """Write one run's staged Parquet and metadata, refusing unsafe identifier columns."""
+    _refuse_identifiers(frame)
     root = Path(directory)
     root.mkdir(parents=True, exist_ok=True)
     data_path = root / "training.parquet"

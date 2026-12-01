@@ -31,6 +31,15 @@ class Dataset:
     optional: bool = False  # skipped (with its charts) when the table does not exist yet
 
     @property
+    def final(self):
+        """ReplacingMergeTree tables written by jobs: a re-publication leaves duplicates until a merge, so read FINAL."""
+        return self.database == CH and self.schema == "model_monitoring"
+
+    @property
+    def virtual_sql(self):
+        return f"SELECT * FROM {self.schema}.{self.table} FINAL" if self.final else None
+
+    @property
     def column_names(self):
         return [c.name for c in self.columns]
 
@@ -71,6 +80,10 @@ DATASETS = {d.key: d for d in (
     _d("mart_reason_codes_daily", CH, "application_mart", "mart_reason_codes_daily",
        [Col("decision_date", DATE, True), Col("model_version"), Col("outcome"), Col("reason_code"),
         Col("decisions_with_reason", INT), Col("decisions_in_outcome", INT)], "decision_date"),
+
+    _d("mart_decision_reporting_daily", CH, "application_mart", "mart_decision_reporting_daily",
+       [Col("recorded_date", DATE, True), Col("record_kind"), Col("evidence_status"),
+        Col("decision_record_count", INT)], "recorded_date"),
 
     _d("model_stability_bins_daily", CH, "model_monitoring", "model_stability_bins_daily",
        [Col("report_date", DATE, True), Col("model_version"), Col("bin_order", INT), Col("score_range"),

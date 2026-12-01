@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Apply migrations 012 (reporting views and the read-only crs_superset_reader role) and 013 (reason codes in
-# decision_reporting_feed) to a running operational database. Idempotent and non-destructive.
+# Apply migrations 012 (reporting views and the read-only crs_superset_reader role), 013 (reason codes in
+# decision_reporting_feed) and 014 (channel and application_ref in the feed, reporting.override_log) to a running operational database. Idempotent and non-destructive.
 # If CRS_OPS_PASSWORD is set (or found in $CRS_SUPERSET_STATE/credentials.env) the reader role's password is set
 # through stdin; it is never printed and never passed as an argument.
 #
@@ -26,7 +26,7 @@ if [ -z "${CRS_OPS_PASSWORD:-}" ] && [ -f "$STATE/credentials.env" ]; then
   CRS_OPS_PASSWORD="$(sed -n 's/^CRS_OPS_PASSWORD=//p' "$STATE/credentials.env" | head -n1)"
 fi
 
-for f in 012_reporting_views.sql 013_decision_reporting_reason_codes.sql; do
+for f in 012_reporting_views.sql 013_decision_reporting_reason_codes.sql 014_reporting_feed_refs.sql; do
   run < "$SCHEMA/$f"
   echo "applied $f"
 done

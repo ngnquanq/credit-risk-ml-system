@@ -16,14 +16,14 @@ CSI_INVESTIGATE, CSI_ACT = 0.10, 0.25
 
 
 def latest(table_name):
-    return f"report_date = (SELECT max(report_date) FROM model_monitoring.{table_name})"
+    return f"report_date = (SELECT max(report_date) FROM model_monitoring.{table_name} FINAL)"
 
 
 def state(expr, investigate, act):
     return f"multiIf({expr} >= {act}, 'alert', {expr} >= {investigate}, 'investigate', 'stable')"
 
 
-SUMMARY_LATEST = ["report_date = (SELECT max(report_date) FROM model_monitoring.model_monitoring_summary_daily)"]
+SUMMARY_LATEST = ["report_date = (SELECT max(report_date) FROM model_monitoring.model_monitoring_summary_daily FINAL)"]
 PSI = "argMax(score_psi, report_date)"
 SHADOW = "argMax(shadow_version, report_date)"
 
@@ -44,16 +44,17 @@ CARDS = [
         [latest("model_feature_stability_daily")]), 3, 18),
     C("kpi_shadow", "Challenger in shadow", "model_monitoring_summary_daily", "handlebars", kpi(
         "Challenger in shadow",
-        value_line("{{version}}", "{{#if shadow_psi}}shadow PSI {{shadow_psi}} · band agreement {{agreement}}"
+        value_line("{{version}}", "{{#if shadow_psi}}shadow PSI {{shadow_psi}} · band agreement {{agreement}}%"
                                   "{{else}}shadow PSI and band agreement appear when one runs{{/if}}"),
         [metric("version", f"multiIf({SHADOW} IS NULL OR {SHADOW} = '', 'None', {SHADOW})"),
          metric("shadow_psi", "ROUND(argMax(shadow_psi, report_date), 3)"),
-         metric("agreement", "ROUND(argMax(band_agreement, report_date), 3)")], SUMMARY_LATEST), 3, 18),
+         metric("agreement", "ROUND(100 * argMax(band_agreement, report_date), 1)")], SUMMARY_LATEST), 3, 18),
 
     C("sst", "System stability report", "model_stability_bins_daily", "table", table(
         ["score_range", "bin_order"],
-        [metric("Expected", "AVG(expected_pct)"), metric("Actual", "AVG(actual_pct)"),
-         metric("A - E", "AVG(actual_pct) - AVG(expected_pct)"), metric("Index", "SUM(index_value)")],
+        # expected_pct and actual_pct are published as percent (0..100); divide to show them as fractions with .1%
+        [metric("Expected", "AVG(expected_pct) / 100"), metric("Actual", "AVG(actual_pct) / 100"),
+         metric("A - E", "(AVG(actual_pct) - AVG(expected_pct)) / 100"), metric("Index", "SUM(index_value)")],
         sort_metric=metric("Bin", "MIN(bin_order)"), descending=False, hidden=["bin_order"], bars=True,
         formats={"Expected": ".1%", "Actual": ".1%", "A - E": "+.1%", "Index": ".4f"}) | {"show_totals": True,
         "adhoc_filters": [{"expressionType": "SQL", "clause": "WHERE", "sqlExpression": latest("model_stability_bins_daily")}]},

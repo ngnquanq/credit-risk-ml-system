@@ -95,3 +95,15 @@ def test_decision_mix_uses_the_approved_colour_order():
     mix = next(c for c in ALL[1].charts() if c.key == "mix")
     assert [m["label"] for m in mix.params["metrics"]] == ["Approved", "Manual review", "Rejected"]
     assert mix.params["contributionMode"] == "row"
+
+
+def test_replacing_merge_tree_sources_are_read_with_final():
+    for ds in DATASETS.values():
+        wants = ds.database == "clickhouse" and ds.schema == "model_monitoring"
+        assert ds.final is wants, ds.key
+        assert (ds.virtual_sql == f"SELECT * FROM model_monitoring.{ds.table} FINAL") if wants else ds.virtual_sql is None
+    # raw subqueries inside chart filters read the same tables, so they need FINAL as well
+    for d in ALL:
+        for c in d.charts():
+            for match in re.finditer(r"FROM model_monitoring\.(\w+)( FINAL)?", repr(c.params)):
+                assert match.group(2), f"{d.key}/{c.key}: {match.group(1)} without FINAL"

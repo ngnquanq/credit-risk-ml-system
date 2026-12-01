@@ -13,3 +13,4 @@ images:
   - {name: crs/tritonserver-fil, newTag: "26.10"}
   - {name: dev.local/crs/scoring, newTag: dev}
   - {name: crs/model-monitoring, newTag: dev}
+  - {name: crs/reporting-publish, newTag: dev}

@@ -60,6 +60,7 @@ def register_dataset(spec, databases):
         dataset = SqlaTable(database=database, table_name=spec.table, schema=spec.schema)
         db.session.add(dataset)
     dataset.uuid = uid
+    dataset.sql = spec.virtual_sql  # ReplacingMergeTree sources are read with FINAL (virtual dataset)
     try:
         db.session.flush()
         dataset.fetch_metadata()

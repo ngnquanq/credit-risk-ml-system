@@ -14,3 +14,4 @@ generatorOptions:
   disableNameSuffixHash: true
 components:
   - ../../../platform/config/endpoints
+  - ../../../platform/config/images

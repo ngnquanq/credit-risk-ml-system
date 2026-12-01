@@ -260,3 +260,46 @@ def test_postgres_writer_reads_the_automated_status():
     writer = PostgresStatusLogWriter(lambda: _Conn(Cur(log, False, False)))
     assert writer.automated_status("100002") == "manual_review"
     assert "automated_decision" in log[0][0] and log[0][1] == ("100002",)
+
+
+def _person_decides(writer, outcome, sk_id_curr="100002"):
+    from decisions.status_log import StatusRow
+
+    row = StatusRow(event_id=f"review:{outcome}", sk_id_curr=sk_id_curr, status=outcome, created_by="reviewer-sub",
+                    metadata={"reviewer": "reviewer-sub", "reason_code": "income_verified"}, automated_decision=False)
+    assert writer.insert_once(row) is RecordResult.INSERTED
+
+
+@pytest.mark.parametrize("outcome", ["approved", "rejected"])
+def test_late_score_after_a_person_decided_is_dropped_not_put_back_in_the_queue(writer, outcome):
+    recorder = DecisionRecorder(writer)
+    recorder.handle_timeout({"event_id": "t1", "sk_id_curr": "100002", "missing_groups": ["dwh"]})
+    _person_decides(writer, outcome)
+    assert recorder.handle_decision(_decision("e1", status="approved", score=0.05)) is RecordResult.ALREADY_DECIDED
+    assert [r.status for r in writer.rows] == ["manual_review", outcome]  # no new manual_review row
+    assert writer.latest_disposition("100002") == outcome
+    assert recorder.already_decided_count == 1
+
+
+def test_late_score_is_attached_while_the_application_is_still_in_review_even_after_a_prior_attach(writer):
+    recorder = DecisionRecorder(writer)
+    recorder.handle_timeout({"event_id": "t1", "sk_id_curr": "100002"})
+    assert recorder.handle_decision(_decision("e1", status="approved")) is RecordResult.SCORE_ATTACHED
+    assert writer.latest_disposition("100002") == "manual_review"
+    _person_decides(writer, "rejected")
+    assert recorder.handle_decision(_decision("e2", status="approved")) is RecordResult.ALREADY_DECIDED
+    assert writer.rows[-1].status == "rejected"
+
+
+def test_postgres_writer_reads_the_latest_disposition():
+    from decisions.status_log import PostgresStatusLogWriter
+
+    class Cur(_Cursor):
+        def execute(self, sql, params=None):
+            self.log.append((sql, params))
+            self._row = ("approved",)
+
+    log = []
+    writer = PostgresStatusLogWriter(lambda: _Conn(Cur(log, False, False)))
+    assert writer.latest_disposition("100002") == "approved"
+    assert "ORDER BY created_at DESC, id DESC LIMIT 1" in log[0][0] and log[0][1] == ("100002",)
