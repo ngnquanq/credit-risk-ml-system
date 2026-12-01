@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Apply migrations 012 (reporting views and the read-only crs_superset_reader role) and 013 (reason codes in
+# decision_reporting_feed) to a running operational database. Idempotent and non-destructive.
+# If CRS_OPS_PASSWORD is set (or found in $CRS_SUPERSET_STATE/credentials.env) the reader role's password is set
+# through stdin; it is never printed and never passed as an argument.
+#
+# Through kubectl (the pod's own POSTGRES_USER and POSTGRES_DB are used):
+#   OPS_DB_POD=ops-postgres-0 OPS_DB_NAMESPACE=data-services scripts/lab/apply_reporting_migrations.sh
+# Direct connection (credentials from the environment):
+#   PGHOST=... PGPORT=5432 PGUSER=... PGPASSWORD=... PGDATABASE=operations scripts/lab/apply_reporting_migrations.sh
+set -euo pipefail
+umask 077
+
+SCHEMA="$(cd "$(dirname "$0")/../.." && pwd)/services/loan-api/schema"
+NS="${OPS_DB_NAMESPACE:-data-services}"
+STATE="${CRS_SUPERSET_STATE:-$HOME/crs-logs/superset}"
+
+if [ -n "${OPS_DB_POD:-}" ]; then
+  run() { kubectl exec -i -n "$NS" "$OPS_DB_POD" -- sh -c 'psql -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At "$@"' sh "$@"; }
+else
+  command -v psql >/dev/null || { echo "psql not found; set OPS_DB_POD to run through kubectl" >&2; exit 1; }
+  run() { psql -q -v ON_ERROR_STOP=1 -At "$@"; }
+fi
+
+if [ -z "${CRS_OPS_PASSWORD:-}" ] && [ -f "$STATE/credentials.env" ]; then
+  CRS_OPS_PASSWORD="$(sed -n 's/^CRS_OPS_PASSWORD=//p' "$STATE/credentials.env" | head -n1)"
+fi
+
+for f in 012_reporting_views.sql 013_decision_reporting_reason_codes.sql; do
+  run < "$SCHEMA/$f"
+  echo "applied $f"
+done
+
+if [ -n "${CRS_OPS_PASSWORD:-}" ]; then
+  printf "ALTER ROLE crs_superset_reader PASSWORD '%s';\n" "$CRS_OPS_PASSWORD" | run
+  echo "crs_superset_reader password set"
+else
+  echo "CRS_OPS_PASSWORD not set: crs_superset_reader has no password yet" >&2
+fi
+
+run -c "select 'reporting views: ' || count(*) from information_schema.views where table_schema = 'reporting'" </dev/null
+run -c "select 'reader can read reporting.freshness: ' || has_table_privilege('crs_superset_reader', 'reporting.freshness', 'SELECT')" </dev/null
+run -c "select 'reader can read loan_applications: ' || has_table_privilege('crs_superset_reader', 'public.loan_applications', 'SELECT')" </dev/null
