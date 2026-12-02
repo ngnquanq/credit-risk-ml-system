@@ -240,3 +240,28 @@ models:
           combination_of_columns: [decision_date, model_version, outcome, reason_code]
       - dbt_utils.expression_is_true:
           expression: "decisions_with_reason <= decisions_in_outcome"
+
+  - name: mart_review_outcomes_daily
+    description: "Daily human decisions on referrals (automated recommendation manual_review) by the side the model leaned to (model_lean) and the person's disposition; aggregate only, decision_date is the UTC date of the human decision"
+    columns:
+      - name: decision_date
+        tests: [not_null]
+      - name: model_version
+        tests: [not_null]
+      - name: channel
+        tests: [not_null]
+      - name: model_lean
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['approve', 'reject', 'unscored']
+      - name: final_disposition
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['approved', 'rejected']
+      - name: applications
+        tests: [not_null]
+    tests:
+      - dbt_utils.unique_combination_of_columns:
+          combination_of_columns: [decision_date, model_version, channel, model_lean, final_disposition]

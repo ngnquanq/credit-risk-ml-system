@@ -426,6 +426,7 @@ REPORTING_MARTS = (
     "mart_final_score_daily",
     "mart_override_matrix_daily",
     "mart_reason_codes_daily",
+    "mart_review_outcomes_daily",
 )
 MODEL_MONITORING_DDL = "ddl/model_monitoring.sql"
 

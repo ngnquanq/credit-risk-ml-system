@@ -83,6 +83,7 @@ def reporting_row(id_: int):
         "0.35", "higher_is_riskier", "control", "2026-01-01T00:00:00Z", "shadow-v2",
         "0.14", "low", "0.4", "higher_is_riskier", None, "available",
         "staff", ["score_band", "free text that is far too long " * 5, 7], "score_band", None,
+        "0.25", "0.35",
     ]
     assert len(values) == len(SYNC.SELECT_COLUMNS)
     return tuple(values)
@@ -100,6 +101,8 @@ def test_sync_allowlists_projected_scalars_and_converts_numeric_strings():
     assert ch.inserted[0][12] == 0.35
     assert ch.inserted[0][17] == 0.14
     assert ch.inserted[0][19] == 0.4
+    assert ch.inserted[0][SYNC.SELECT_COLUMNS.index("approve_below")] == 0.25
+    assert ch.inserted[0][SYNC.SELECT_COLUMNS.index("reject_above")] == 0.35
     assert ch.commands == [SYNC.DDL, *SYNC.ADD_COLUMNS]
     assert ch.inserted[0][SYNC.SELECT_COLUMNS.index("reason_code_list")] == ["score_band"]
     assert "application_key" not in SYNC.COLUMNS

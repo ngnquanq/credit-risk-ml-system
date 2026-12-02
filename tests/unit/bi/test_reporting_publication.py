@@ -19,7 +19,7 @@ SPEC.loader.exec_module(WAREHOUSE)
 
 MART_DIR = Path(__file__).resolve().parents[3] / "ml_data_mart"
 NEW_TABLES = ("mart_decision_reporting_daily", "mart_decision_mix_daily", "mart_final_score_daily",
-              "mart_override_matrix_daily", "mart_reason_codes_daily")
+              "mart_override_matrix_daily", "mart_reason_codes_daily", "mart_review_outcomes_daily")
 
 
 class ClickHouse:
@@ -56,7 +56,7 @@ def test_reporting_tables_publish_only_after_candidate_dbt_build(monkeypatch):
     assert events[0][0] == "dbt"
     assert events[0][2] == candidate
     assert publish_statements[0].startswith("EXCHANGE TABLES")
-    assert sum(s.startswith("RENAME TABLE") for s in publish_statements) == 5
+    assert sum(s.startswith("RENAME TABLE") for s in publish_statements) == 6
     # the monitoring schema exists before dbt reads model_score_bin_edges
     assert any("model_monitoring.model_score_bin_edges" in s for s in client.statements)
 

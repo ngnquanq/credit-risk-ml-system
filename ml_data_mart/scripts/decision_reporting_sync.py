@@ -38,25 +38,31 @@ COLUMNS = (
     "reason_code_list",
     "primary_reason",
     "application_ref",
+    "approve_below",
+    "reject_above",
     "ingested_at",
 )
 SELECT_COLUMNS = COLUMNS[:-1]
-# Columns added by the reporting-views work (migration 013; channel and application_ref only if a later view adds them). A source without them is still synced: they are NULL / empty.
+# Columns added by the reporting-views work (migration 013; channel and application_ref from 014; approve_below and reject_above from 016). A source without them is still synced: they are NULL / empty.
 OPTIONAL_SOURCE_COLUMNS = {
     "channel": "NULL::text",
     "reason_code_list": "NULL::text[]",
     "primary_reason": "NULL::text",
     "application_ref": "NULL::text",
+    "approve_below": "NULL::text",
+    "reject_above": "NULL::text",
 }
 SOURCE_RELATION = "public.decision_reporting_feed"
 REASON_CODES_INDEX = SELECT_COLUMNS.index("reason_code_list")
-NUMERIC_INDEXES = tuple(SELECT_COLUMNS.index(name) for name in ("score", "threshold", "shadow_score", "shadow_threshold"))
+NUMERIC_INDEXES = tuple(SELECT_COLUMNS.index(name) for name in ("score", "threshold", "shadow_score", "shadow_threshold", "approve_below", "reject_above"))
 # Existing tables get the new columns without a rebuild.
 ADD_COLUMNS = (
     "ALTER TABLE application_dwh.decision_reporting_feed ADD COLUMN IF NOT EXISTS channel LowCardinality(Nullable(String))",
     "ALTER TABLE application_dwh.decision_reporting_feed ADD COLUMN IF NOT EXISTS reason_code_list Array(String)",
     "ALTER TABLE application_dwh.decision_reporting_feed ADD COLUMN IF NOT EXISTS primary_reason LowCardinality(Nullable(String))",
     "ALTER TABLE application_dwh.decision_reporting_feed ADD COLUMN IF NOT EXISTS application_ref Nullable(String)",
+    "ALTER TABLE application_dwh.decision_reporting_feed ADD COLUMN IF NOT EXISTS approve_below Nullable(Float64)",
+    "ALTER TABLE application_dwh.decision_reporting_feed ADD COLUMN IF NOT EXISTS reject_above Nullable(Float64)",
 )
 DDL = """
 CREATE TABLE IF NOT EXISTS application_dwh.decision_reporting_feed
@@ -88,6 +94,8 @@ CREATE TABLE IF NOT EXISTS application_dwh.decision_reporting_feed
     reason_code_list Array(String),
     primary_reason LowCardinality(Nullable(String)),
     application_ref Nullable(String),
+    approve_below Nullable(Float64),
+    reject_above Nullable(Float64),
     ingested_at DateTime64(6, 'UTC')
 )
 ENGINE = ReplacingMergeTree(ingested_at)

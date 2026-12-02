@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Apply migrations 012 (reporting views and the read-only crs_superset_reader role), 013 (reason codes in
-# decision_reporting_feed) and 014 (channel and application_ref in the feed, reporting.override_log) to a running operational database. Idempotent and non-destructive.
+# decision_reporting_feed) and 014 (channel and application_ref in the feed, reporting.override_log), 015 (no-score reasons count as scoring unavailable) and 016 (approve_below and reject_above in the feed, kind in reporting.override_log) to a running operational database. Idempotent and non-destructive.
 # If CRS_OPS_PASSWORD is set (or found in $CRS_SUPERSET_STATE/credentials.env) the reader role's password is set
 # through stdin; it is never printed and never passed as an argument.
 #
@@ -26,7 +26,7 @@ if [ -z "${CRS_OPS_PASSWORD:-}" ] && [ -f "$STATE/credentials.env" ]; then
   CRS_OPS_PASSWORD="$(sed -n 's/^CRS_OPS_PASSWORD=//p' "$STATE/credentials.env" | head -n1)"
 fi
 
-for f in 012_reporting_views.sql 013_decision_reporting_reason_codes.sql 014_reporting_feed_refs.sql 015_reporting_unavailable_reasons.sql; do
+for f in 012_reporting_views.sql 013_decision_reporting_reason_codes.sql 014_reporting_feed_refs.sql 015_reporting_unavailable_reasons.sql 016_review_outcomes.sql; do
   if [ "$f" = 013_decision_reporting_reason_codes.sql ] &&
     [ "$(run -c "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'decision_reporting_feed' AND column_name IN ('channel', 'application_ref')" </dev/null)" = 2 ]; then
     echo "skipped $f: the feed already has migration 014 columns"

@@ -15,6 +15,7 @@ DATE_ORDERED = {
     "mart_final_score_daily.sql": "(decision_date, model_version, score_bin_order)",
     "mart_override_matrix_daily.sql": "(decision_date, model_version, recommendation, final_disposition)",
     "mart_reason_codes_daily.sql": "(decision_date, model_version, outcome, reason_code)",
+    "mart_review_outcomes_daily.sql": "(decision_date, model_version, channel, model_lean, final_disposition)",
 }
 MIGRATION = ROOT / "scripts/lab/clickhouse_sort_keys.sh"
 

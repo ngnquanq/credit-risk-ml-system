@@ -35,6 +35,11 @@ spec:
               env:
                 - name: THRESHOLDS_FILE
                   value: /etc/reporting-thresholds/thresholds.yaml
+                # Only read when the champion's run has no staging/holdout.parquet: the CSV it was trained from, so the
+                # holdout can be rebuilt and verified against the bundle's score bins. Mount it (read-only) at /data, for
+                # example from a PVC named reporting-training-data (see the commented volume below), or pass --training-data.
+                - name: REPORTING_TRAINING_DATA
+                  value: /data/complete_feature_dataset.csv
                 - name: MLFLOW_TRACKING_URI
                   valueFrom: {configMapKeyRef: {name: shared-endpoints, key: MLFLOW_TRACKING_URI}}
                 - name: CLICKHOUSE_HOST
@@ -53,8 +58,11 @@ spec:
               volumeMounts:
                 - {name: tmp, mountPath: /tmp}
                 - {name: thresholds, mountPath: /etc/reporting-thresholds, readOnly: true}
+                # - {name: training-data, mountPath: /data, readOnly: true}
           volumes:
             - name: tmp
               emptyDir: {sizeLimit: 1Gi}
             - name: thresholds
               configMap: {name: reporting-thresholds}
+            # - name: training-data
+            #   persistentVolumeClaim: {claimName: reporting-training-data, readOnly: true}

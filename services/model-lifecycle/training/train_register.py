@@ -270,6 +270,9 @@ def main() -> int:
             "model_type":          MODEL_TYPE,
             "calibration_method":  CALIBRATION_METHOD or "none",
             "threshold":           THRESHOLD,
+            # the holdout split, so reporting-publish can rebuild it exactly when no staged holdout exists
+            "random_state":        args.random_state,
+            "test_size":           args.test_size,
         })
         mlflow.log_metric("auc",       float(auc))
         mlflow.log_metric("aucpr",     float(aucpr))

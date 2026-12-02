@@ -86,13 +86,97 @@ def labelled_frame(path: str | Path) -> tuple[pd.DataFrame, np.ndarray]:
     return frame.drop(columns=[TARGET]), frame[TARGET].to_numpy(dtype=np.int64)
 
 
-def score_population(bundle: Bundle, frame_path: str | Path, model_version: str, population: str) -> dict[str, list[dict]]:
-    features, y = labelled_frame(frame_path)
-    proba = bundle.predict(features)
+def _population_rows(y: np.ndarray, proba: np.ndarray, model_version: str, population: str) -> dict[str, list[dict]]:
     return {
         "model_dev_gains": gains_rows(y, proba, model_version),
         "model_dev_summary": [summary_row(y, proba, model_version, population)],
     }
+
+
+def score_population(bundle: Bundle, frame_path: str | Path, model_version: str, population: str) -> dict[str, list[dict]]:
+    features, y = labelled_frame(frame_path)
+    return _population_rows(y, bundle.predict(features), model_version, population)
+
+
+# ---- a holdout that the training run did not stage: rebuilt exactly as train_register.py splits it ----------------
+# train_register.py: X, y = select_training_data(read_csv(data), feature_set); train_test_split(X, y, test_size=T,
+# random_state=S, stratify=y). The feature set is the bundle's feature_order, so the same columns, the same frame
+# order and the same arguments give the same rows. The bundle's own score_bins.json (deciles of the model's scores on
+# the real holdout, written at training time) is the proof: a different frame or seed moves the edges.
+
+DEFAULT_TEST_SIZE, DEFAULT_SEED = 0.2, 42  # train_register.py defaults, used when the run did not log its own
+EDGE_TOLERANCE = 5e-4  # absolute, on probabilities (booster vs sklearn float32 differences are ~1e-7)
+REBUILT_POPULATION = "Kaggle holdout, rebuilt (seed {seed}), verified against bundle score bins"
+
+
+class HoldoutMismatch(RuntimeError):
+    """The rebuilt holdout does not reproduce the bundle's score bins: nothing is published."""
+
+
+def _number(value: Any) -> Optional[float]:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def split_settings(params: Mapping[str, Any], lineage: Optional[Mapping[str, Any]] = None) -> tuple[float, int]:
+    """``(test_size, seed)`` from the run's MLflow params (``test_size``, ``random_state`` or ``seed``), then
+    ``lineage.json`` (``code.seed``), then the training defaults."""
+    size = _number(params.get("test_size"))
+    seeds = (_number(params.get("random_state")), _number(params.get("seed")),
+             _number(((lineage or {}).get("code") or {}).get("seed")))
+    seed = next((v for v in seeds if v is not None), None)
+    return (size if size is not None and 0 < size < 1 else DEFAULT_TEST_SIZE,
+            int(seed) if seed is not None else DEFAULT_SEED)
+
+
+def rebuild_holdout(source: str | Path, order: Sequence[str], test_size: float, seed: int) -> tuple[pd.DataFrame, np.ndarray]:
+    """The held-out model inputs and TARGET of ``source`` (the CSV the champion was trained from), no ids."""
+    from sklearn.model_selection import train_test_split
+
+    frame = pd.read_csv(source)
+    if TARGET not in frame.columns:
+        raise ValueError(f"{TARGET} is missing from {Path(source).name}")
+    missing = [c for c in order if c not in frame.columns]
+    if missing:
+        raise ValueError(f"the training data lacks model inputs: {missing[:5]}")
+    X, y = frame[list(order)], frame[TARGET].astype(int)
+    _, X_test, _, y_test = train_test_split(X, y, test_size=test_size, random_state=seed, stratify=y)
+    return X_test, y_test.to_numpy(dtype=np.int64)
+
+
+def verify_against_bundle(bundle: Bundle, proba: Sequence[float], tolerance: float = EDGE_TOLERANCE) -> dict:
+    """Compare the rebuilt holdout's score deciles and row count with the bundle's ``score_bins.json``.
+
+    Raises :class:`HoldoutMismatch` on a different row count or any edge further than ``tolerance``."""
+    from validation import bins
+
+    expected = bundle.score_bins
+    got = bins.score_bins(proba)
+    if int(expected.get("sample_size", -1)) != int(got["sample_size"]):
+        raise HoldoutMismatch(f"rebuilt holdout has {got['sample_size']} rows, the bundle's score bins were built on "
+                              f"{expected.get('sample_size')}")
+    want, have = [float(e) for e in expected["edges"]], [float(e) for e in got["edges"]]
+    if len(want) != len(have):
+        raise HoldoutMismatch(f"rebuilt holdout has {len(have)} score edges, the bundle has {len(want)}")
+    worst = max((abs(a - b) for a, b in zip(want, have)), default=0.0)
+    if worst > tolerance:
+        raise HoldoutMismatch(f"rebuilt holdout score edges differ from the bundle by {worst:.6f} (tolerance {tolerance})")
+    return {"rows": int(got["sample_size"]), "max_edge_gap": worst}
+
+
+def score_rebuilt(bundle: Bundle, source: str | Path, model_version: str, params: Mapping[str, Any],
+                  lineage: Optional[Mapping[str, Any]] = None) -> dict[str, list[dict]]:
+    """Rebuild, verify, then score. Verification comes first: a mismatch raises and nothing is returned."""
+    from loguru import logger
+
+    test_size, seed = split_settings(params, lineage)
+    X_test, y = rebuild_holdout(source, bundle.order, test_size, seed)
+    proba = bundle.predict(X_test)
+    verified = verify_against_bundle(bundle, proba)
+    logger.info("holdout rebuilt and verified", event="holdout_rebuilt", seed=seed, test_size=test_size, **verified)
+    return _population_rows(y, proba, model_version, REBUILT_POPULATION.format(seed=seed))
 
 
 def bin_edge_rows(score_spec: Mapping[str, Any], model_version: str) -> list[dict]:
