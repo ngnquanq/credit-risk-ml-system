@@ -421,10 +421,11 @@ def decide(kc: Keycloak, a) -> int:
             app = case["application_id"]
             skipped.add(app)
             tally["seen"] += 1
-            code, _ = api.call("POST", f"/api/v1/reviews/{app}/claim")
-            if code != 200:
-                tally["refused"] += 1
-                continue
+            if case.get("review_lease_required") is not False:  # leases switched off: decide without claiming
+                code, _ = api.call("POST", f"/api/v1/reviews/{app}/claim")
+                if code != 200:
+                    tally["refused"] += 1
+                    continue
             score, bands, orientation = case.get("score"), None, None
             code, explanation = api.call("GET", f"/api/v1/applications/{app}/explanation")
             if code == 200 and explanation:
