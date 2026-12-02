@@ -2,7 +2,7 @@
 
 from functools import partial
 
-from ..spec import (Chart, Dashboard, Markdown, NativeFilter, S, fill, kpi, metric, ratio, table, timeseries,
+from ..spec import (LAST_7_DAYS, Chart, Dashboard, Markdown, NativeFilter, S, fill, kpi, metric, ratio, table, timeseries,
                     value_line)
 
 KEY = "risk_policy"
@@ -91,7 +91,7 @@ DASHBOARD = Dashboard(
                               'share divides by the outcome total on the days the reason appears.</p>', 12, 8)],
     ],
     filters=[
-        NativeFilter("period", "Period (UTC)", "time", default="Last week"),
+        NativeFilter("period", "Period (UTC)", "time", default=LAST_7_DAYS),
         NativeFilter("model", "Model version", "select", "model_version",
                      ("mart_decision_mix_daily", "mart_final_score_daily", "mart_review_outcomes_daily",
                       "mart_reason_codes_daily")),

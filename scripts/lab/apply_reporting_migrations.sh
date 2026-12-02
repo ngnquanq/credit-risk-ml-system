@@ -26,10 +26,29 @@ if [ -z "${CRS_OPS_PASSWORD:-}" ] && [ -f "$STATE/credentials.env" ]; then
   CRS_OPS_PASSWORD="$(sed -n 's/^CRS_OPS_PASSWORD=//p' "$STATE/credentials.env" | head -n1)"
 fi
 
+# Each migration is skipped when its effect is already there. Re-running an older migration over a newer one is
+# not harmless: CREATE OR REPLACE VIEW cannot drop the columns a later migration appended (014 after 016 fails), and
+# a same-shape view would silently lose a later fix (012 after 015). No ledger table: a database built from the init
+# ConfigMap has every migration applied and no ledger, so the checks look at the schema itself.
+feed_has() {  # columns of public.decision_reporting_feed, all present
+  local list="" c
+  for c in "$@"; do list="$list${list:+, }'$c'"; done
+  [ "$(run -c "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'decision_reporting_feed' AND column_name IN ($list)" </dev/null)" = "$#" ]
+}
+applied() {
+  case "$1" in
+    012_*) [ "$(run -c "SELECT count(*) FROM information_schema.views WHERE table_schema = 'reporting' AND table_name = 'decision_outcomes_daily'" </dev/null)" = 1 ] ;;
+    013_*) feed_has reason_code_list primary_reason ;;
+    014_*) feed_has channel application_ref ;;
+    015_*) [ "$(run -c "SELECT to_regclass('reporting.decision_outcomes_daily') IS NOT NULL AND pg_get_viewdef('reporting.decision_outcomes_daily') LIKE '%model_unavailable%'" </dev/null)" = t ] ;;
+    016_*) feed_has approve_below reject_above ;;
+    *) return 1 ;;
+  esac
+}
+
 for f in 012_reporting_views.sql 013_decision_reporting_reason_codes.sql 014_reporting_feed_refs.sql 015_reporting_unavailable_reasons.sql 016_review_outcomes.sql; do
-  if [ "$f" = 013_decision_reporting_reason_codes.sql ] &&
-    [ "$(run -c "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'decision_reporting_feed' AND column_name IN ('channel', 'application_ref')" </dev/null)" = 2 ]; then
-    echo "skipped $f: the feed already has migration 014 columns"
+  if applied "$f"; then
+    echo "skipped $f: already applied"
     continue
   fi
   run < "$SCHEMA/$f"

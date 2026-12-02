@@ -2,7 +2,7 @@
 
 from functools import partial
 
-from ..spec import (Chart, Dashboard, Markdown, NativeFilter, S, fill, kpi, metric, ratio, table,
+from ..spec import (LAST_7_DAYS, Chart, Dashboard, Markdown, NativeFilter, S, fill, kpi, metric, ratio, table,
                     timeseries, value_line)
 
 KEY = "operations"
@@ -120,7 +120,7 @@ DASHBOARD = Dashboard(
                               'the daily values.</p>', 12, 9)],
     ],
     filters=[
-        NativeFilter("period", "Period (UTC)", "time", default="Last week"),
+        NativeFilter("period", "Period (UTC)", "time", default=LAST_7_DAYS),
         NativeFilter("channel", "Channel", "select", "channel",
                      ("decision_outcomes_daily", "submission_daily", "submission_hourly")),
         NativeFilter("branch", "Branch", "select", "branch_id",

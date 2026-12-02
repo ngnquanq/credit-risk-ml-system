@@ -87,6 +87,11 @@ def where(sql):
     return {"expressionType": "SQL", "clause": "WHERE", "sqlExpression": sql}
 
 
+# Date windows that include today. Superset's "Last week" / "Last month" end at midnight, which hides today's
+# applications from an operations dashboard.
+LAST_7_DAYS = 'DATEADD(DATETIME("today"), -6, day) : DATEADD(DATETIME("today"), 1, day)'
+LAST_30_DAYS = 'DATEADD(DATETIME("today"), -29, day) : DATEADD(DATETIME("today"), 1, day)'
+
 BASE = {"time_range": "No filter", "adhoc_filters": [], "row_limit": 1000, "color_scheme": palette.SCHEME_ID}
 
 

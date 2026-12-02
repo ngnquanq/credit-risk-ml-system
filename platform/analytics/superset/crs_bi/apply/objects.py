@@ -25,8 +25,11 @@ def _chart(spec, dataset):
     chart.datasource_id = dataset.id
     chart.datasource_type = "table"
     chart.datasource_name = dataset.datasource_name
-    chart.params = json.dumps({**spec.params, "datasource": f"{dataset.id}__table", "viz_type": spec.viz,
-                               "slice_id": None})
+    params = {**spec.params, "datasource": f"{dataset.id}__table", "viz_type": spec.viz, "slice_id": None}
+    if dataset.main_dttm_col and not params.get("granularity_sqla"):
+        # Charts without a time x-axis (KPI tiles, tables) only follow the dashboard's date filter through this.
+        params["granularity_sqla"] = dataset.main_dttm_col
+    chart.params = json.dumps(params)
     chart.query_context = None
     db.session.flush()
     return chart

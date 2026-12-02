@@ -11,8 +11,8 @@ BI_SSH = $(if $(BI_LAB_HOST),ssh -o BatchMode=yes $(BI_LAB_HOST) cd $(BI_LAB_DIR
 bi-up: ## Build the Superset image, provision datasets, dashboards and roles, start it on loopback :18088
 	@$(BI_SSH)bash $(BI_DIR)/start-lab.sh
 
-bi-provision: ## Re-run only the idempotent provisioning (datasets, charts, dashboards, roles) in the running image
-	@$(BI_SSH)docker exec crs-superset /app/.venv/bin/python /app/crs/provision.py
+bi-provision: ## Re-run only the idempotent provisioning (datasets, charts, dashboards, roles); no restart
+	@$(BI_SSH)bash $(BI_DIR)/start-lab.sh --provision-only
 
 bi-break-glass: ## Restart Superset with the local login form (Admin only); `make bi-up` returns to Keycloak SSO
 	@$(BI_SSH)bash $(BI_DIR)/start-lab.sh --break-glass

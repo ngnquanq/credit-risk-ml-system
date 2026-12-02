@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Run on the lab host with its mlops kubeconfig and Docker. The HTTP listener is loopback only.
+# usage: start-lab.sh [--break-glass | --provision-only]  (--provision-only rebuilds the image and re-runs the
+# idempotent provisioning with the database URIs, then leaves the running container alone)
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")"
@@ -29,13 +31,16 @@ fi
 
 hash="$(printf '%s' "$CRS_CLICKHOUSE_PASSWORD" | sha256sum | cut -d ' ' -f1)"
 grants=""
+granted=()
 for t in mart_status_history_daily mart_review_outcomes_daily mart_decision_reporting_daily mart_decision_mix_daily mart_final_score_daily \
          mart_override_matrix_daily mart_reason_codes_daily; do
   grants+="<query>GRANT SELECT ON application_mart.$t</query>"
+  granted+=("application_mart.$t")
 done
 for t in model_stability_bins_daily model_monitoring_summary_daily model_feature_stability_daily model_dev_gains \
          model_dev_summary model_versions reporting_thresholds sign_offs model_score_bin_edges; do
   grants+="<query>GRANT SELECT ON model_monitoring.$t</query>"
+  granted+=("model_monitoring.$t")
 done
 xml="<clickhouse><users><superset_bi><password_sha256_hex>$hash</password_sha256_hex><networks><ip>127.0.0.1</ip><ip>::1</ip></networks><grants>$grants</grants></superset_bi></users></clickhouse>"
 printf '%s' "$xml" | jq -Rs '{data:{"superset-bi.xml":.}}' |
@@ -45,15 +50,19 @@ if ! curl -fsS http://127.0.0.1:28123/ping >/dev/null 2>&1; then
   nohup kubectl --context mlops -n data-services port-forward svc/clickhouse-server 28123:8123 \
     >"$state/clickhouse-forward.log" 2>&1 </dev/null &
 fi
+# Ready when superset_bi holds every grant above: the ConfigMap reaches the pod about a minute after the patch, and
+# provisioning before that skips the datasets whose grant is new.
 ready=false
-for _ in {1..45}; do
-  if printf 'user = "superset_bi:%s"\n' "$CRS_CLICKHOUSE_PASSWORD" |
-    curl -fsS --config - --data-binary 'SELECT count() FROM application_mart.mart_decision_reporting_daily' \
-      http://127.0.0.1:28123/ >/dev/null 2>&1; then
+for _ in {1..60}; do
+  have="$(printf 'user = "superset_bi:%s"\n' "$CRS_CLICKHOUSE_PASSWORD" |
+    curl -fsS --config - --data-binary 'SHOW GRANTS' http://127.0.0.1:28123/ 2>/dev/null || true)"
+  missing=0
+  for t in "${granted[@]}"; do grep -q "ON $t " <<<"$have " || missing=$((missing + 1)); done
+  if [[ -n "$have" && "$missing" -eq 0 ]]; then
     ready=true
     break
   fi
-  sleep 2
+  sleep 3
 done
 "$ready" || { echo "ClickHouse reporting connection is unavailable" >&2; exit 1; }
 
@@ -61,7 +70,8 @@ done
 # Without CRS_OIDC_ISSUER (for example https://auth.example/realms/staff) or with --break-glass the container runs the
 # local login form for the Admin account only.
 mode=sso
-if [[ "${1:-}" == "--break-glass" || -z "${CRS_OIDC_ISSUER:-}" ]]; then
+if [[ "${1:-}" == "--break-glass" || -z "${CRS_OIDC_ISSUER:-}" ]] ||
+   { [[ "${1:-}" == "--provision-only" ]] && ! grep -q '^CRS_OIDC_CLIENT_SECRET=' "$state/credentials.env"; }; then
   mode=break-glass
 elif ! grep -q '^CRS_OIDC_CLIENT_SECRET=' "$state/credentials.env"; then
   secret="$(kubectl --context mlops -n identity get secret keycloak-clients -o jsonpath='{.data.superset}' | base64 -d)"
@@ -91,6 +101,11 @@ docker run --rm "${common[@]}" -e CRS_AUTH_MODE=break-glass -e SUPERSET_ADMIN_PA
     superset init
     python /app/crs/provision.py
   '
+
+if [[ "${1:-}" == "--provision-only" ]]; then
+  echo "Provisioned; the running Superset was not restarted"
+  exit 0
+fi
 
 docker rm -f crs-superset >/dev/null 2>&1 || true   # settings (auth mode, image) are baked at start
 docker run -d --name crs-superset --restart unless-stopped "${common[@]}" \

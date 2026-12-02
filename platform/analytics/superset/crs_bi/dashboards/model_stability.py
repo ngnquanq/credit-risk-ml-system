@@ -3,7 +3,7 @@
 from functools import partial
 
 from .. import palette
-from ..spec import (Chart, Dashboard, Markdown, NativeFilter, bar, annotation, fill, kpi, metric, table,
+from ..spec import (LAST_30_DAYS, Chart, Dashboard, Markdown, NativeFilter, bar, annotation, fill, kpi, metric, table,
                     timeseries, value_line)
 
 KEY = "model_stability"
@@ -50,11 +50,12 @@ CARDS = [
          metric("A - E", "(AVG(actual_pct) - AVG(expected_pct)) / 100"), metric("Index", "SUM(index_value)")],
         sort_metric=metric("Bin", "MIN(bin_order)"), descending=False, hidden=["bin_order"], bars=True,
         formats={"Expected": ".1%", "Actual": ".1%", "A - E": "+.1%", "Index": ".4f"}) | {"show_totals": True},
-      6, 50),
+      6, 58),
     C("psi_trend", "Score PSI over time", "model_monitoring_summary_daily", "echarts_timeseries_line",
       timeseries("line", "report_date", [metric("Score PSI", "AVG(score_psi)")], fmt=".3f", annotations=[
           annotation("Investigate 0.10", str(PSI_INVESTIGATE), palette.INVESTIGATE),
-          annotation("Act 0.25", str(PSI_ACT), palette.REJECTED)]), 6, 50),
+          annotation("Act 0.25", str(PSI_ACT), palette.REJECTED)]) | {"markerEnabled": True, "markerSize": 8},
+      6, 58),
     C("csi", "Inputs by characteristic stability (CSI)", "model_feature_stability_daily", "table", table(
         ["feature"],
         [metric("CSI", "AVG(csi)"),
@@ -65,7 +66,7 @@ CARDS = [
               fill("Status", "==", "Act", "#FDECEE"), fill("Status", "==", "Investigate", "#FEF3E2")]), 6, 40),
     C("dev_bad_rate", "Development baseline: bad rate by score decile", "model_dev_gains", "echarts_timeseries_bar",
       bar("decile", [metric("Bad rate", "AVG(bad_rate)")], fmt=".1%", sort_metric={"label": "decile"},
-          descending=False), 3, 40),
+          descending=False, show_value=False), 3, 40),
     C("dev_summary", "Development holdout metrics", "model_dev_summary", "handlebars", kpi(
         "Development holdout",
         value_line("AUC {{auc}}", "Gini {{gini}} · KS {{ks}} · {{formatNumber n}} applications"),
@@ -84,7 +85,7 @@ DASHBOARD = Dashboard(
                               'moves, check the source system before blaming the applicants.</p>', 12, 7)],
     ],
     filters=[
-        NativeFilter("period", "Compare (UTC)", "time", default="Last month"),
+        NativeFilter("period", "Compare (UTC)", "time", default=LAST_30_DAYS),
         NativeFilter("model", "Model version", "select", "model_version",
                      ("model_monitoring_summary_daily", "model_stability_bins_daily", "model_feature_stability_daily",
                       "model_dev_gains", "model_dev_summary")),

@@ -10,10 +10,10 @@ Four dashboards, built as code, read-only, no personal data: **Credit operations
 | `crs_bi/dashboards/*.py` | One module per dashboard: charts, layout, native filters, roles |
 | `crs_bi/spec.py`, `palette.py` | Form-data builders, stable uuids, colour tokens |
 | `crs_bi/access.py` | Keycloak role to Superset role mapping, viewer permissions, prepared branch RLS |
-| `crs_bi/apply.py`, `provision.py` | Idempotent writer, run inside the image |
+| `crs_bi/apply/`, `provision.py` | Idempotent writer, run inside the image (common, layout, objects, security) |
 | `dashboard.css`, `fonts/` | Artboard styling; Inter woff2 served from the image (no Google Fonts) |
 | `superset_config.py` | Keycloak SSO, feature flags, colour scheme |
-| `start-lab.sh` | Applies migrations 012/013, grants `superset_bi`, builds, provisions, starts |
+| `start-lab.sh` | Applies reporting migrations 012-016 (each skipped when already applied), grants `superset_bi` and waits until every grant is live, builds, provisions, starts |
 
 Every object has a uuid derived from its dashboard and key (`crs_bi/spec.py`), so renaming a chart, dataset or dashboard updates it in place. Provisioning twice changes nothing.
 
@@ -21,7 +21,7 @@ Every object has a uuid derived from its dashboard and key (`crs_bi/spec.py`), s
 
 ```sh
 make bi-up            # image, datasets, dashboards, roles, container on 127.0.0.1:18088
-make bi-provision     # re-run only the idempotent provisioning in the running container
+make bi-provision     # rebuild the image and re-run only the provisioning; the running container is not restarted
 make bi-status
 make bi-down
 make bi-break-glass   # local login form for the Admin account; `make bi-up` returns to SSO

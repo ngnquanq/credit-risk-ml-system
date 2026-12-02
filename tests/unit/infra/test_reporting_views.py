@@ -152,3 +152,13 @@ def test_every_no_score_reason_counts_as_scoring_unavailable():
     assert "CREATE OR REPLACE VIEW reporting.decision_outcomes_daily" in v015
     for reason in ("scoring_unavailable", "model_unavailable", "dead_letter"):
         assert f"'{reason}'" in v015
+
+
+def test_lab_script_skips_every_migration_already_applied():
+    import re
+    script = (ROOT / "scripts/lab/apply_reporting_migrations.sh").read_text(encoding="utf-8")
+    listed = re.search(r"for f in ([^;]+); do", script).group(1).split()
+    assert listed == sorted(listed)
+    for name in listed:
+        assert f"    {name[:4]}*)" in script, f"{name} has no already-applied check"
+    assert 'if applied "$f"; then' in script

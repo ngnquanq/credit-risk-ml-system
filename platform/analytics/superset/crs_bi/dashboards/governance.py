@@ -2,7 +2,7 @@
 
 from functools import partial
 
-from ..spec import Chart, Dashboard, Markdown, NativeFilter, fill, kpi, metric, ratio, table, value_line
+from ..spec import LAST_30_DAYS, Chart, Dashboard, Markdown, NativeFilter, fill, kpi, metric, ratio, table, value_line
 
 KEY = "governance"
 C = partial(Chart, dashboard=KEY)
@@ -72,7 +72,7 @@ DASHBOARD = Dashboard(
                               '</p>', 12, 6)],
     ],
     filters=[
-        NativeFilter("period", "Period (UTC)", "time", default="Last month"),
+        NativeFilter("period", "Period (UTC)", "time", default=LAST_30_DAYS),
         NativeFilter("model", "Model version", "select", "model_version",
                      ("model_versions", "sign_offs", "mart_override_matrix_daily")),
     ],
