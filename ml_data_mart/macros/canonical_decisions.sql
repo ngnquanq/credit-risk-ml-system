@@ -15,7 +15,9 @@ SELECT
     ifNull(model_version, 'unknown') AS model_version,
     ifNull(channel, 'unknown') AS channel,
     arrayDistinct(reason_code_list) AS reason_codes,
-    ifNull(application_ref, '') AS application_ref
+    ifNull(application_ref, '') AS application_ref,
+    ifNull(bureau_segment, 'unknown') AS bureau_segment,  -- no_hit | thin | thick (ADR-0024); unknown before 017
+    feature_coverage
 FROM (
     SELECT
         *,

@@ -32,9 +32,17 @@ CARDS = [
         "Inputs to investigate",
         value_line("{{n}}", "of {{total}} · CSI 0.10 or more", "investigate"),
         [metric("n", f"uniqExactIf(feature, csi >= {CSI_INVESTIGATE})"), metric("total", "uniqExact(feature)")]), 3, 22),
-    C("kpi_missing", "Input missing rate", "model_feature_stability_daily", "handlebars", kpi(
-        "Input missing rate", value_line("{{live}}%", "development {{dev}}%"),
-        [metric("live", "ROUND(100 * avg(missing_rate), 1)"), metric("dev", "ROUND(100 * avg(dev_missing_rate), 1)")]), 3, 22),
+    # ADR-0024: PSI and CSI above use only eligible decisions (thick file or full coverage); this tile shows how many
+    # that is and how complete the inputs were, so a stable PSI on a small eligible share is not read as "all is well".
+    C("kpi_coverage", "Feature coverage at decision time", "model_monitoring_summary_daily", "handlebars", kpi(
+        "Feature coverage at decision time",
+        "{{#if cov}}" + value_line("{{cov}}%", "eligible for PSI {{eligible}}% · thick file {{thick}}% · "
+                                   "no bureau hit {{nohit}}%") + "{{else}}"
+        + value_line("None yet", "appears once decisions record coverage") + "{{/if}}",
+        [metric("cov", "ROUND(100 * argMax(mean_feature_coverage, report_date), 1)"),
+         metric("eligible", "ROUND(100 * argMax(eligible_share, report_date), 1)"),
+         metric("thick", "ROUND(100 * argMax(segment_thick_share, report_date), 1)"),
+         metric("nohit", "ROUND(100 * argMax(segment_no_hit_share, report_date), 1)")]), 3, 22),
     C("kpi_shadow", "Challenger in shadow", "model_monitoring_summary_daily", "handlebars", kpi(
         "Challenger in shadow",
         value_line("{{version}}", "{{#if shadow_psi}}shadow PSI {{shadow_psi}} · band agreement {{agreement}}%"

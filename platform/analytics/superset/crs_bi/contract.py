@@ -76,8 +76,9 @@ DATASETS = {d.key: d for d in (
     _d("freshness", OPS, "reporting", "freshness", [Col("source"), Col("as_of", TS)]),
 
     _d("mart_decision_mix_daily", CH, "application_mart", "mart_decision_mix_daily",
-       [Col("decision_date", DATE, True), Col("model_version"), Col("channel"), Col("decided", INT),
-        Col("approved", INT), Col("rejected", INT), Col("manual_review", INT)], "decision_date"),
+       [Col("decision_date", DATE, True), Col("model_version"), Col("channel"), Col("bureau_segment"),
+        Col("decided", INT), Col("approved", INT), Col("rejected", INT), Col("manual_review", INT),
+        Col("with_coverage", INT), Col("coverage_sum", NUM)], "decision_date"),
     _d("mart_final_score_daily", CH, "application_mart", "mart_final_score_daily",
        [Col("decision_date", DATE, True), Col("model_version"), Col("score_bin_order", INT), Col("score_range"),
         Col("applicants", INT), Col("approved", INT), Col("manual_review", INT), Col("low_side_overrides", INT),
@@ -104,7 +105,10 @@ DATASETS = {d.key: d for d in (
     _d("model_monitoring_summary_daily", CH, "model_monitoring", "model_monitoring_summary_daily",
        [Col("report_date", DATE, True), Col("model_version"), Col("events", INT), Col("score_psi", NUM),
         Col("shadow_version"), Col("shadow_psi", NUM), Col("band_agreement", NUM), Col("input_missing_rate", NUM),
-        Col("low_side_overrides", INT), Col("high_side_overrides", INT), Col("reviewed", INT)], "report_date"),
+        Col("low_side_overrides", INT), Col("high_side_overrides", INT), Col("reviewed", INT),
+        # ADR-0024: PSI/CSI use eligible decisions only (thick file or full coverage); coverage and segment mix beside
+        Col("eligible_share", NUM), Col("mean_feature_coverage", NUM), Col("segment_thick_share", NUM),
+        Col("segment_thin_share", NUM), Col("segment_no_hit_share", NUM)], "report_date"),
     _d("model_feature_stability_daily", CH, "model_monitoring", "model_feature_stability_daily",
        [Col("report_date", DATE, True), Col("model_version"), Col("feature"), Col("csi", NUM),
         Col("missing_rate", NUM), Col("dev_missing_rate", NUM)], "report_date"),

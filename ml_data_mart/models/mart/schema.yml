@@ -212,7 +212,7 @@ models:
         tests: [not_null]
 
   - name: mart_decision_mix_daily
-    description: "Daily automated decision mix by model version and channel; aggregate only"
+    description: "Daily automated decision mix by model version, channel and bureau segment; aggregate only"
     config:
       contract:
         enforced: true
@@ -227,6 +227,13 @@ models:
         data_type: LowCardinality(String)
         tests:
           - not_null
+      - name: bureau_segment
+        description: "no_hit | thin | thick from the decision's feature lookup (ADR-0024); unknown before migration 017"
+        data_type: String
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['no_hit', 'thin', 'thick', 'unknown']
       - name: decided
         data_type: UInt64
         tests: [not_null]
@@ -239,9 +246,17 @@ models:
       - name: manual_review
         data_type: UInt64
         tests: [not_null]
+      - name: with_coverage
+        description: "Decisions that recorded feature_coverage (the denominator of the mean coverage)"
+        data_type: UInt64
+        tests: [not_null]
+      - name: coverage_sum
+        description: "Sum of feature_coverage over those decisions; mean = coverage_sum / with_coverage"
+        data_type: Float64
+        tests: [not_null]
     tests:
       - dbt_utils.unique_combination_of_columns:
-          combination_of_columns: [decision_date, model_version, channel]
+          combination_of_columns: [decision_date, model_version, channel, bureau_segment]
       - dbt_utils.expression_is_true:
           expression: "approved + rejected + manual_review <= decided"
 

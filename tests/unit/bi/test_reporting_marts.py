@@ -7,7 +7,8 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[3] / "ml_data_mart"
 MARTS = {
-    "mart_decision_mix_daily": ["decision_date", "model_version", "channel", "decided", "approved", "rejected", "manual_review"],
+    "mart_decision_mix_daily": ["decision_date", "model_version", "channel", "bureau_segment", "decided", "approved", "rejected",
+                                "manual_review", "with_coverage", "coverage_sum"],
     "mart_final_score_daily": ["decision_date", "model_version", "score_bin_order", "score_range", "applicants", "approved",
                                "manual_review", "low_side_overrides", "high_side_overrides"],
     "mart_override_matrix_daily": ["decision_date", "model_version", "recommendation", "final_disposition", "override_direction",

@@ -52,6 +52,18 @@ CARDS = [
          metric("Share of rejections (%)", ratio(S("decisions_with_reason"), S("decisions_in_outcome")))],
         sort_metric=metric("Decisions", S("decisions_with_reason")), limit=8,
         formats={"Decisions": ",d", "Share of rejections (%)": ",.0f"}, bars=True), 5, 40),
+    # ADR-0024: decisions by what the bureau returned. Thin-file and no-hit applicants go to review by rule, so the
+    # model's approve and reject shares are read on the thick-file row.
+    C("by_segment", "Decisions by bureau segment", "mart_decision_mix_daily", "table", table(
+        ["bureau_segment"],
+        [metric("Decided", S("decided")),
+         metric("Approved (%)", ratio(S("approved"), S("decided"))),
+         metric("To review (%)", ratio(S("manual_review"), S("decided"))),
+         metric("Rejected (%)", ratio(S("rejected"), S("decided"))),
+         metric("Mean coverage (%)", ratio(S("coverage_sum"), S("with_coverage")))],
+        sort_metric=metric("Decided", S("decided")),
+        formats={"Decided": ",d", "Approved (%)": ",.1f", "To review (%)": ",.1f", "Rejected (%)": ",.1f",
+                 "Mean coverage (%)": ",.1f"}), 12, 22),
     C("final_score", "Final score report", "mart_final_score_daily", "table", table(
         ["score_range", "score_bin_order"],
         [metric("Applicants", S("applicants")), metric("Approved", S("approved")),
@@ -83,7 +95,8 @@ DASHBOARD = Dashboard(
         CARDS[0:5],
         [CARDS[5], CARDS[6]],
         [CARDS[7]],
-        [CARDS[8], CARDS[9]],
+        [CARDS[8]],
+        [CARDS[9], CARDS[10]],
         [Markdown("footnote", '<p class="crs-note">Staff cannot reverse an automated approve or reject, so classic '
                               'low-side and high-side overrides are zero by design; this page measures how underwriters '
                               'decide referrals against the model\'s lean (score below or above the middle of the review '
@@ -95,6 +108,7 @@ DASHBOARD = Dashboard(
         NativeFilter("model", "Model version", "select", "model_version",
                      ("mart_decision_mix_daily", "mart_final_score_daily", "mart_review_outcomes_daily",
                       "mart_reason_codes_daily")),
+        NativeFilter("segment", "Bureau segment", "select", "bureau_segment", ("mart_decision_mix_daily",)),
         NativeFilter("channel", "Channel", "select", "channel",
                      ("mart_decision_mix_daily", "mart_review_outcomes_daily")),
     ],

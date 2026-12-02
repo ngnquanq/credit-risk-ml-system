@@ -14,6 +14,7 @@ BUCKETS = (("under_2h", "Under 2 h"), ("2h_8h", "2 to 8 h"), ("8h_24h", "8 to 24
 REASONS = ((("score_band",), "score in review band"),
            (("features_incomplete", "feature_data_unavailable"), "features incomplete"),
            (("scoring_unavailable", "model_unavailable"), "scoring unavailable"),
+           (("thin_file",), "no credit history at the bureau"),
            (("dead_letter",), "dead letter"))
 
 
