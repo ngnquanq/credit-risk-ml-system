@@ -109,7 +109,9 @@ DASHBOARD = Dashboard(
         [Markdown("footnote", '<p class="crs-note">Development population: the Kaggle holdout, not live loans. Live '
                               'bad rates, vintages and realised Gini need repayment outcomes, which this platform does '
                               'not have yet. Thresholds: PSI 0.10 investigate, 0.25 significant. When a characteristic '
-                              'moves, check the source system before blaming the applicants.</p>', 12, 7)],
+                              'moves, check the source system before blaming the applicants. The challenger runs in shadow: the '
+                              'champion decided every case, so the swap set compares decisions and rank order, '
+                              'not performance; outcomes of swap-ins are never observed.</p>', 12, 9)],
     ],
     filters=[
         NativeFilter("period", "Compare (UTC)", "time", default=LAST_30_DAYS),
