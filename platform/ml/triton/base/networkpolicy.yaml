@@ -1,5 +1,5 @@
 # Inference (8000 HTTP, 8001 gRPC) from scoring (kserve) and the promoter only; metrics (8002) from monitoring.
-# Egress: the serving MinIO and DNS. The repository API (load/unload) is on 8000, so only the promoter can change what is loaded.
+# Egress: the serving MinIO and DNS, and MLflow for the publish-models init container (promoter image, publish-only). The repository API (load/unload) is on 8000, so only the promoter can change what is loaded.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -26,6 +26,11 @@ spec:
       ports:
         - {protocol: UDP, port: 53}
         - {protocol: TCP, port: 53}
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: model-registry}}
+      ports:
+        - {protocol: TCP, port: 80}
+        - {protocol: TCP, port: 5000}   # the MLflow service, and the pod port behind it
     - to:
         - podSelector: {matchLabels: {app.kubernetes.io/name: minio, app.kubernetes.io/instance: serving-minio}}
       ports:

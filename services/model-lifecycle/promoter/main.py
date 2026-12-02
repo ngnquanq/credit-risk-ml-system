@@ -1,4 +1,8 @@
-"""Entry point: reconcile every few seconds, forever. ``python -m promoter.main`` (``--once`` for a single cycle)."""
+"""Entry point: reconcile every few seconds, forever. ``python -m promoter.main`` (``--once`` for a single cycle).
+
+``--once --publish-only`` is the Triton init container: store the champion and challenger in the buckets (with retries),
+touching neither Triton nor the routing ConfigMap, then exit 0; non-zero when it could not.
+"""
 
 from __future__ import annotations
 
@@ -6,6 +10,7 @@ import os
 import sys
 import time
 from pathlib import Path
+from typing import Callable
 
 from loguru import logger
 
@@ -33,9 +38,44 @@ def build(settings: Settings) -> Reconciler:
     )
 
 
+def build_publisher(settings: Settings) -> Reconciler:
+    """A reconciler that only needs MLflow and the buckets (no Triton client calls, no Kubernetes API)."""
+    return Reconciler(
+        settings,
+        MlflowSource(settings.mlflow_model_name, os.environ.get("MLFLOW_TRACKING_URI")),
+        S3Storage(settings.triton_model, settings.models_bucket, settings.bundles_bucket, settings.s3_endpoint_url),
+        None,  # type: ignore[arg-type]  # never used by publish_only
+        None,  # type: ignore[arg-type]
+    )
+
+
+def publish_only(settings: Settings, argv: list[str], sleep: Callable[[float], None] = time.sleep) -> int:
+    attempts = int(_option(argv, "--attempts", os.environ.get("PUBLISH_ATTEMPTS", "8")))
+    backoff = float(_option(argv, "--backoff", os.environ.get("PUBLISH_BACKOFF_SECONDS", "5")))
+    publisher = build_publisher(settings)
+    for attempt in range(1, attempts + 1):
+        try:
+            outcome = publisher.publish_only()
+            logger.info("publish-only: {} (attempt {}/{})", outcome, attempt, attempts)
+            return 0
+        except Exception as exc:  # MLflow or the bucket not ready yet, a bundle that does not verify, a manifest conflict
+            logger.error("publish-only: attempt {}/{} failed: {}: {}", attempt, attempts, type(exc).__name__, exc)
+            if attempt < attempts:
+                sleep(min(backoff * 2 ** (attempt - 1), 60.0))
+    logger.error("publish-only: giving up after {} attempts; the pod restarts this container", attempts)
+    return 1
+
+
+def _option(argv: list[str], name: str, default: str) -> str:
+    return argv[argv.index(name) + 1] if name in argv else default
+
+
 def main(argv: list[str]) -> int:
     configure_logging(service="promoter", component="reconciler")
     settings = Settings.from_env()
+    if "--publish-only" in argv:
+        return publish_only(settings, argv)
+    reconciler = build(settings)
     reconciler = build(settings)
     heartbeat = Path(settings.heartbeat_path)
     once = "--once" in argv

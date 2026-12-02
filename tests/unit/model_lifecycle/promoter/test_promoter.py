@@ -12,12 +12,12 @@ import pandas as pd
 import pytest
 
 import preprocessing
-from promoter.bundle import MANIFEST, sha256_bytes
+from promoter.bundle import MANIFEST, BundleError, sha256_bytes
 from promoter.config import Settings
 from promoter.mlflow_source import Desired, ModelVersion
 from promoter.reconcile import Reconciler, default_gate, missing_gate
 from promoter.routing import Routing, plan
-from promoter.storage import S3Storage
+from promoter.storage import ConflictError, S3Storage
 from promoter.triton import TritonError, render_config
 from training.lineage import dataset_digest
 
@@ -603,3 +603,89 @@ def test_default_gate_turns_configured_thresholds_into_the_gate_type():
     assert ok is False and any(r.startswith("auc_below_min") for r in reasons)
     with pytest.raises(ValueError):
         gate(tags, metrics, {"min_aux": 0.75})
+
+
+# --- publish-only (the Triton init container) ------------------------------------------------------------------------
+def test_publish_only_stores_aliased_versions_without_touching_triton_or_routing(world):
+    world.source.champion, world.source.challenger = "1", "2"
+    assert world.reconciler.publish_only() == "published:1,2"
+    for v in ("1", "2"):
+        assert ("triton-models", f"credit_risk/{v}/xgboost.ubj") in world.s3.objects
+        assert ("model-bundles", f"credit_risk/{v}/manifest.json") in world.s3.objects
+    assert world.triton.loads == 0 and world.triton.infers == 0
+    assert world.routing.value is None
+
+
+def test_publish_only_is_a_no_op_when_the_versions_are_present(world):
+    world.source.champion = "1"
+    world.reconciler.publish_only()
+    writes = world.s3.writes
+    assert world.reconciler.publish_only() == "published:1"
+    assert world.s3.writes == writes
+
+
+def test_publish_only_republishes_a_version_whose_model_object_was_lost(world):
+    world.source.champion = "1"
+    world.reconciler.publish_only()
+    del world.s3.objects[("triton-models", "credit_risk/1/xgboost.ubj")]
+    assert world.reconciler.publish_only() == "published:1"
+    assert ("triton-models", "credit_risk/1/xgboost.ubj") in world.s3.objects
+
+
+def test_publish_only_fails_when_the_stored_manifest_differs_from_the_run(world):
+    world.source.champion = "1"
+    world.reconciler.publish_only()
+    world.source.bundles["1"] = make_bundle(world.tmp / "other", 99)  # same version, different content
+    with pytest.raises(ConflictError):
+        world.reconciler.publish_only()
+
+
+def test_publish_only_fails_on_a_bundle_that_does_not_verify(world):
+    world.source.champion = "1"
+    (world.source.bundles["1"] / "xgboost.ubj").write_bytes(b"tampered")
+    with pytest.raises(BundleError):
+        world.reconciler.publish_only()
+    assert not any(k[0] == "triton-models" for k in world.s3.objects)
+
+
+def test_publish_only_skips_a_bad_challenger_but_not_a_bad_champion(world):
+    world.source.champion, world.source.challenger = "1", "2"
+    (world.source.bundles["2"] / "xgboost.ubj").write_bytes(b"tampered")
+    assert world.reconciler.publish_only() == "published:1,2"
+    assert ("triton-models", "credit_risk/1/xgboost.ubj") in world.s3.objects
+    assert ("triton-models", "credit_risk/2/xgboost.ubj") not in world.s3.objects
+
+
+def test_publish_only_without_a_champion_succeeds_and_stores_nothing(world):
+    assert world.reconciler.publish_only() == "no_champion"
+    assert world.s3.objects == {}
+
+
+def test_publish_only_entrypoint_retries_until_the_bucket_exists(world, monkeypatch):
+    from promoter import main as promoter_main
+
+    world.source.champion = "1"
+    real_upload = world.s3.upload_file
+    calls = {"n": 0}
+
+    def flaky_upload(path, Bucket, Key):
+        calls["n"] += 1
+        if calls["n"] <= 2:
+            raise RuntimeError("NoSuchBucket")  # the bucket is created while the init container retries
+        real_upload(path, Bucket, Key)
+
+    world.s3.upload_file = flaky_upload
+    monkeypatch.setattr(promoter_main, "build_publisher", lambda settings: world.reconciler)
+    sleeps: list[float] = []
+    assert promoter_main.publish_only(world.settings, ["--attempts", "5", "--backoff", "1"], sleep=sleeps.append) == 0
+    assert sleeps == [1.0, 2.0]
+    assert ("triton-models", "credit_risk/1/xgboost.ubj") in world.s3.objects
+
+
+def test_publish_only_entrypoint_gives_up_with_a_non_zero_exit(world, monkeypatch):
+    from promoter import main as promoter_main
+
+    world.source.champion = "1"
+    (world.source.bundles["1"] / "xgboost.ubj").write_bytes(b"tampered")
+    monkeypatch.setattr(promoter_main, "build_publisher", lambda settings: world.reconciler)
+    assert promoter_main.publish_only(world.settings, ["--attempts", "3", "--backoff", "0"], sleep=lambda s: None) == 1

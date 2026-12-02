@@ -213,7 +213,28 @@ def test_redis_persists_to_a_pvc(rendered):
 def test_triton_test_overlay_trusts_the_extra_ca(rendered):
     _render("test")
     deployment = next(d for d in _build("triton/test") if d["kind"] == "Deployment")
-    assert [c["name"] for c in deployment["spec"]["template"]["spec"]["initContainers"]] == ["extra-ca"]
+    pod = deployment["spec"]["template"]["spec"]
+    assert [c["name"] for c in pod["initContainers"]] == ["publish-models", "extra-ca"]
+    publish = pod["initContainers"][0]
+    assert publish["command"][:5] == ["python", "-m", "promoter.main", "--once", "--publish-only"]
+    env = {e["name"]: e for e in publish["env"]}
+    assert env["AWS_CA_BUNDLE"]["value"].startswith("/etc/emulator-ca/")
+    assert env["AWS_ACCESS_KEY_ID"]["valueFrom"]["secretKeyRef"]["name"] == "promoter-storage-writer"  # the promoter's Secret, not a copy
+
+
+def test_triton_liveness_follows_the_repository_not_only_the_process(rendered):
+    _render("test")
+    deployment = next(d for d in _build("triton/test") if d["kind"] == "Deployment")
+    probe = deployment["spec"]["template"]["spec"]["containers"][0]["livenessProbe"]
+    assert probe["exec"]["command"][-1].endswith("/v2/repository/index") and "POST" in probe["exec"]["command"]
+
+
+def test_triton_prod_init_container_has_no_static_keys(rendered):
+    _render("prod")
+    deployment = next(d for d in _build("triton/prod") if d["kind"] == "Deployment")
+    publish = deployment["spec"]["template"]["spec"]["initContainers"][0]
+    assert publish["name"] == "publish-models"
+    assert not {"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"} & {e["name"] for e in publish["env"]}
 
 
 @pytest.mark.parametrize("env", ["test", "prod"])

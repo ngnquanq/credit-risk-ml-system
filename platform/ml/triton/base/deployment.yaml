@@ -18,6 +18,42 @@ spec:
         runAsUser: 1000   # the triton-server user of the image
         runAsGroup: 1000
         seccompProfile: {type: RuntimeDefault}
+      initContainers:
+        # Triton reads its repository once at start and does not retry: started on an empty or unreachable bucket
+        # (an emulator that lost its buckets, a fresh install) it serves nothing until someone restarts it. The
+        # promoter is the only code that knows how to put a model there (MLflow aliases -> verified bundle ->
+        # buckets), so this runs it in publish-only mode: no Triton, no routing, bounded retries with backoff, exit 0
+        # when every aliased version is stored. It reuses the promoter's MLflow and storage-writer settings.
+        - name: publish-models
+          image: crs/promoter:dev   # release overlays replace the tag with a digest
+          imagePullPolicy: IfNotPresent
+          command: [python, -m, promoter.main, --once, --publish-only, --attempts, "8", --backoff, "5"]
+          env:
+            - name: MLFLOW_TRACKING_URI
+              valueFrom: {configMapKeyRef: {name: shared-endpoints, key: MLFLOW_TRACKING_URI}}
+            - name: SERVING_MINIO_URL
+              valueFrom: {configMapKeyRef: {name: shared-endpoints, key: SERVING_MINIO_URL}}
+            - name: MLFLOW_MODEL_NAME
+              value: credit_risk_model
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom: {secretKeyRef: {name: promoter-storage-writer, key: AWS_ACCESS_KEY_ID}}
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: promoter-storage-writer, key: AWS_SECRET_ACCESS_KEY}}
+            - name: AWS_DEFAULT_REGION
+              value: us-east-1
+            - name: HEARTBEAT_PATH
+              value: /tmp/promoter-heartbeat
+          securityContext:
+            runAsUser: 10001
+            runAsGroup: 10001
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 50m, memory: 192Mi}
+            limits: {cpu: "1", memory: 512Mi}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
       containers:
         - name: triton
           # Composed with only the FIL backend (make build-triton) and built into the Minikube daemon.
@@ -51,10 +87,18 @@ spec:
             httpGet: {path: /v2/health/ready, port: http}
             periodSeconds: 5
             failureThreshold: 6
+          # /v2/health/live stays 200 when the repository cannot be read, which is how a pod served nothing forever.
+          # The repository index (a POST, so an exec probe) lists the bucket on every call: it fails when the bucket is
+          # unreachable or the S3 client is broken, so the pod restarts and the init container publishes again. An empty
+          # repository or a model that is not routed yet still answers 200 ([]), so waiting for a first champion never
+          # restarts the pod. Three misses at 20s (about a minute) ride out a MinIO blip.
           livenessProbe:
-            httpGet: {path: /v2/health/live, port: http}
+            exec:
+              command: [curl, --silent, --fail, --max-time, "10", --request, POST, --output, /dev/null, "http://localhost:8000/v2/repository/index"]
             initialDelaySeconds: 30
-            periodSeconds: 10
+            periodSeconds: 20
+            timeoutSeconds: 15
+            failureThreshold: 3
           startupProbe:
             httpGet: {path: /v2/health/live, port: http}
             periodSeconds: 5

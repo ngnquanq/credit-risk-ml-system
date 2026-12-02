@@ -1,7 +1,25 @@
 # Test: aws-sdk-cpp ignores AWS_CA_BUNDLE, so an init container builds a bundle with the emulator CA (ConfigMap extra-ca, key ca.pem).
+# The publish-models init container (boto3) honours AWS_CA_BUNDLE, so it gets the emulator CA the way the promoter does (ConfigMap emulator-ca).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - ../base
 components:
   - ../../../../ml/triton/components/extra-ca
+patches:
+  - target: {kind: Deployment, name: triton}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: triton}
+      spec:
+        template:
+          spec:
+            volumes:
+              - {name: emulator-ca, configMap: {name: emulator-ca}}
+            initContainers:
+              - name: publish-models
+                env:
+                  - {name: AWS_CA_BUNDLE, value: /etc/emulator-ca/ca.crt}
+                volumeMounts:
+                  - {name: emulator-ca, mountPath: /etc/emulator-ca, readOnly: true}

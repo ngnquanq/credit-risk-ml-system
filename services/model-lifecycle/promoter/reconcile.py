@@ -206,6 +206,34 @@ class Reconciler:
                 logger.warning("Could not trim Triton to the routed versions: {}", exc)
         return "promoted"
 
+    def publish_only(self) -> str:
+        """Make sure every version named by the MLflow aliases is stored in the buckets. No Triton, no routing.
+
+        Used by the Triton init container, so the server never starts on an empty repository. It runs the same
+        ``_ensure_stored`` as a reconcile cycle (download, verify the bundle, publish write-once, or compare the
+        manifest with what is already stored). A champion that cannot be stored raises; a challenger that fails the
+        bundle or manifest checks is only logged, as in a cycle, so it cannot keep Triton from starting. Errors from
+        MLflow or S3 propagate so the caller can retry.
+        """
+        desired = self.source.desired()
+        if desired.champion is None:
+            logger.warning("No champion alias on {}; nothing to publish", self.s.mlflow_model_name)
+            return "no_champion"
+        self._ensure_stored(desired.champion, None)
+        if desired.challenger is not None:
+            try:
+                self._ensure_stored(desired.challenger, None)
+            except (ConflictError, BundleError) as exc:
+                logger.warning("Challenger {} not published: {}", desired.challenger.version, exc)
+        versions = [mv.version for mv in (desired.champion, desired.challenger) if mv]
+        self._prune_scratch()
+        return "published:" + ",".join(versions)
+
+    def _prune_scratch(self) -> None:
+        for sub in ("bundles", "mlflow"):
+            shutil.rmtree(Path(self.s.workdir) / sub, ignore_errors=True)
+        self._dirs = {}
+
     @staticmethod
     def _gated(version: str, current: Routing | None, shas: dict[str, str]) -> bool:
         """True when this exact manifest has already passed the gate and been routed."""
