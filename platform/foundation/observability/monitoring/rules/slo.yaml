@@ -1,0 +1,112 @@
+# SLO recording rules and multi-window burn-rate alerts (Google SRE Workbook ch. 2 and 5). Targets are PROPOSED, see
+# docs/runbooks/slo.md. The window is 28 days rolling. Two SLIs read metrics that nothing emits yet; their rules load and
+# stay silent (no data) until the metric exists. The decision_completeness SLI reads scoring metrics that exist today.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: crs-slo
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+    app.kubernetes.io/part-of: credit-risk-ml-system
+spec:
+  groups:
+    # API availability: target 99.5% (proposed). NOT YET EMITTED: crs_api_http_requests_total{route,code} (loan-api has no /metrics).
+    - name: crs-slo-api-availability-recording
+      rules:
+        - record: slo:api_availability:error_ratio_rate5m
+          expr: (sum(rate(crs_api_http_requests_total{route="applications_submit",code=~"5.."}[5m])) or vector(0)) / sum(rate(crs_api_http_requests_total{route="applications_submit"}[5m]))
+        - record: slo:api_availability:error_ratio_rate30m
+          expr: (sum(rate(crs_api_http_requests_total{route="applications_submit",code=~"5.."}[30m])) or vector(0)) / sum(rate(crs_api_http_requests_total{route="applications_submit"}[30m]))
+        - record: slo:api_availability:error_ratio_rate1h
+          expr: (sum(rate(crs_api_http_requests_total{route="applications_submit",code=~"5.."}[1h])) or vector(0)) / sum(rate(crs_api_http_requests_total{route="applications_submit"}[1h]))
+        - record: slo:api_availability:error_ratio_rate6h
+          expr: (sum(rate(crs_api_http_requests_total{route="applications_submit",code=~"5.."}[6h])) or vector(0)) / sum(rate(crs_api_http_requests_total{route="applications_submit"}[6h]))
+        - record: slo:api_availability:error_ratio_rate28d
+          expr: (sum(rate(crs_api_http_requests_total{route="applications_submit",code=~"5.."}[28d])) or vector(0)) / sum(rate(crs_api_http_requests_total{route="applications_submit"}[28d]))
+        - record: slo:api_availability:error_budget_remaining
+          expr: 1 - (slo:api_availability:error_ratio_rate28d / 0.005)
+    - name: crs-slo-api-availability-burn
+      rules:
+        - alert: SloApiAvailabilityBurnFast
+          expr: slo:api_availability:error_ratio_rate1h > 0.072 and slo:api_availability:error_ratio_rate5m > 0.072
+          for: 2m
+          labels: {severity: critical, owner: platform, tier: "1", slo: api_availability}
+          annotations:
+            runbook_url: https://github.com/ngnquanq/credit-risk-ml-system/blob/master/docs/runbooks/api-5xx-burn.md
+            summary: "API availability burns the 28 day error budget at 14.4x or faster (1h and 5m windows)"
+            description: "Error ratio is above 0.072 (14.4 times the 0.005 budget) over 1h and 5m. Policy: docs/runbooks/slo.md."
+        - alert: SloApiAvailabilityBurnSlow
+          expr: slo:api_availability:error_ratio_rate6h > 0.03 and slo:api_availability:error_ratio_rate30m > 0.03
+          for: 2m
+          labels: {severity: warning, owner: platform, tier: "2", slo: api_availability}
+          annotations:
+            runbook_url: https://github.com/ngnquanq/credit-risk-ml-system/blob/master/docs/runbooks/api-5xx-burn.md
+            summary: "API availability burns the 28 day error budget at 6x or faster (6h and 30m windows)"
+            description: "Error ratio is above 0.03 (6 times the 0.005 budget) over 6h and 30m. Policy: docs/runbooks/slo.md."
+    # Submit-to-decision latency (15 s): target 95% (proposed). NOT YET EMITTED: crs_submit_to_decision_seconds histogram (needs a loan-api or decision-recorder instrument).
+    - name: crs-slo-decision-latency-recording
+      rules:
+        - record: slo:decision_latency:error_ratio_rate5m
+          expr: (sum(rate(crs_submit_to_decision_seconds_count[5m])) - sum(rate(crs_submit_to_decision_seconds_bucket{le="15"}[5m]))) / sum(rate(crs_submit_to_decision_seconds_count[5m]))
+        - record: slo:decision_latency:error_ratio_rate30m
+          expr: (sum(rate(crs_submit_to_decision_seconds_count[30m])) - sum(rate(crs_submit_to_decision_seconds_bucket{le="15"}[30m]))) / sum(rate(crs_submit_to_decision_seconds_count[30m]))
+        - record: slo:decision_latency:error_ratio_rate1h
+          expr: (sum(rate(crs_submit_to_decision_seconds_count[1h])) - sum(rate(crs_submit_to_decision_seconds_bucket{le="15"}[1h]))) / sum(rate(crs_submit_to_decision_seconds_count[1h]))
+        - record: slo:decision_latency:error_ratio_rate6h
+          expr: (sum(rate(crs_submit_to_decision_seconds_count[6h])) - sum(rate(crs_submit_to_decision_seconds_bucket{le="15"}[6h]))) / sum(rate(crs_submit_to_decision_seconds_count[6h]))
+        - record: slo:decision_latency:error_ratio_rate28d
+          expr: (sum(rate(crs_submit_to_decision_seconds_count[28d])) - sum(rate(crs_submit_to_decision_seconds_bucket{le="15"}[28d]))) / sum(rate(crs_submit_to_decision_seconds_count[28d]))
+        - record: slo:decision_latency:error_budget_remaining
+          expr: 1 - (slo:decision_latency:error_ratio_rate28d / 0.05)
+    - name: crs-slo-decision-latency-burn
+      rules:
+        - alert: SloDecisionLatencyBurnFast
+          expr: slo:decision_latency:error_ratio_rate1h > 0.72 and slo:decision_latency:error_ratio_rate5m > 0.72
+          for: 2m
+          labels: {severity: critical, owner: platform, tier: "1", slo: decision_latency}
+          annotations:
+            runbook_url: https://github.com/ngnquanq/credit-risk-ml-system/blob/master/docs/runbooks/decision-latency-burn.md
+            summary: "Submit-to-decision latency (15 s) burns the 28 day error budget at 14.4x or faster (1h and 5m windows)"
+            description: "Error ratio is above 0.72 (14.4 times the 0.05 budget) over 1h and 5m. Policy: docs/runbooks/slo.md."
+        - alert: SloDecisionLatencyBurnSlow
+          expr: slo:decision_latency:error_ratio_rate6h > 0.3 and slo:decision_latency:error_ratio_rate30m > 0.3
+          for: 2m
+          labels: {severity: warning, owner: platform, tier: "2", slo: decision_latency}
+          annotations:
+            runbook_url: https://github.com/ngnquanq/credit-risk-ml-system/blob/master/docs/runbooks/decision-latency-burn.md
+            summary: "Submit-to-decision latency (15 s) burns the 28 day error budget at 6x or faster (6h and 30m windows)"
+            description: "Error ratio is above 0.3 (6 times the 0.05 budget) over 6h and 30m. Policy: docs/runbooks/slo.md."
+    # Decision completeness: target 99% (proposed). Emitted today by services/scoring/metrics.py. Interim SLI: decided / (decided + unavailable); invalid requests are client errors and excluded.
+    - name: crs-slo-decision-completeness-recording
+      rules:
+        - record: slo:decision_completeness:error_ratio_rate5m
+          expr: (sum(rate(scoring_requests_total{outcome="unavailable"}[5m])) or vector(0)) / sum(rate(scoring_requests_total{outcome=~"decided|unavailable"}[5m]))
+        - record: slo:decision_completeness:error_ratio_rate30m
+          expr: (sum(rate(scoring_requests_total{outcome="unavailable"}[30m])) or vector(0)) / sum(rate(scoring_requests_total{outcome=~"decided|unavailable"}[30m]))
+        - record: slo:decision_completeness:error_ratio_rate1h
+          expr: (sum(rate(scoring_requests_total{outcome="unavailable"}[1h])) or vector(0)) / sum(rate(scoring_requests_total{outcome=~"decided|unavailable"}[1h]))
+        - record: slo:decision_completeness:error_ratio_rate6h
+          expr: (sum(rate(scoring_requests_total{outcome="unavailable"}[6h])) or vector(0)) / sum(rate(scoring_requests_total{outcome=~"decided|unavailable"}[6h]))
+        - record: slo:decision_completeness:error_ratio_rate28d
+          expr: (sum(rate(scoring_requests_total{outcome="unavailable"}[28d])) or vector(0)) / sum(rate(scoring_requests_total{outcome=~"decided|unavailable"}[28d]))
+        - record: slo:decision_completeness:error_budget_remaining
+          expr: 1 - (slo:decision_completeness:error_ratio_rate28d / 0.01)
+    - name: crs-slo-decision-completeness-burn
+      rules:
+        - alert: SloDecisionCompletenessBurnFast
+          expr: slo:decision_completeness:error_ratio_rate1h > 0.144 and slo:decision_completeness:error_ratio_rate5m > 0.144
+          for: 2m
+          labels: {severity: critical, owner: model, tier: "1", slo: decision_completeness}
+          annotations:
+            runbook_url: https://github.com/ngnquanq/credit-risk-ml-system/blob/master/docs/runbooks/scoring-down.md
+            summary: "Decision completeness burns the 28 day error budget at 14.4x or faster (1h and 5m windows)"
+            description: "Error ratio is above 0.144 (14.4 times the 0.01 budget) over 1h and 5m. Policy: docs/runbooks/slo.md."
+        - alert: SloDecisionCompletenessBurnSlow
+          expr: slo:decision_completeness:error_ratio_rate6h > 0.06 and slo:decision_completeness:error_ratio_rate30m > 0.06
+          for: 2m
+          labels: {severity: warning, owner: model, tier: "2", slo: decision_completeness}
+          annotations:
+            runbook_url: https://github.com/ngnquanq/credit-risk-ml-system/blob/master/docs/runbooks/scoring-down.md
+            summary: "Decision completeness burns the 28 day error budget at 6x or faster (6h and 30m windows)"
+            description: "Error ratio is above 0.06 (6 times the 0.01 budget) over 6h and 30m. Policy: docs/runbooks/slo.md."

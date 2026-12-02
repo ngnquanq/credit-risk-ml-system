@@ -1,0 +1,47 @@
+# Model and data signals that page an owner. Each alert links a runbook with immediate steps. Metric status:
+#   FeatureCoverageDrop   scoring_feature_missing_total and scoring_requests_total, emitted today (services/scoring/metrics.py)
+#   OverrideCeilingBreach model_monitoring_override_direction and model_monitoring_overrides, emitted today (monitoring job via Pushgateway)
+#   ThinFileShareSpike    crs_decisions_total{reason}, NOT YET EMITTED (bureau-seam work); the rule stays silent until it is
+# Thresholds are proposed starting values, not derived from a source; see docs/runbooks/slo.md.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: crs-model-signals
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+    app.kubernetes.io/part-of: credit-risk-ml-system
+spec:
+  groups:
+    - name: crs-model-signals
+      rules:
+        - alert: FeatureCoverageDrop
+          expr: |
+            (sum(rate(scoring_feature_missing_total[30m])) / sum(rate(scoring_requests_total{outcome="decided"}[30m])) > 2)
+            and (sum(rate(scoring_requests_total{outcome="decided"}[30m])) > 0)
+          for: 15m
+          labels: {severity: warning, owner: data, tier: "2"}
+          annotations:
+            runbook_url: https://github.com/ngnquanq/credit-risk-ml-system/blob/master/docs/runbooks/feature-coverage-drop.md
+            summary: "Decided applications miss more than 2 model inputs on average"
+            description: "Online feature values are missing at scoring time (value {{ $value }} inputs per decided request). Compare with the offline store before trusting scores."
+        - alert: ThinFileShareSpike
+          expr: |
+            (sum(increase(crs_decisions_total{reason="thin_file"}[1h])) / sum(increase(crs_decisions_total[1h])) > 0.3)
+            and (sum(increase(crs_decisions_total[1h])) >= 50)
+          for: 15m
+          labels: {severity: warning, owner: data, tier: "2"}
+          annotations:
+            runbook_url: https://github.com/ngnquanq/credit-risk-ml-system/blob/master/docs/runbooks/thin-file-spike.md
+            summary: "More than 30 percent of decisions in the last hour were thin-file"
+            description: "Share {{ $value }}. Check the bureau feed before the model. Depends on crs_decisions_total, not yet emitted."
+        - alert: OverrideCeilingBreach
+          expr: |
+            (model_monitoring_override_direction{job="model_monitoring",direction="toward_approval"} / model_monitoring_overrides{job="model_monitoring"} > 0.05)
+            and (model_monitoring_overrides{job="model_monitoring"} >= 20)
+          for: 30m
+          labels: {severity: warning, owner: model, tier: "2"}
+          annotations:
+            runbook_url: https://github.com/ngnquanq/credit-risk-ml-system/blob/master/docs/runbooks/override-ceiling.md
+            summary: "Low-side overrides exceed 5 percent of reviewed applications for {{ $labels.model_version }}"
+            description: "Share {{ $value }}. Siddiqi policy ceiling for low-side overrides is 5 percent; at least 20 reviews are required before this fires."

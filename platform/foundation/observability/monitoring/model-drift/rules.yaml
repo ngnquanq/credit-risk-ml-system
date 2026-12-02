@@ -10,16 +10,18 @@ spec:
         - alert: ModelMonitoringReportStale
           expr: (time() - push_time_seconds{job="model_monitoring"} > 108000) or absent(push_time_seconds{job="model_monitoring"})
           for: 30m
-          labels: {severity: warning}
+          labels: {severity: warning, owner: data, tier: "3"}
           annotations:
+            runbook_url: https://github.com/ngnquanq/credit-risk-ml-system/blob/master/docs/runbooks/monitoring-stale.md
             summary: No recent successful model monitoring push
         - alert: ModelMonitoringDrift
           expr: |
             (model_monitoring_status{job="model_monitoring",kind="overall"} == 2)
             and on(job) (time() - push_time_seconds{job="model_monitoring"} <= 108000)
           for: 5m
-          labels: {severity: warning}
+          labels: {severity: warning, owner: model, tier: "2"}
           annotations:
+            runbook_url: https://github.com/ngnquanq/credit-risk-ml-system/blob/master/docs/runbooks/score-psi-breach.md
             summary: "Model {{ $labels.model_version }} reached drift status"
         - alert: CreditRiskScoreDrift
           expr: |
@@ -27,8 +29,11 @@ spec:
             and on(model_version) (model_monitoring_score_psi_events{job="model_monitoring"} >= 100)
           for: 5m
           labels:
+            owner: model
+            tier: "2"
             severity: warning
             retraining_candidate: "true"
           annotations:
+            runbook_url: https://github.com/ngnquanq/credit-risk-ml-system/blob/master/docs/runbooks/score-psi-breach.md
             summary: "Champion {{ $labels.model_version }} score drift requires retraining evaluation"
             description: "PSI is {{ $value }} with at least 100 scored events; the Airflow gate verifies two reports and labeled snapshot quality before candidate training."

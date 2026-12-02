@@ -5,6 +5,8 @@ namespace: monitoring
 resources:
   - dlq-alerts.yaml
   - credit-workflows.yaml
+  - slo.yaml
+  - model-signals.yaml
 components:
   - ../../../../../contracts/topics
 replacements:

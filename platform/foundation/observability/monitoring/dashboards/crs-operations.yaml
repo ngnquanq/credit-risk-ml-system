@@ -202,6 +202,84 @@ data:
               "refId": "A"
             }
           ]
+        },
+        {
+          "id": 7,
+          "title": "SLO error budget remaining (28 days, proposed targets)",
+          "description": "1 is a full budget, 0 is spent, below 0 is overspent. Policy and owners: docs/runbooks/slo.md. API availability and latency show no data until their metrics are emitted.",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 24,
+            "w": 12,
+            "h": 8
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit"
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "expr": "slo:api_availability:error_budget_remaining",
+              "legendFormat": "api_availability",
+              "refId": "A"
+            },
+            {
+              "expr": "slo:decision_latency:error_budget_remaining",
+              "legendFormat": "decision_latency",
+              "refId": "B"
+            },
+            {
+              "expr": "slo:decision_completeness:error_budget_remaining",
+              "legendFormat": "decision_completeness",
+              "refId": "C"
+            }
+          ]
+        },
+        {
+          "id": 8,
+          "title": "SLO burn rate (1h window)",
+          "description": "Error ratio divided by the budget. 14.4 over both 1h and 5m pages, 6 over both 6h and 30m opens a ticket.",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 24,
+            "w": 12,
+            "h": 8
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "none"
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "expr": "slo:api_availability:error_ratio_rate1h / 0.005",
+              "legendFormat": "api_availability",
+              "refId": "A"
+            },
+            {
+              "expr": "slo:decision_latency:error_ratio_rate1h / 0.05",
+              "legendFormat": "decision_latency",
+              "refId": "B"
+            },
+            {
+              "expr": "slo:decision_completeness:error_ratio_rate1h / 0.01",
+              "legendFormat": "decision_completeness",
+              "refId": "C"
+            }
+          ]
         }
       ]
     }

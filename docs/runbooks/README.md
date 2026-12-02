@@ -9,5 +9,15 @@ One page per failure mode in [E15 §5](../03-handoff/E15-resilience-failover.md#
 | [Database failover](db-failover.md) | CloudNativePG primary changed, API 5xx spike |
 | [Keycloak down](keycloak-down.md) | Sign-in errors, `/health/ready` failing |
 | [Re-drive a dead-letter queue](dlq-redrive.md) | `hc.decisions.dlq` or `hc.scoring.dlq` not empty after an incident |
+| [SLOs and error budget](slo.md) | Targets, burn-rate alerts, alert ownership, what stops when the budget is spent |
+| [API 5xx burn](api-5xx-burn.md) | `SloApiAvailabilityBurn*` |
+| [Decision latency burn](decision-latency-burn.md) | `SloDecisionLatencyBurn*`, `CreditPortalProbeLate` |
+| [Portal probe failed](portal-probe-failed.md) | `CreditPortalProbeLate`, `CreditPortalProbeSubmitFailed` |
+| [Score PSI breach](score-psi-breach.md) | `CreditRiskScoreDrift`, `ModelMonitoringDrift` |
+| [Feature coverage drop](feature-coverage-drop.md) | `FeatureCoverageDrop`, `FeatureReadinessTimeouts` |
+| [Thin-file spike](thin-file-spike.md) | `ThinFileShareSpike` |
+| [Override ceiling](override-ceiling.md) | `OverrideCeilingBreach` |
+| [Warehouse publish stale](warehouse-publish-stale.md) | `CreditWarehousePublishStale` |
+| [Monitoring stale](monitoring-stale.md) | `ModelMonitoringReportStale`, `KafkaExporterDown` |
 
 Drills: `make chaos-drill TARGET=…` and `make restore-drill` write reports to `reports/drills/`, which the [release checklist](../release/checklist.md) links.

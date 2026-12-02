@@ -10,28 +10,32 @@ spec:
         - alert: CreditScoringUnavailable
           expr: sum(increase(scoring_unavailable_decisions_total[15m])) >= 3
           for: 2m
-          labels: {severity: warning, owner: model-serving}
+          labels: {severity: warning, owner: model, tier: "1"}
           annotations:
+            runbook_url: https://github.com/ngnquanq/credit-risk-ml-system/blob/master/docs/runbooks/scoring-down.md
             summary: Three or more scoring requests went to fallback in 15 minutes
             action: Open Credit decisions · Operations and inspect scoring unavailability by cause.
         - alert: CreditPortalProbeLate
           expr: (crs_portal_probe_within_15s == 0) and (time() - crs_portal_probe_timestamp_seconds < 3600)
           for: 1m
-          labels: {severity: warning, owner: platform-oncall}
+          labels: {severity: warning, owner: platform, tier: "2"}
           annotations:
+            runbook_url: https://github.com/ngnquanq/credit-risk-ml-system/blob/master/docs/runbooks/portal-probe-failed.md
             summary: The latest browser probe missed the 15 second disposition target
             action: Check Kafka consumer lag and use the probe application ID in Kibana.
         - alert: CreditPortalProbeSubmitFailed
           expr: (crs_portal_probe_submission_ok == 0) and (time() - crs_portal_probe_timestamp_seconds < 3600)
           for: 1m
-          labels: {severity: warning, owner: platform-oncall}
+          labels: {severity: warning, owner: platform, tier: "2"}
           annotations:
+            runbook_url: https://github.com/ngnquanq/credit-risk-ml-system/blob/master/docs/runbooks/portal-probe-failed.md
             summary: The synthetic browser journey failed before a submission was accepted
             action: Check the probe stage, portal authentication and direct document upload before investigating scoring.
         - alert: CreditWarehousePublishStale
           expr: time() - crs_warehouse_last_publish_timestamp_seconds > 108000
           for: 10m
-          labels: {severity: warning, owner: data-platform}
+          labels: {severity: warning, owner: data, tier: "3"}
           annotations:
+            runbook_url: https://github.com/ngnquanq/credit-risk-ml-system/blob/master/docs/runbooks/warehouse-publish-stale.md
             summary: The last successful warehouse publish is older than 30 hours
             action: Open refresh_credit_warehouse and inspect the last manifest and dbt results.
