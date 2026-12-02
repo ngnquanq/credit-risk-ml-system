@@ -32,7 +32,7 @@ fi
 hash="$(printf '%s' "$CRS_CLICKHOUSE_PASSWORD" | sha256sum | cut -d ' ' -f1)"
 grants=""
 granted=()
-for t in mart_status_history_daily mart_review_outcomes_daily mart_decision_reporting_daily mart_decision_mix_daily mart_final_score_daily \
+for t in mart_status_history_daily mart_review_outcomes_daily mart_challenger_swap_daily mart_challenger_agreement_daily mart_decision_reporting_daily mart_decision_mix_daily mart_final_score_daily \
          mart_override_matrix_daily mart_reason_codes_daily; do
   grants+="<query>GRANT SELECT ON application_mart.$t</query>"
   granted+=("application_mart.$t")

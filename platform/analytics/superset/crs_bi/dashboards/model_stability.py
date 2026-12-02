@@ -3,7 +3,7 @@
 from functools import partial
 
 from .. import palette
-from ..spec import (LAST_30_DAYS, Chart, Dashboard, Markdown, NativeFilter, bar, annotation, fill, kpi, metric, table,
+from ..spec import (LAST_30_DAYS, Chart, Dashboard, Markdown, NativeFilter, S, bar, annotation, fill, kpi, metric, table,
                     timeseries, value_line)
 
 KEY = "model_stability"
@@ -80,13 +80,32 @@ CARDS = [
         value_line("AUC {{auc}}", "Gini {{gini}} · KS {{ks}} · {{formatNumber n}} applications"),
         [metric("auc", "ROUND(AVG(auc), 3)"), metric("gini", "ROUND(AVG(gini), 3)"), metric("ks", "ROUND(AVG(ks), 3)"),
          metric("n", "MAX(applications)")]), 3, 40),
+
+    # Champion against challenger on the same applications. Shadow only: the champion decided every case, so swap-in
+    # outcomes are never observed; this compares decisions and rank order, not performance (Siddiqi ch. 10, 12).
+    C("swap_set", "Champion against challenger: swap set (shadow)", "mart_challenger_swap_daily", "table", table(
+        ["champion_decision", "challenger_decision", "swap_class"],
+        [metric("Applications", S("applications")),
+         metric("Share (%)", "ROUND(100.0 * SUM(applications) / nullIf(SUM(SUM(applications)) OVER (), 0), 1)")],
+        sort_metric=metric("Applications", S("applications")),
+        formats={"Applications": ",d", "Share (%)": ",.1f"},
+        cond=[fill("swap_class", "==", "swap_in", "#FDECEE"), fill("swap_class", "==", "swap_out", "#FEF3E2")]), 7, 34),
+    C("agreement", "Challenger agreement", "mart_challenger_agreement_daily", "handlebars", kpi(
+        "Challenger agreement",
+        "{{#if pairs}}" + value_line("{{same}}%", "same decision on {{formatNumber pairs}} shared applications · "
+                                     "rank correlation {{rho}} · mean score gap {{gap}}")
+        + "{{else}}" + value_line("None yet", "appears once a challenger scores in shadow") + "{{/if}}",
+        [metric("same", "ROUND(100.0 * SUM(same_decision) / nullIf(SUM(pairs), 0), 1)"),
+         metric("pairs", "SUM(pairs)"),
+         metric("rho", "ROUND(SUM(rank_correlation * pairs) / nullIf(SUM(pairs), 0), 3)"),
+         metric("gap", "ROUND(SUM(mean_abs_score_gap * pairs) / nullIf(SUM(pairs), 0), 3)")]), 5, 34),
 ]
 
 DASHBOARD = Dashboard(
     key=KEY, title="Model stability", slug="crs-model-stability", roles=ROLES,
     question="Do today's applicants still look like the population the model was built on?",
     rows=[
-        CARDS[0:4], [CARDS[4], CARDS[5]], [CARDS[6], CARDS[7], CARDS[8]],
+        CARDS[0:4], [CARDS[4], CARDS[5]], [CARDS[6], CARDS[7], CARDS[8]], [CARDS[9], CARDS[10]],
         [Markdown("footnote", '<p class="crs-note">Development population: the Kaggle holdout, not live loans. Live '
                               'bad rates, vintages and realised Gini need repayment outcomes, which this platform does '
                               'not have yet. Thresholds: PSI 0.10 investigate, 0.25 significant. When a characteristic '
@@ -96,6 +115,7 @@ DASHBOARD = Dashboard(
         NativeFilter("period", "Compare (UTC)", "time", default=LAST_30_DAYS),
         NativeFilter("model", "Model version", "select", "model_version",
                      ("model_monitoring_summary_daily", "model_stability_bins_daily", "model_feature_stability_daily",
-                      "model_dev_gains", "model_dev_summary")),
+                      "model_dev_gains", "model_dev_summary", "mart_challenger_swap_daily",
+                      "mart_challenger_agreement_daily")),
     ],
 )

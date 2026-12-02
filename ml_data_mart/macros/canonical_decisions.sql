@@ -17,7 +17,11 @@ SELECT
     arrayDistinct(reason_code_list) AS reason_codes,
     ifNull(application_ref, '') AS application_ref,
     ifNull(bureau_segment, 'unknown') AS bureau_segment,  -- no_hit | thin | thick (ADR-0024); unknown before 017
-    feature_coverage
+    feature_coverage,
+    shadow_model_version,  -- challenger scored in shadow on the same application (ADR-0018); never decides
+    shadow_score,
+    shadow_band,
+    shadow_error
 FROM (
     SELECT
         *,

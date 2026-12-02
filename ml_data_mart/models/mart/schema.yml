@@ -393,3 +393,81 @@ models:
     tests:
       - dbt_utils.unique_combination_of_columns:
           combination_of_columns: [decision_date, model_version, channel, model_lean, final_disposition]
+
+  - name: mart_challenger_swap_daily
+    description: "Champion against challenger on the same applications (shadow): swap-set 2x2 by day; aggregate only"
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: decision_date
+        data_type: Date
+        tests: [not_null]
+      - name: model_version
+        data_type: String
+        tests: [not_null]
+      - name: challenger_version
+        data_type: String
+        tests: [not_null]
+      - name: champion_decision
+        data_type: String
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['approve', 'review', 'reject']
+      - name: challenger_decision
+        data_type: String
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['approve', 'review', 'reject']
+      - name: swap_class
+        data_type: String
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['agree', 'swap_in', 'swap_out', 'other_disagreement']
+      - name: applications
+        data_type: UInt64
+        tests: [not_null]
+      - name: champion_score_sum
+        data_type: Float64
+        tests: [not_null]
+      - name: challenger_score_sum
+        data_type: Float64
+        tests: [not_null]
+    tests:
+      - dbt_utils.unique_combination_of_columns:
+          combination_of_columns: [decision_date, model_version, challenger_version, champion_decision, challenger_decision]
+
+  - name: mart_challenger_agreement_daily
+    description: "Daily champion/challenger agreement before outcomes: pairs, Spearman rank correlation, score gap"
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: decision_date
+        data_type: Date
+        tests: [not_null]
+      - name: model_version
+        data_type: String
+        tests: [not_null]
+      - name: challenger_version
+        data_type: String
+        tests: [not_null]
+      - name: pairs
+        data_type: UInt64
+        tests: [not_null]
+      - name: rank_correlation
+        data_type: Float64
+      - name: mean_abs_score_gap
+        data_type: Float64
+        tests: [not_null]
+      - name: same_decision
+        data_type: UInt64
+        tests: [not_null]
+    tests:
+      - dbt_utils.unique_combination_of_columns:
+          combination_of_columns: [decision_date, model_version, challenger_version]
+      - dbt_utils.expression_is_true:
+          expression: "same_decision <= pairs"

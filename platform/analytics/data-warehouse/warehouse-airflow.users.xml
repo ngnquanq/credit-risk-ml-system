@@ -20,6 +20,8 @@
         <query>GRANT CREATE TABLE, SELECT, INSERT, DROP TABLE, ALTER TABLE ON application_mart.mart_override_matrix_daily</query>
         <query>GRANT CREATE TABLE, SELECT, INSERT, DROP TABLE, ALTER TABLE ON application_mart.mart_reason_codes_daily</query>
         <query>GRANT CREATE TABLE, SELECT, INSERT, DROP TABLE, ALTER TABLE ON application_mart.mart_review_outcomes_daily</query>
+        <query>GRANT CREATE TABLE, SELECT, INSERT, DROP TABLE, ALTER TABLE ON application_mart.mart_challenger_swap_daily</query>
+        <query>GRANT CREATE TABLE, SELECT, INSERT, DROP TABLE, ALTER TABLE ON application_mart.mart_challenger_agreement_daily</query>
       </grants>
     </warehouse_airflow>
   </users>
