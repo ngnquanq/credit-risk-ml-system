@@ -5,7 +5,11 @@ from dataclasses import dataclass, field
 
 from . import palette
 
-NAMESPACE = uuid.UUID("5b0f6c1e-2f0e-5c1b-9a53-6d2f0c7e9a10")  # fixed: uuids derive from it and never change
+# Every Superset object id is uuid5(NAMESPACE, "<kind>:<key>"), so re-provisioning finds and updates the same object
+# instead of creating a duplicate. The namespace is derived from a readable name, not written out as a literal;
+# changing the name gives every object a new id (apply/ then adopts the existing objects by slug or name).
+NAMESPACE_NAME = "superset.bi.crs-lending"
+NAMESPACE = uuid.uuid5(uuid.NAMESPACE_DNS, NAMESPACE_NAME)
 
 
 def stable_uuid(kind, *parts):

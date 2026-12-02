@@ -107,3 +107,14 @@ def test_replacing_merge_tree_sources_are_read_with_final():
         for c in d.charts():
             for match in re.finditer(r"FROM model_monitoring\.(\w+)( FINAL)?", repr(c.params)):
                 assert match.group(2), f"{d.key}/{c.key}: {match.group(1)} without FINAL"
+
+
+def test_object_ids_derive_from_a_named_namespace_not_a_literal():
+    import re
+    import uuid
+
+    from crs_bi import spec
+
+    assert spec.NAMESPACE == uuid.uuid5(uuid.NAMESPACE_DNS, spec.NAMESPACE_NAME)
+    text = (ROOT / "platform/analytics/superset/crs_bi/spec.py").read_text()
+    assert not re.search(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", text)
