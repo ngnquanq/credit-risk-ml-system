@@ -1,0 +1,26 @@
+<clickhouse>
+  <users>
+    <warehouse_airflow>
+      <password_sha256_hex>@PASSWORD_SHA256@</password_sha256_hex>
+      <networks><ip>@CLIENT_NETWORK@</ip></networks>
+      <grants>
+        <query>GRANT CREATE DATABASE, CREATE TABLE, CREATE VIEW, SELECT, INSERT, DROP TABLE, DROP VIEW, ALTER TABLE ON application_dwh_stage_*.*</query>
+        <query>GRANT CREATE DATABASE, CREATE TABLE, CREATE VIEW, SELECT, INSERT, DROP TABLE, DROP VIEW, ALTER TABLE ON application_mart_v_*.*</query>
+        <query>GRANT CREATE DATABASE, CREATE TABLE, CREATE VIEW, SELECT, INSERT, DROP TABLE, DROP VIEW, ALTER TABLE ON application_mart_control.*</query>
+        <query>GRANT SELECT, INSERT ON application_dwh.application_status_log</query>
+        <query>GRANT CREATE TABLE, SELECT, INSERT, ALTER ADD COLUMN ON application_dwh.decision_reporting_feed</query>
+        <query>GRANT CREATE DATABASE, CREATE TABLE, SELECT, INSERT, DROP TABLE, ALTER TABLE ON application_mart_reporting_*.*</query>
+        <query>GRANT CREATE DATABASE ON application_mart.*</query>
+        <query>GRANT CREATE DATABASE, CREATE TABLE ON model_monitoring.*</query>
+        <query>GRANT SELECT ON model_monitoring.model_score_bin_edges</query>
+        <query>GRANT CREATE TABLE, SELECT, INSERT, DROP TABLE, ALTER TABLE ON application_mart.mart_status_history_daily</query>
+        <query>GRANT CREATE TABLE, SELECT, INSERT, DROP TABLE, ALTER TABLE ON application_mart.mart_decision_reporting_daily</query>
+        <query>GRANT CREATE TABLE, SELECT, INSERT, DROP TABLE, ALTER TABLE ON application_mart.mart_decision_mix_daily</query>
+        <query>GRANT CREATE TABLE, SELECT, INSERT, DROP TABLE, ALTER TABLE ON application_mart.mart_final_score_daily</query>
+        <query>GRANT CREATE TABLE, SELECT, INSERT, DROP TABLE, ALTER TABLE ON application_mart.mart_override_matrix_daily</query>
+        <query>GRANT CREATE TABLE, SELECT, INSERT, DROP TABLE, ALTER TABLE ON application_mart.mart_reason_codes_daily</query>
+        <query>GRANT CREATE TABLE, SELECT, INSERT, DROP TABLE, ALTER TABLE ON application_mart.mart_review_outcomes_daily</query>
+      </grants>
+    </warehouse_airflow>
+  </users>
+</clickhouse>

@@ -57,7 +57,7 @@ for _ in {1..60}; do
   have="$(printf 'user = "superset_bi:%s"\n' "$CRS_CLICKHOUSE_PASSWORD" |
     curl -fsS --config - --data-binary 'SHOW GRANTS' http://127.0.0.1:28123/ 2>/dev/null || true)"
   missing=0
-  for t in "${granted[@]}"; do grep -q "ON $t " <<<"$have " || missing=$((missing + 1)); done
+  for t in "${granted[@]}"; do grep -Fq "ON $t " <<<"$have " || missing=$((missing + 1)); done
   if [[ -n "$have" && "$missing" -eq 0 ]]; then
     ready=true
     break
@@ -109,6 +109,7 @@ fi
 
 docker rm -f crs-superset >/dev/null 2>&1 || true   # settings (auth mode, image) are baked at start
 docker run -d --name crs-superset --restart unless-stopped "${common[@]}" \
+  --health-cmd "curl -fsS http://127.0.0.1:18088/health" \
   --entrypoint /app/.venv/bin/gunicorn "$image" -b 127.0.0.1:18088 -w 2 \
   --timeout 90 'superset.app:create_app()'
 echo "Superset is up on 127.0.0.1:18088 (auth: $mode)"
