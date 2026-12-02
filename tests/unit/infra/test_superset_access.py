@@ -21,8 +21,8 @@ def test_role_to_dashboard_mapping():
 
 def test_keycloak_roles_map_to_superset_roles():
     m = access.KEYCLOAK_TO_SUPERSET
-    assert m == {"underwriter": ["CRS Ops"], "risk_manager": ["CRS Risk"], "model_owner": ["CRS Model"],
-                 "auditor": ["CRS Audit"], "admin": ["Admin"]}
+    assert m == {"underwriter": ["CRS Ops"], "senior_underwriter": ["CRS Ops"], "risk_manager": ["CRS Risk"],
+                 "model_owner": ["CRS Model"], "auditor": ["CRS Audit"], "admin": ["Admin"]}
     assert "loan_officer" not in m
 
 
