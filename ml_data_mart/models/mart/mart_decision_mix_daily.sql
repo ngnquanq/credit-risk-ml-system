@@ -17,7 +17,7 @@ SELECT
     countIf(recommendation = 'rejected') AS rejected,
     countIf(recommendation = 'manual_review') AS manual_review,
     countIf(feature_coverage IS NOT NULL) AS with_coverage,
-    sumIf(feature_coverage, feature_coverage IS NOT NULL) AS coverage_sum
+    sumIf(ifNull(feature_coverage, 0), feature_coverage IS NOT NULL) AS coverage_sum
 FROM ({{ canonical_decisions() }})
 WHERE record_kind = 'automated'
 GROUP BY decision_date, model_version, channel, bureau_segment

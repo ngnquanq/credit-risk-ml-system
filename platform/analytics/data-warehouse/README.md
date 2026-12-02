@@ -71,7 +71,7 @@ does not grant access to it, so the source/database owner must separately grant
 `SELECT` on that view to the read-only BI role. Keep this grant scoped to the
 view columns consumed by the sync; a table-level grant would also expose
 application keys, actor fields, and reason payloads from the view. The required
-column grant is:
+column grant is (each migration that appends a column to the view, 013, 014, 016 and 017, needs its column added here and granted; a column without the grant is not an error, the sync silently writes NULL for it because information_schema lists only the columns the role may read):
 
 ```sql
 GRANT SELECT (
@@ -80,7 +80,9 @@ GRANT SELECT (
   model_version, feature_set_sha256, policy_version, threshold,
   score_orientation, rollout_assignment, model_decided_at,
   shadow_model_version, shadow_score, shadow_band, shadow_threshold,
-  shadow_score_orientation, shadow_error, evidence_status
+  shadow_score_orientation, shadow_error, evidence_status,
+  channel, reason_code_list, primary_reason, application_ref,
+  approve_below, reject_above, bureau_segment, feature_coverage, missing_groups
 )
 ON public.decision_reporting_feed TO <read_only_bi_role>;
 ```

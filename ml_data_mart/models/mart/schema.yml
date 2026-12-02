@@ -229,7 +229,7 @@ models:
           - not_null
       - name: bureau_segment
         description: "no_hit | thin | thick from the decision's feature lookup (ADR-0024); unknown before migration 017"
-        data_type: String
+        data_type: LowCardinality(String)
         tests:
           - not_null
           - accepted_values:
@@ -431,10 +431,10 @@ models:
         data_type: UInt64
         tests: [not_null]
       - name: champion_score_sum
-        data_type: Float64
+        data_type: Nullable(Float64)
         tests: [not_null]
       - name: challenger_score_sum
-        data_type: Float64
+        data_type: Nullable(Float64)
         tests: [not_null]
     tests:
       - dbt_utils.unique_combination_of_columns:
@@ -459,9 +459,9 @@ models:
         data_type: UInt64
         tests: [not_null]
       - name: rank_correlation
-        data_type: Float64
+        data_type: Nullable(Float64)
       - name: mean_abs_score_gap
-        data_type: Float64
+        data_type: Nullable(Float64)
         tests: [not_null]
       - name: same_decision
         data_type: UInt64
