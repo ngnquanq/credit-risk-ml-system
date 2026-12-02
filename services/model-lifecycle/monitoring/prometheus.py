@@ -36,6 +36,8 @@ def render(report: Mapping[str, Any]) -> str:
     gauge("model_monitoring_shadow_band_agreement", "Share of events where shadow and champion chose the same band.", [({}, shadow.get("band_agreement_rate"))])
     gauge("model_monitoring_csi", "Characteristic stability index per model input.", [({"feature": r["feature"]}, r["csi"]) for r in csi.get("ranked", [])])
     gauge("model_monitoring_missing_rate", "Share of null values per model input in the monitored rows.", [({"feature": r["feature"]}, r["missing_rate"]) for r in csi.get("ranked", [])])
+    gauge("model_monitoring_expected_missing_rate", "Baseline null share for each monitored input.",
+          [({"feature": r["feature"]}, r.get("expected_missing_rate")) for r in csi.get("ranked", [])])
     quality = report.get("input_quality", {})
     gauge("model_monitoring_input_missing_rate", "Share of missing values per available model input.",
           [({"feature": feature}, result.get("missing_rate")) for feature, result in quality.get("features", {}).items()])

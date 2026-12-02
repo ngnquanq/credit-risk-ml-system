@@ -68,7 +68,17 @@ def test_two_fresh_reports_require_same_champion_minimum_rows_and_spacing():
         {"model_version": "v2", "window": {"from": "2026-11-29T01:00:00Z", "to": "2026-11-30T01:00:00Z"},
          "score_psi": {"psi": 0.9, "n": 200}},
     ]
+    for report in reports:
+        report["input_quality"] = {"status": "stable", "rows": report["score_psi"]["n"]}
+        report["csi"] = {"ranked": [{"missing_rate": 0.10, "expected_missing_rate": 0.10}]}
     assert len(confirmed_drift_reports(reports, model_version="v1", now=now)) == 2
+    for quality in (None, {"status": "investigate", "rows": 100}, {"status": "stable", "rows": 99}):
+        with pytest.raises(ValueError, match="healthy input"):
+            confirmed_drift_reports([reports[0], {**reports[1], "input_quality": quality}],
+                                    model_version="v1", now=now)
+    broken = {**reports[1], "csi": {"ranked": [{"missing_rate": 0.50, "expected_missing_rate": 0.10}]}}
+    with pytest.raises(ValueError, match="healthy input"):
+        confirmed_drift_reports([reports[0], broken], model_version="v1", now=now)
     with pytest.raises(ValueError):
         confirmed_drift_reports(reports[1:], model_version="v1", now=now)
     overlapping = [reports[0], {**reports[1], "window": {

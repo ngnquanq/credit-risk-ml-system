@@ -129,6 +129,25 @@ def confirmed_drift_reports(
             continue
         start = start.astimezone(timezone.utc)
         timestamp = timestamp.astimezone(timezone.utc)
+        quality = report.get("input_quality")
+        csi = report.get("csi")
+        if not isinstance(quality, Mapping) or not isinstance(csi, Mapping):
+            continue
+        if quality.get("status") != "stable" or not isinstance(quality.get("rows"), int) or quality["rows"] < count:
+            continue
+        ranked = csi.get("ranked")
+        if csi.get("unavailable_features") or not isinstance(ranked, list) or not ranked:
+            continue
+        try:
+            rates = [
+                (float(row["missing_rate"]), float(row["expected_missing_rate"]))
+                for row in ranked
+            ]
+        except (KeyError, TypeError, ValueError):
+            continue
+        if any(not (0 <= actual <= 1 and 0 <= expected <= 1) or actual - expected > 0.05
+               for actual, expected in rates):
+            continue
         if start >= timestamp:
             continue
         age = (current - timestamp).total_seconds()
@@ -140,7 +159,7 @@ def confirmed_drift_reports(
         for i, first in enumerate(eligible)
         for second in eligible[i + 1 :]
     ):
-        raise ValueError("score drift is not confirmed in two fresh, non-overlapping monitoring windows")
+        raise ValueError("score drift is not confirmed in two fresh, non-overlapping monitoring windows with healthy input evidence")
     return [(end, value) for _start, end, value in eligible]
 
 

@@ -27,6 +27,7 @@ spec:
           expr: |
             (model_monitoring_score_psi{job="model_monitoring"} >= 0.25)
             and on(model_version) (model_monitoring_score_psi_events{job="model_monitoring"} >= 100)
+            and on(job) (time() - push_time_seconds{job="model_monitoring"} <= 108000)
           for: 5m
           labels:
             owner: model
@@ -37,3 +38,24 @@ spec:
             runbook_url: https://github.com/ngnquanq/credit-risk-ml-system/blob/master/docs/runbooks/score-psi-breach.md
             summary: "Champion {{ $labels.model_version }} score drift requires retraining evaluation"
             description: "PSI is {{ $value }} with at least 100 scored events; the Airflow gate verifies two reports and labeled snapshot quality before candidate training."
+        - alert: CreditRiskFeatureDrift
+          expr: |
+            (model_monitoring_csi{job="model_monitoring"} >= 0.25)
+            and on(job) (time() - push_time_seconds{job="model_monitoring"} <= 108000)
+          for: 5m
+          labels: {severity: warning, owner: model, tier: "2"}
+          annotations:
+            runbook_url: https://github.com/ngnquanq/credit-risk-ml-system/blob/master/docs/runbooks/score-psi-breach.md
+            summary: "Feature {{ $labels.feature }} drifted for model {{ $labels.model_version }}"
+        - alert: CreditRiskInputQuality
+          expr: |
+            (
+              (model_monitoring_status{job="model_monitoring",kind="input_quality"} >= 1)
+              or ((model_monitoring_missing_rate{job="model_monitoring"} - model_monitoring_expected_missing_rate{job="model_monitoring"}) > 0.05)
+            )
+            and on(job) (time() - push_time_seconds{job="model_monitoring"} <= 108000)
+          for: 5m
+          labels: {severity: warning, owner: data, tier: "2"}
+          annotations:
+            runbook_url: https://github.com/ngnquanq/credit-risk-ml-system/blob/master/docs/runbooks/feature-coverage-drop.md
+            summary: "Model {{ $labels.model_version }} has an input quality finding"
