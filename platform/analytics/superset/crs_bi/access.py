@@ -9,6 +9,7 @@ from .dashboards import ALL
 
 KEYCLOAK_TO_SUPERSET = {
     "underwriter": ["CRS Ops"],
+    "senior_underwriter": ["CRS Ops"],  # overrides (ADR-0025); sees what underwriters see
     "risk_manager": ["CRS Risk"],
     "model_owner": ["CRS Model"],
     "auditor": ["CRS Audit"],

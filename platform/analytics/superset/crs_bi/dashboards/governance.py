@@ -2,7 +2,7 @@
 
 from functools import partial
 
-from ..spec import LAST_30_DAYS, Chart, Dashboard, Markdown, NativeFilter, fill, kpi, metric, ratio, table, value_line
+from ..spec import LAST_30_DAYS, Chart, Dashboard, Markdown, NativeFilter, fill, kpi, metric, ratio, table, value_line, where
 
 KEY = "governance"
 C = partial(Chart, dashboard=KEY)
@@ -55,6 +55,23 @@ CARDS = [
               fill("kind", "==", "high_side_override", "#FEF3E2")]), 12, 36),
 ]
 
+POLICY_RATES = {name: ".1%" for name in ("approve_rate", "bad_rate_approved", "refer_rate")}
+POLICY_CARDS = [
+    C("policy_versions", "Versioned cutoff policy", "policy_versions", "table", table(
+        [], [], raw_columns=["policy_version", "approve_below", "reject_above", "effective_from", "signed_off_by",
+                             "is_signed"], order_by='["effective_from", false]'), 12, 27),
+    C("policy_recommendation", "Holdout strategy anchors", "policy_recommendation", "table", table(
+        [], [], raw_columns=["model_version", "anchor", "approve_below", "reject_above", "approve_rate",
+                             "bad_rate_approved", "refer_rate"], formats=POLICY_RATES), 12, 30),
+    C("policy_strategy_curve", "Cutoff trade-offs on the labelled holdout", "policy_strategy_curve", "table", table(
+        [], [], raw_columns=["model_version", "cutoff", "approve_rate", "bad_rate_approved", "refer_rate"],
+        order_by='["cutoff", true]', formats=POLICY_RATES, page=10), 12, 40),
+    C("monthly_overrides", "Overrides by reason and reviewer role", "override_log", "table", {
+        **table(["kind", "reason_code", "decided_by_role"], [metric("Overrides", "COUNT(*)")]),
+        "adhoc_filters": [where("kind IN ('low_side_override', 'high_side_override')")],
+    }, 12, 30),
+]
+
 PENDING = Markdown(
     "pending", '<div class="crs-kpi"><div class="crs-kpi-label">Audit hash chain</div>'
                '<div class="crs-kpi-value">Staff portal</div>'
@@ -66,6 +83,7 @@ DASHBOARD = Dashboard(
     question="Which model and policy made each decision, who approved them, and is the evidence complete?",
     rows=[
         [*CARDS[0:4], PENDING], [CARDS[4]], [CARDS[5], CARDS[6]], [CARDS[7]],
+        *[[card] for card in POLICY_CARDS],
         [Markdown("footnote", '<p class="crs-note">No applicant names, ID numbers or contact data. Parity gap: largest '
                               'difference between training and serving on the golden set (limit 1e-5). The full trace '
                               'of one application, with the people involved, stays in the staff portal audit view.'
@@ -74,6 +92,7 @@ DASHBOARD = Dashboard(
     filters=[
         NativeFilter("period", "Period (UTC)", "time", default=LAST_30_DAYS),
         NativeFilter("model", "Model version", "select", "model_version",
-                     ("model_versions", "sign_offs", "mart_override_matrix_daily")),
+                     ("model_versions", "sign_offs", "mart_override_matrix_daily",
+                      "policy_strategy_curve", "policy_recommendation")),
     ],
 )
