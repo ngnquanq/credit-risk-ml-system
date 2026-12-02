@@ -4,6 +4,7 @@ namespace: api-gateway
 resources:
   - serviceaccounts.yaml
   - 09-decision-recorder.yaml
+  - 10-monitoring.yaml
 components:
   - ../../../../platform/config/endpoints
   - ../../../../platform/config/images

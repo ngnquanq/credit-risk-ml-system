@@ -16,6 +16,9 @@ clickhouse-connect==0.7.19
 # Logging
 loguru==0.7.2
 
+# Metrics (/metrics, crs_api_http_requests_total)
+prometheus-client==0.24.1
+
 # Object Storage (MinIO)
 minio==7.2.0
 

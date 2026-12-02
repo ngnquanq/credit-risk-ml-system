@@ -2,6 +2,7 @@
   "components": {
     "schemas": {
       "ApplicantIn": {
+        "additionalProperties": false,
         "description": "Identity of the applicant (ADR-0014): stored encrypted, apart from the loan data.",
         "properties": {
           "citizen_id": {
@@ -30,6 +31,7 @@
         "type": "object"
       },
       "ApplicationSubmission": {
+        "additionalProperties": false,
         "description": "POST /api/v1/applications. The customer key is resolved by the API from the citizen ID.",
         "example": {
           "amt_annuity": 2035832,
@@ -57,6 +59,7 @@
             "anyOf": [
               {
                 "exclusiveMinimum": 0.0,
+                "maximum": 100000000000.0,
                 "type": "number"
               },
               {
@@ -69,12 +72,14 @@
           "amt_credit": {
             "description": "Requested credit amount",
             "exclusiveMinimum": 0.0,
+            "maximum": 100000000000.0,
             "title": "Amt Credit",
             "type": "number"
           },
           "amt_goods_price": {
             "anyOf": [
               {
+                "maximum": 100000000000.0,
                 "minimum": 0.0,
                 "type": "number"
               },
@@ -89,6 +94,7 @@
           "amt_income_total": {
             "description": "Total annual income",
             "exclusiveMinimum": 0.0,
+            "maximum": 1000000000000.0,
             "title": "Amt Income Total",
             "type": "number"
           },
@@ -110,6 +116,7 @@
           "cnt_children": {
             "default": 0,
             "description": "Number of children",
+            "maximum": 20.0,
             "minimum": 0.0,
             "title": "Cnt Children",
             "type": "integer"
@@ -233,6 +240,8 @@
           "occupation_type": {
             "anyOf": [
               {
+                "maxLength": 100,
+                "minLength": 1,
                 "type": "string"
               },
               {
@@ -245,6 +254,8 @@
           "organization_type": {
             "anyOf": [
               {
+                "maxLength": 100,
+                "minLength": 1,
                 "type": "string"
               },
               {
@@ -257,6 +268,7 @@
           "own_car_age": {
             "anyOf": [
               {
+                "maximum": 80.0,
                 "minimum": 0.0,
                 "type": "integer"
               },
@@ -420,7 +432,7 @@
       "HousingType": {
         "enum": [
           "House / apartment",
-          "Renting",
+          "Rented apartment",
           "With parents",
           "Municipal apartment",
           "Office apartment",
@@ -435,7 +447,9 @@
           "Commercial associate",
           "Pensioner",
           "State servant",
-          "Businessman"
+          "Businessman",
+          "Student",
+          "Maternity leave"
         ],
         "title": "IncomeType",
         "type": "string"
@@ -1955,6 +1969,118 @@
           }
         },
         "summary": "List Reviews",
+        "tags": [
+          "Reviews"
+        ]
+      }
+    },
+    "/api/v1/reviews/{application_id}/claim": {
+      "delete": {
+        "description": "Release the caller's review lease.",
+        "operationId": "release_review_api_v1_reviews__application_id__claim_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "application_id",
+            "required": true,
+            "schema": {
+              "title": "Application Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Release Review",
+        "tags": [
+          "Reviews"
+        ]
+      },
+      "post": {
+        "description": "Claim or renew an exclusive 15-minute review lease.",
+        "operationId": "claim_review_api_v1_reviews__application_id__claim_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "application_id",
+            "required": true,
+            "schema": {
+              "title": "Application Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Claim Review",
         "tags": [
           "Reviews"
         ]

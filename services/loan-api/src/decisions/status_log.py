@@ -59,6 +59,10 @@ class StatusLogWriter(Protocol):
         """Latest approved / rejected / manual_review status of the application (a person's decision counts), or None."""
         ...
 
+    def seconds_since_submission(self, sk_id_curr: str) -> float | None:
+        """Seconds from the application's submission to now (the SLO's submit-to-decision time), or None when unknown."""
+        ...
+
 
 _DISPOSITIONS = frozenset({"approved", "rejected", "manual_review"})
 
@@ -81,6 +85,9 @@ class InMemoryStatusLogWriter:
     def latest_disposition(self, sk_id_curr: str) -> str | None:
         found = [r.status for r in self.rows if r.sk_id_curr == sk_id_curr and r.status in _DISPOSITIONS]
         return found[-1] if found else None
+
+    def seconds_since_submission(self, sk_id_curr: str) -> float | None:
+        return None
 
     def insert_once(self, row: StatusRow) -> RecordResult:
         if self.known_applications is not None and row.sk_id_curr not in self.known_applications:
@@ -111,8 +118,23 @@ class PostgresStatusLogWriter:
         "AND status IN ('approved', 'rejected', 'manual_review') ORDER BY created_at DESC, id DESC LIMIT 1"
     )
 
+    # created_at and now() are both read in the database's own clock and time zone.
+    _SECONDS_SINCE_SUBMISSION = (
+        "SELECT EXTRACT(EPOCH FROM (LOCALTIMESTAMP - created_at)) FROM loan_applications WHERE sk_id_curr = %s"
+    )
+
     def __init__(self, connect):
         self._connect = connect
+
+    def seconds_since_submission(self, sk_id_curr: str) -> float | None:
+        conn = self._connect()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(self._SECONDS_SINCE_SUBMISSION, (sk_id_curr,))
+                found = cur.fetchone()
+            return float(found[0]) if found and found[0] is not None else None
+        finally:
+            conn.close()
 
     def automated_status(self, sk_id_curr: str) -> str | None:
         conn = self._connect()

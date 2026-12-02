@@ -1,6 +1,6 @@
 # SLO recording rules and multi-window burn-rate alerts (Google SRE Workbook ch. 2 and 5). Targets are PROPOSED, see
-# docs/runbooks/slo.md. The window is 28 days rolling. Two SLIs read metrics that nothing emits yet; their rules load and
-# stay silent (no data) until the metric exists. The decision_completeness SLI reads scoring metrics that exist today.
+# docs/runbooks/slo.md. The window is 28 days rolling. All three SLIs read live metrics (loan-api /metrics, decision recorder
+# and scoring). A rule with no samples yet stays silent (no data).
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
@@ -11,7 +11,7 @@ metadata:
     app.kubernetes.io/part-of: credit-risk-ml-system
 spec:
   groups:
-    # API availability: target 99.5% (proposed). NOT YET EMITTED: crs_api_http_requests_total{route,code} (loan-api has no /metrics).
+    # API availability: target 99.5% (proposed). Emitted by loan-api /metrics (ServiceMonitor api-service): crs_api_http_requests_total{route,code}.
     - name: crs-slo-api-availability-recording
       rules:
         - record: slo:api_availability:error_ratio_rate5m
@@ -44,7 +44,7 @@ spec:
             runbook_url: https://github.com/ngnquanq/credit-risk-ml-system/blob/master/docs/runbooks/api-5xx-burn.md
             summary: "API availability burns the 28 day error budget at 6x or faster (6h and 30m windows)"
             description: "Error ratio is above 0.03 (6 times the 0.005 budget) over 6h and 30m. Policy: docs/runbooks/slo.md."
-    # Submit-to-decision latency (15 s): target 95% (proposed). NOT YET EMITTED: crs_submit_to_decision_seconds histogram (needs a loan-api or decision-recorder instrument).
+    # Submit-to-decision latency (15 s): target 95% (proposed). Emitted by the decision recorder (PodMonitor decision-recorder): crs_submit_to_decision_seconds histogram.
     - name: crs-slo-decision-latency-recording
       rules:
         - record: slo:decision_latency:error_ratio_rate5m

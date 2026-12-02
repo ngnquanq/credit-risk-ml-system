@@ -10,6 +10,8 @@ from typing import Callable, Optional
 
 from loguru import logger
 
+from core.metrics import SUBMIT_TO_DECISION
+
 from . import fallback
 from .status_log import RecordResult, StatusLogWriter, StatusRow
 
@@ -20,6 +22,8 @@ _DECISION_METADATA = (
     "band", "score", "reasons", "reason_codes", "bands", "model", "model_version",
     "feature_set_sha256", "decided_at", "shadow", "policy_version", "threshold",
     "score_orientation", "rollout_assignment",
+    # File rules (ADR-0024): codes and counts only.
+    "feature_coverage", "missing_groups", "bureau_segment", "bureau_trades",
 )
 
 AuditHook = Callable[[str, str, dict], None]  # (action, sk_id_curr, details)
@@ -85,8 +89,19 @@ class DecisionRecorder:
         result = self._writer.insert_once(row)
         if result is RecordResult.ALREADY_DECIDED:
             self.already_decided_count += 1
+        elif result is RecordResult.INSERTED:
+            self._observe_submit_to_decision(sk_id_curr)
         self._log(result, event_id, sk_id_curr, status, metadata, action)
         return result
+
+    def _observe_submit_to_decision(self, sk_id_curr: str) -> None:
+        """crs_submit_to_decision_seconds: decision time minus submission time, for the SLO. Never blocks a decision."""
+        try:
+            seconds = self._writer.seconds_since_submission(sk_id_curr)
+            if seconds is not None and seconds >= 0:
+                SUBMIT_TO_DECISION.observe(seconds)
+        except Exception as exc:  # a metric must not fail or delay recording a decision
+            logger.warning(f"submit_to_decision not observed: {type(exc).__name__}")
 
     @staticmethod
     def _log(result: RecordResult, event_id: str, sk_id_curr: str, status: str, metadata: dict, action: str) -> None:

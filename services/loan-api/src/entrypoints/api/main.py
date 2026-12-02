@@ -18,11 +18,15 @@ from audit.writer import AuditReader, AuditWriter
 from authz import Action, Principal, Resource, authorize
 from authz.policy import CUSTOMER_REALM
 from core import close_db, get_db, init_db, settings
+from core import metrics
+from core.loadshed import LoadShedMiddleware
+from core.errors import RETRY_AFTER_SECONDS, is_data_rejected, is_dependency_unavailable, is_unique_violation
 from core.log_setup import setup_logging
 from core.tracing import setup_tracing
 from decisions.reasons import reason_texts
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from identity import mask_citizen_id
 from identity.repository import IdentityRepository
 from infrastructure.persistence.models import (
@@ -45,6 +49,7 @@ from loguru import logger
 # Tracing
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from pydantic import BaseModel, Field, field_validator
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from sqlalchemy import func, or_
@@ -111,6 +116,47 @@ app.add_middleware(
 
 # Auto-instrument FastAPI with tracing
 FastAPIInstrumentor.instrument_app(app)
+
+# Load shedding above capacity (429 with Retry-After). Added before the metrics middleware so that one counts it too.
+app.add_middleware(LoadShedMiddleware, max_in_flight=settings.max_in_flight)
+
+# Prometheus: crs_api_http_requests_total{route,code} for the SLOs. Added last, so it is the outermost middleware
+# and counts the status the client really gets (CORS preflights and error responses included).
+app.add_middleware(metrics.MetricsMiddleware)
+
+
+def _unavailable(detail: str = "A dependency is temporarily unavailable, please retry") -> JSONResponse:
+    return JSONResponse({"detail": detail}, status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                        headers={"Retry-After": str(RETRY_AFTER_SECONDS)})
+
+
+@app.exception_handler(SQLAlchemyError)
+@app.exception_handler(OSError)
+@app.exception_handler(asyncio.TimeoutError)
+async def _dependency_errors(request: Request, exc: Exception) -> JSONResponse:
+    """Database and network failures: 503 with Retry-After when the dependency is the problem, else a logged 500."""
+    if is_dependency_unavailable(exc):
+        logger.warning(f"Dependency unavailable on {request.method} {request.url.path}: {type(exc).__name__}",
+                       event="api.dependency.unavailable")
+        return _unavailable()
+    logger.opt(exception=exc).error(f"Unhandled {type(exc).__name__} on {request.method} {request.url.path}")
+    return JSONResponse({"detail": "Internal server error"}, status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+try:  # the key service (KMS) raises botocore errors; boto3 is only needed with APP_PII_KEY_PROVIDER=kms
+    from botocore.exceptions import BotoCoreError, ClientError
+
+    app.add_exception_handler(BotoCoreError, _dependency_errors)
+    app.add_exception_handler(ClientError, _dependency_errors)
+except ImportError:  # pragma: no cover
+    pass
+
+
+@app.get("/metrics", include_in_schema=False)
+async def prometheus_metrics() -> Response:
+    """Scraped inside the cluster only: the public ingress routes /api/v1 and nothing else."""
+    body, content_type = metrics.render()
+    return Response(content=body, media_type=content_type)
 
 NOT_FOUND = "Application not found"
 NO_STORE = {"Cache-Control": "no-store"}
@@ -286,6 +332,18 @@ async def create_loan_application(
         data = submission.model_dump(exclude={"applicant"})
         output = await workflow.execute(SubmitLoanInput(sk_id_curr=customer_ref, **data), ownership)
     except Exception as e:
+        if is_dependency_unavailable(e):
+            logger.warning(f"Could not store loan application {public_id}: {type(e).__name__}")
+            raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Service temporarily unavailable",
+                                headers={"Retry-After": str(RETRY_AFTER_SECONDS)}) from e
+        if is_unique_violation(e):
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT,
+                                detail="This customer already has an application; please contact the branch") from e
+        if is_data_rejected(e):
+            # The schema should have caught it; the database check is the last line. A client error, not a server one.
+            logger.warning(f"Database rejected loan application {public_id}: {type(e).__name__}")
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                                detail="The application data was not accepted") from e
         logger.exception(f"Failed to create loan application {public_id}: {type(e).__name__}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

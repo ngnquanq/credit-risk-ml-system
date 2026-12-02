@@ -49,7 +49,7 @@ INCOME_TYPES = {"Working": "Working", "Commercial associate": "Commercial associ
 EDUCATION_TYPES = {k: k for k in ("Secondary / secondary special", "Higher education", "Incomplete higher",
                                   "Lower secondary", "Academic degree")}
 FAMILY_STATUSES = {k: k for k in ("Single / not married", "Married", "Civil marriage", "Widow", "Separated")}
-HOUSING_TYPES = {"House / apartment": "House / apartment", "Rented apartment": "Renting", "With parents": "With parents",
+HOUSING_TYPES = {"House / apartment": "House / apartment", "Rented apartment": "Rented apartment", "With parents": "With parents",
                  "Municipal apartment": "Municipal apartment", "Office apartment": "Office apartment",
                  "Co-op apartment": "Co-op apartment"}
 SAMPLE_COLUMNS = ("AMT_INCOME_TOTAL", "AMT_CREDIT", "NAME_INCOME_TYPE", "NAME_EDUCATION_TYPE", "NAME_FAMILY_STATUS",

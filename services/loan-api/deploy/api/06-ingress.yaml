@@ -3,6 +3,14 @@ kind: Ingress
 metadata:
   name: api-gateway
   namespace: api-gateway
+  annotations:
+    # Per client address. Measured capacity of the 3 floor replicas is a stable 100 requests/s (150/s starts to queue), so
+    # no single address gets more than a quarter of it: 25/s sustained, 100 in a burst (25 x 4), 50 open connections.
+    # The portals call the API inside the cluster and do not pass through here. Above the limit nginx answers
+    # 429 (needs limit-req-status-code and limit-conn-status-code "429" in the ingress-nginx ConfigMap, README).
+    nginx.ingress.kubernetes.io/limit-rps: "25"
+    nginx.ingress.kubernetes.io/limit-burst-multiplier: "4"
+    nginx.ingress.kubernetes.io/limit-connections: "50"
 spec:
   rules:
   - http:

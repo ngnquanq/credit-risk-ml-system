@@ -1,6 +1,6 @@
 # API 5xx burn rate
 
-**Notice.** `SloApiAvailabilityBurnFast` (page) or `SloApiAvailabilityBurnSlow` (ticket). Applicants see errors on submission. Metric: `crs_api_http_requests_total{route="applications_submit",code=~"5.."}` (not yet emitted, see [SLOs](slo.md)); until then use the portal probe, ingress logs and pod restarts.
+**Notice.** `SloApiAvailabilityBurnFast` (page) or `SloApiAvailabilityBurnSlow` (ticket). Applicants see errors on submission. Metric: `crs_api_http_requests_total{route="applications_submit",code=~"5.."}` (emitted by loan-api, see [SLOs](slo.md)). Split the 5xx by `code`: 503 means a dependency answered badly (the API log line `Dependency unavailable` names the error class: database pool, too many clients, storage, key service), 500 is a bug (the log has the stack, find it by the `trace_id` in the access line). Also use the portal probe, ingress logs and pod restarts.
 
 **What already happens.** Failed submissions are not scored and no one is approved. The portal shows the error and the applicant can retry.
 

@@ -316,6 +316,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reviews/{application_id}/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Claim Review
+         * @description Claim or renew an exclusive 15-minute review lease.
+         */
+        post: operations["claim_review_api_v1_reviews__application_id__claim_post"];
+        /**
+         * Release Review
+         * @description Release the caller's review lease.
+         */
+        delete: operations["release_review_api_v1_reviews__application_id__claim_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reviews/{application_id}/decision": {
         parameters: {
             query?: never;
@@ -601,12 +625,12 @@ export interface components {
          * HousingType
          * @enum {string}
          */
-        HousingType: "House / apartment" | "Renting" | "With parents" | "Municipal apartment" | "Office apartment" | "Co-op apartment";
+        HousingType: "House / apartment" | "Rented apartment" | "With parents" | "Municipal apartment" | "Office apartment" | "Co-op apartment";
         /**
          * IncomeType
          * @enum {string}
          */
-        IncomeType: "Working" | "Commercial associate" | "Pensioner" | "State servant" | "Businessman";
+        IncomeType: "Working" | "Commercial associate" | "Pensioner" | "State servant" | "Businessman" | "Student" | "Maternity leave";
         /**
          * LoanApplicationResponse
          * @description Response schema for loan applications. ``id`` is the opaque public id (ADR-0014).
@@ -1374,6 +1398,72 @@ export interface operations {
                 authorization?: string | null;
             };
             path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    claim_review_api_v1_reviews__application_id__claim_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                application_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    release_review_api_v1_reviews__application_id__claim_delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                application_id: string;
+            };
             cookie?: never;
         };
         requestBody?: never;

@@ -7,6 +7,7 @@ resources:
   - 05-api.yaml
   - 06-api-hpa.yaml
   - 06-ingress.yaml
+  - 07-monitoring.yaml
 components:
   - ../../../../platform/config/endpoints
   - ../../../../platform/config/public-hosts

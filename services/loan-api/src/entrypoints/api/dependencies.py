@@ -37,7 +37,9 @@ def _audit_writer() -> AuditWriter:
         return LoggingAuditWriter()
     from sqlalchemy.ext.asyncio import create_async_engine
 
-    return PostgresAuditWriter(create_async_engine(settings.audit_database_url.get_secret_value(), pool_size=5, connect_args=_db_tls()))
+    return PostgresAuditWriter(create_async_engine(settings.audit_database_url.get_secret_value(), pool_size=settings.audit_pool_size,
+                                                      max_overflow=settings.audit_max_overflow, pool_timeout=settings.database_pool_timeout,
+                                                      connect_args=_db_tls()))
 
 
 async def get_audit_writer() -> AuditWriter:

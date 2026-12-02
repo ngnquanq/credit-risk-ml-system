@@ -5,7 +5,7 @@ Only includes fields that customers can realistically provide.
 
 import re
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from typing import Optional
 from datetime import datetime, date
 from enum import Enum
@@ -27,6 +27,8 @@ class IncomeType(str, Enum):
     PENSIONER = "Pensioner"
     STATE_SERVANT = "State servant"
     BUSINESSMAN = "Businessman"
+    STUDENT = "Student"
+    MATERNITY_LEAVE = "Maternity leave"
 
 
 class EducationType(str, Enum):
@@ -47,11 +49,29 @@ class FamilyStatus(str, Enum):
 
 class HousingType(str, Enum):
     HOUSE_APARTMENT = "House / apartment"
-    RENTING = "Renting"
+    RENTING = "Rented apartment"  # the value of the database check, the portals and the Kaggle data
     WITH_PARENTS = "With parents"
     MUNICIPAL_APARTMENT = "Municipal apartment"
     OFFICE_APARTMENT = "Office apartment"
     CO_OP_APARTMENT = "Co-op apartment"
+
+
+# Limits at the API boundary (data contract). Money is stored in NUMERIC(15,2); the caps are far above any real
+# request and keep an absurd value from reaching the database or the model.
+MIN_APPLICANT_AGE = 18
+MAX_APPLICANT_AGE = 100
+MIN_WORKING_AGE = 14
+MAX_INCOME = 1e12
+MAX_CREDIT = 1e11
+MAX_CHILDREN = 20
+MAX_CAR_AGE = 80
+
+
+def _years_after(day: date, years: int) -> date:
+    try:
+        return day.replace(year=day.year + years)
+    except ValueError:  # 29 February
+        return day.replace(year=day.year + years, day=28)
 
 
 class ApplicationFields(BaseModel):
@@ -61,13 +81,13 @@ class ApplicationFields(BaseModel):
     # Not asked in the portals and never a model input (ADR-0013, E6); kept optional for KYC data and bias audits.
     code_gender: Optional[GenderType] = Field(None, description="Gender of the applicant (optional, audit only)")
     birth_date: date = Field(..., description="Date of birth")
-    cnt_children: int = Field(0, description="Number of children", ge=0)
+    cnt_children: int = Field(0, description="Number of children", ge=0, le=MAX_CHILDREN)
     
     # Financial Information
-    amt_income_total: float = Field(..., description="Total annual income", gt=0)
-    amt_credit: float = Field(..., description="Requested credit amount", gt=0)
-    amt_annuity: Optional[float] = Field(None, description="Loan annuity", gt=0)
-    amt_goods_price: Optional[float] = Field(0, description="Price of goods", ge=0)
+    amt_income_total: float = Field(..., description="Total annual income", gt=0, le=MAX_INCOME)
+    amt_credit: float = Field(..., description="Requested credit amount", gt=0, le=MAX_CREDIT)
+    amt_annuity: Optional[float] = Field(None, description="Loan annuity", gt=0, le=MAX_CREDIT)
+    amt_goods_price: Optional[float] = Field(0, description="Price of goods", ge=0, le=MAX_CREDIT)
     
     # Employment & Personal Details
     name_contract_type: ContractType = Field("Cash loans", description="Type of loan contract")
@@ -78,8 +98,8 @@ class ApplicationFields(BaseModel):
     
     # Employment Details
     employment_start_date: Optional[date] = Field(None, description="Employment start date")
-    occupation_type: Optional[str] = Field(None, description="Occupation/job type")
-    organization_type: Optional[str] = Field(None, description="Organization type")
+    occupation_type: Optional[str] = Field(None, description="Occupation/job type", min_length=1, max_length=100)
+    organization_type: Optional[str] = Field(None, description="Organization type", min_length=1, max_length=100)
     
     # Contact Information Flags
     flag_mobil: int = Field(0, description="Has mobile phone", ge=0, le=1)
@@ -91,7 +111,7 @@ class ApplicationFields(BaseModel):
     # Asset Ownership
     flag_own_car: int = Field(0, description="Owns a car", ge=0, le=1)
     flag_own_realty: int = Field(0, description="Owns house or flat", ge=0, le=1)
-    own_car_age: Optional[int] = Field(None, description="Age of car in years", ge=0)
+    own_car_age: Optional[int] = Field(None, description="Age of car in years", ge=0, le=MAX_CAR_AGE)
     
     # Document IDs (from MinIO uploads)
     document_ids: Optional[dict[str, str]] = Field(
@@ -101,9 +121,27 @@ class ApplicationFields(BaseModel):
     # Consent to the credit bureau check (E11); recorded with a timestamp
     bureau_consent: bool = Field(False, description="Applicant consented to the credit bureau check")
 
+    @field_validator("birth_date")
+    @classmethod
+    def _plausible_age(cls, value: date) -> date:
+        today = date.today()
+        if not _years_after(value, MIN_APPLICANT_AGE) <= today < _years_after(value, MAX_APPLICANT_AGE + 1):
+            raise ValueError(f"birth_date must make the applicant between {MIN_APPLICANT_AGE} and {MAX_APPLICANT_AGE} years old")
+        return value
+
+    @model_validator(mode="after")
+    def _employment_dates(self):
+        start = self.employment_start_date
+        if start is not None and not _years_after(self.birth_date, MIN_WORKING_AGE) <= start <= date.today():
+            raise ValueError("employment_start_date must be after the applicant's 14th birthday and not in the future")
+        return self
+
     @field_validator("document_ids")
     @classmethod
     def _document_slots(cls, value: Optional[dict[str, str]]) -> Optional[dict[str, str]]:
+        for key, document_id in (value or {}).items():
+            if not 1 <= len(document_id) <= 255:
+                raise ValueError(f"Document id for {key!r} must be 1 to 255 characters")
         for key in value or {}:
             match = re.fullmatch(r"document_id_(\d{1,2})", key)
             if not match or not 2 <= int(match.group(1)) <= 21:
@@ -113,6 +151,8 @@ class ApplicationFields(BaseModel):
 
 class ApplicantIn(BaseModel):
     """Identity of the applicant (ADR-0014): stored encrypted, apart from the loan data."""
+
+    model_config = {"extra": "forbid"}
 
     full_name: str = Field(..., min_length=2, max_length=120)
     citizen_id: str = Field(..., description="12-digit citizen identity card number (CCCD)")
@@ -139,6 +179,7 @@ class ApplicationSubmission(ApplicationFields):
     applicant: ApplicantIn
 
     model_config = {
+        "extra": "forbid",  # an unknown field is a client mistake (or an attempt to set an internal one such as sk_id_curr)
         "json_schema_extra": {
             "example": {
                 "applicant": {"full_name": "Nguyễn Văn Ví Dụ", "citizen_id": "001099000123", "phone": "0900000123"},

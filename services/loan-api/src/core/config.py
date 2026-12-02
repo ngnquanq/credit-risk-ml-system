@@ -43,8 +43,19 @@ class Settings(BaseSettings):
         """Construct database URL from individual components."""
         password = self.ops_db_password.get_secret_value() if self.ops_db_password else ""
         return f"postgresql+asyncpg://{self.ops_db_user}:{password}@{self.ops_db_host}:{self.ops_db_port}/{self.ops_db_name}"
-    database_pool_size: int = Field(default=10, description="Database connection pool size")
-    database_max_overflow: int = Field(default=20, description="Database max overflow connections")
+    # Connection budget: PostgreSQL allows 100 connections and the HPA runs up to 6 replicas. One replica holds at most
+    # 10 (pool + overflow) plus 5 for the audit database, 6 x 15 = 90 in the worst case, and a replica needs about one
+    # connection on average at 50 requests/s. The old 30 + 15 per replica could exhaust the server under a burst.
+    database_pool_size: int = Field(default=5, description="Database connection pool size")
+    database_max_overflow: int = Field(default=5, description="Database max overflow connections")
+    database_pool_timeout: float = Field(
+        default=5.0, description="Seconds to wait for a free connection before the request fails with 503 (was 30)"
+    )
+    max_in_flight: int = Field(
+        default=100, description="Requests in progress per replica above which new ones get 429 with Retry-After (0 = off)"
+    )
+    audit_pool_size: int = Field(default=3, description="Audit database connection pool size")
+    audit_max_overflow: int = Field(default=2, description="Audit database max overflow connections")
 
     # ClickHouse configuration (used for bureau and/or DWH)
     clickhouse_host: str = Field(default="localhost", description="ClickHouse host")

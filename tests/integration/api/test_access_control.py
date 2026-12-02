@@ -188,9 +188,13 @@ async def test_status_defaults_to_submitted(api_client, act_as, db_session):
 
 async def test_submit_takes_ownership_from_the_token(api_client, act_as, mock_workflow, valid_payload, upload):
     act_as("cust-z", "customers", {"applicant"})
-    payload = {**valid_payload, "branch_id": "HN01", "created_by_sub": "someone-else", "sk_id_curr": "100002",
-               "document_ids": {"document_id_2": upload("cust-z"), "document_id_15": upload("cust-z", 15)}}
-    resp = await api_client.post("/api/v1/applications", json=payload)
+    documents = {"document_id_2": upload("cust-z"), "document_id_15": upload("cust-z", 15)}
+    # Ownership and the internal key are not part of the contract: a body that tries to set them is refused outright.
+    smuggled = {**valid_payload, "branch_id": "HN01", "created_by_sub": "someone-else", "sk_id_curr": "100002",
+                "document_ids": documents}
+    assert (await api_client.post("/api/v1/applications", json=smuggled)).status_code == 422
+    mock_workflow.execute.assert_not_called()
+    resp = await api_client.post("/api/v1/applications", json={**valid_payload, "document_ids": documents})
     assert resp.status_code == 201
     inputs, ownership = mock_workflow.execute.call_args.args
     assert ownership["channel"] == "self"

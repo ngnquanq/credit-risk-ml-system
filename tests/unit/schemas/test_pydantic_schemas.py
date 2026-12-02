@@ -38,7 +38,7 @@ class TestLoanApplicationCreateValid:
             ("name_income_type", "Pensioner"),
             ("name_education_type", "Academic degree"),
             ("name_family_status", "Widow"),
-            ("name_housing_type", "Renting"),
+            ("name_housing_type", "Rented apartment"),
         ]:
             payload = {**valid_create_payload, field: value}
             LoanApplicationCreate(**payload)  # no error

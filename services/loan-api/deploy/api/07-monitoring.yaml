@@ -1,0 +1,14 @@
+# Prometheus scrape for the SLO metrics (platform/foundation/observability/monitoring/rules/slo.yaml).
+# /metrics is served on the pod port next to the API but is not routed by the public ingress (it only forwards /api/v1).
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: api-service
+  namespace: api-gateway
+  labels:
+    release: kube-prometheus-stack
+spec:
+  selector:
+    matchLabels: {app: api-service}
+  endpoints:
+  - {port: http, path: /metrics, interval: 15s}

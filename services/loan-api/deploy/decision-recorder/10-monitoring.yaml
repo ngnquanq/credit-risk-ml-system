@@ -1,0 +1,13 @@
+# crs_submit_to_decision_seconds (SLO decision_latency) is observed by the decision recorder and scraped from the pods.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: decision-recorder
+  namespace: api-gateway
+  labels:
+    release: kube-prometheus-stack
+spec:
+  selector:
+    matchLabels: {app: decision-recorder}
+  podMetricsEndpoints:
+  - {port: metrics, path: /metrics, interval: 15s}

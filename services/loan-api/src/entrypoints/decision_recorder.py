@@ -21,6 +21,7 @@ import os
 import signal
 
 from confluent_kafka import Consumer, Producer
+from prometheus_client import start_http_server
 from loguru import logger
 from core.log_setup import setup_logging
 from core.tracing import setup_tracing
@@ -37,6 +38,7 @@ TIMEOUT_TOPIC = os.getenv("TIMEOUT_TOPIC", "hc.feature_timeout")
 SCORING_DLQ_TOPIC = os.getenv("SCORING_DLQ_TOPIC", "hc.scoring.dlq")
 RECORDER_DLQ_TOPIC = os.getenv("RECORDER_DLQ_TOPIC", "hc.decisions.dlq")
 GROUP_ID = os.getenv("CONSUMER_GROUP_ID", "decision-recorder")
+METRICS_PORT = int(os.getenv("METRICS_PORT", "9102"))  # crs_submit_to_decision_seconds, scraped by a PodMonitor
 
 
 def _connect():
@@ -108,6 +110,7 @@ def main() -> None:
     })
     producer = Producer({"bootstrap.servers": bootstrap, "acks": "all", **security})
     recorder = DecisionRecorder(PostgresStatusLogWriter(_connect))
+    start_http_server(METRICS_PORT)
     consumer.subscribe([SCORING_TOPIC, TIMEOUT_TOPIC, SCORING_DLQ_TOPIC])
 
     running = True

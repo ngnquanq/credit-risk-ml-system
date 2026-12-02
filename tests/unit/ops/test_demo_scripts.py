@@ -39,7 +39,7 @@ def test_row_becomes_api_fields_in_kaggle_units():
 
 
 def test_rented_apartment_is_the_apis_renting():
-    assert load.applicant_from_row({**ROW, "NAME_HOUSING_TYPE": "Rented apartment"})["name_housing_type"] == "Renting"
+    assert load.applicant_from_row({**ROW, "NAME_HOUSING_TYPE": "Rented apartment"})["name_housing_type"] == "Rented apartment"
 
 
 @pytest.mark.parametrize("change", [{"NAME_INCOME_TYPE": "Unemployed"}, {"NAME_FAMILY_STATUS": "Unknown"},

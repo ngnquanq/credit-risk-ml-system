@@ -26,6 +26,8 @@ spec:
         - name: recorder
           image: ngnquanq/credit-risk-consumers:dev   # replaced by digest in platform/environments/uat
           command: ["python", "entrypoints/decision_recorder.py"]
+          ports:
+          - {name: metrics, containerPort: 9102}
           envFrom:
           - configMapRef: {name: kafka-client-security, optional: true}
           - secretRef: {name: kafka-client-credentials, optional: true}

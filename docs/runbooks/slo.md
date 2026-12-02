@@ -6,8 +6,8 @@ Method: Google SRE Workbook chapters 2 and 5. Window: 28 days rolling. **All tar
 
 | SLO | SLI (good events / valid events) | Proposed target | Budget | Metric status |
 | --- | --- | --- | --- | --- |
-| API availability | Non-5xx responses to application submissions | 99.5% | 0.5% (about 3.4 h per 28 days) | Not yet emitted: `crs_api_http_requests_total{route="applications_submit",code}` (loan-api has no /metrics) |
-| Submit-to-decision latency | Applications with a first decision within 15 s | 95% | 5% | Not yet emitted: `crs_submit_to_decision_seconds` histogram |
+| API availability | Non-5xx responses to application submissions | 99.5% | 0.5% (about 3.4 h per 28 days) | Emitted by loan-api `/metrics` (ServiceMonitor `api-service`): `crs_api_http_requests_total{route="applications_submit",code}` |
+| Submit-to-decision latency | Applications with a first decision within 15 s | 95% | 5% | Emitted by the decision recorder (PodMonitor `decision-recorder`, port 9102): `crs_submit_to_decision_seconds` histogram, observed when the automated decision is stored (decision time minus submission time) |
 | Decision completeness | Scoring requests that produced a score, of decided plus unavailable (invalid requests excluded as client faults) | 99% | 1% | Emitted today: `scoring_requests_total{outcome}` |
 
 Why these numbers. Latency: the 100/s load test ([2026-11-28](../03-handoff/loadtest-2026-11-28-after-fixes.md)) measured first-decision p95 of 3.86 s and max 4.85 s, and the portal target is 15 s, so 15 s at 95% leaves a wide margin and matches the existing probe alert. Availability: the same test saw 7.5% connection errors only beyond the 100/s limit, and the lab runs two API replicas, so 99.5% is demanding but reachable. Completeness: every unavailable score becomes a manual referral (safe but costly), and 1% keeps the review queue manageable. Revisit all three after one month of real data.
@@ -31,8 +31,8 @@ Every alert we own carries `owner` (platform, data or model), `tier` (1 page now
 
 | Alert | Owner | Tier | Runbook | Depends on a metric not yet emitted |
 | --- | --- | --- | --- | --- |
-| SloApiAvailabilityBurnFast / Slow | platform | 1 / 2 | [api-5xx-burn](api-5xx-burn.md) | yes, `crs_api_http_requests_total` |
-| SloDecisionLatencyBurnFast / Slow | platform | 1 / 2 | [decision-latency-burn](decision-latency-burn.md) | yes, `crs_submit_to_decision_seconds` |
+| SloApiAvailabilityBurnFast / Slow | platform | 1 / 2 | [api-5xx-burn](api-5xx-burn.md) | no, emitted by loan-api |
+| SloDecisionLatencyBurnFast / Slow | platform | 1 / 2 | [decision-latency-burn](decision-latency-burn.md) | no, emitted by the decision recorder |
 | SloDecisionCompletenessBurnFast / Slow | model | 1 / 2 | [scoring-down](scoring-down.md) | no |
 | CreditScoringUnavailable | model | 1 | [scoring-down](scoring-down.md) | no |
 | CreditRiskScoreDrift, ModelMonitoringDrift | model | 2 | [score-psi-breach](score-psi-breach.md) | no |
@@ -44,7 +44,7 @@ Every alert we own carries `owner` (platform, data or model), `tier` (1 page now
 | CreditWarehousePublishStale | data | 3 | [warehouse-publish-stale](warehouse-publish-stale.md) | no |
 | ModelMonitoringReportStale, KafkaExporterDown | data, platform | 3 | [monitoring-stale](monitoring-stale.md) | no |
 
-Rules that depend on an unemitted metric load and stay silent (no data), so they raise no false alarm. To finish them: a request counter and a submit-to-decision histogram in loan-api or the decision recorder, and the `crs_decisions_total{outcome,reason}` counter from the bureau-seam work. Those files are outside this change.
+The API and latency rules read live metrics. `ThinFileShareSpike` still depends on a metric not yet emitted and stays silent (no data) until the `crs_decisions_total{outcome,reason}` counter from the bureau-seam work exists. The request counter labels the route by name (`applications_submit`, never the raw path) and counts every status the client gets, including 503 (a dependency is down, with Retry-After) and 429 (ingress rate limit, which is not counted here because nginx answers it before the API).
 
 ## Error budget policy
 

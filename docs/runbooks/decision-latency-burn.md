@@ -1,6 +1,6 @@
 # Submit-to-decision latency burn
 
-**Notice.** `SloDecisionLatencyBurnFast` or `SloDecisionLatencyBurnSlow`: more than 5 percent of applications take over 15 seconds from submission to a visible decision. Metric `crs_submit_to_decision_seconds` is not yet emitted ([SLOs](slo.md)); until then the portal probe alert `CreditPortalProbeLate` is the signal.
+**Notice.** `SloDecisionLatencyBurnFast` or `SloDecisionLatencyBurnSlow`: more than 5 percent of applications take over 15 seconds from submission to a visible decision. Metric `crs_submit_to_decision_seconds` is emitted by the decision recorder ([SLOs](slo.md)); the portal probe alert `CreditPortalProbeLate` is a second signal.
 
 **What already happens.** Late applications are still decided. Nothing is approved without a score.
 
