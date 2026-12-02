@@ -14,6 +14,7 @@ class ScoreRequest(BaseModel):
 class ScoreByIdRequest(BaseModel):
     sk_id_curr: Any = Field(..., description="Customer/application id for Feast lookup")
     user_id: Optional[int] = Field(default=None, description="Optional user id for logging")
+    returning_customer: bool = Field(default=False, description="The customer has earlier history with us (thin-file rule)")
 
 
 class ScoreResponse(BaseModel):

@@ -72,7 +72,12 @@ def create_app(
 ) -> FastAPI:
     """Build the app. With no arguments it wires the real Feast, S3 and Triton clients (all created lazily)."""
     settings = settings or ScoringSettings()
-    policy = DecisionPolicy(approve_below=settings.approve_below, reject_above=settings.reject_above)
+    policy = DecisionPolicy(
+        approve_below=settings.approve_below,
+        reject_above=settings.reject_above,
+        thin_file_review=settings.thin_file_review,
+        coverage_floor=settings.coverage_floor,
+    )
     if engine is None:
         features = features or FeastFeatureSource(settings)
         if registry is None:
@@ -181,7 +186,7 @@ def create_app(
         ) as span:
             span.set_attribute("scoring.operation", "by_id")
             try:
-                event, timings = await engine.decide_by_id(sk_id_curr, request.headers.get("ce-id"))
+                event, timings = await engine.decide_by_id(sk_id_curr, request.headers.get("ce-id"), req.returning_customer)
             except Exception:
                 span.set_status(trace.Status(trace.StatusCode.ERROR))
                 raise

@@ -32,6 +32,7 @@ SCORE_BAND = "score_band"
 FEATURE_DATA_UNAVAILABLE = "feature_data_unavailable"
 FEATURES_INCOMPLETE = "features_incomplete"
 SCORING_UNAVAILABLE = "scoring_unavailable"
+THIN_FILE = "thin_file"
 
 
 @dataclass(frozen=True)
@@ -61,6 +62,9 @@ class DecisionPolicy:
     approve_below: float = 0.25
     reject_above: float = 0.35
     max_reason_codes: int = 4
+    # File rules: a thin or missing bureau file and incomplete inputs go to a person (never to an automatic decision).
+    thin_file_review: bool = True
+    coverage_floor: float = 0.6  # 0 switches the coverage rule off
 
     def __post_init__(self) -> None:
         if not 0 < self.approve_below <= self.reject_above < 1:
@@ -68,6 +72,19 @@ class DecisionPolicy:
                 "Decision bands must satisfy 0 < approve_below <= reject_above < 1, "
                 f"got approve_below={self.approve_below}, reject_above={self.reject_above}"
             )
+
+    def referral_reason(self, segment: str | None, coverage: float | None, returning_customer: bool = False) -> str | None:
+        """Why this application must be reviewed before any score is used, or None.
+
+        ``thin_file``: no bureau hit or a thin one, and no history with us (a returning customer has it).
+        ``features_incomplete``: share of model inputs with a value is below the floor.
+        An unknown segment (the count was not fetched) never triggers the thin-file rule.
+        """
+        if self.thin_file_review and segment in ("no_hit", "thin") and not returning_customer:
+            return THIN_FILE
+        if self.coverage_floor > 0 and coverage is not None and coverage < self.coverage_floor:
+            return FEATURES_INCOMPLETE
+        return None
 
     @property
     def bands(self) -> dict:

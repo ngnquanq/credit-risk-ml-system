@@ -21,7 +21,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONPATH=/app HOME=/tmp
 RUN pip uninstall -y pip setuptools wheel >/dev/null 2>&1; useradd --system --uid 10001 --no-create-home scoring
 COPY --from=builder /install /usr/local
 WORKDIR /app
-COPY services/scoring/__init__.py services/scoring/app.py services/scoring/bundles.py services/scoring/config.py \
+COPY services/scoring/__init__.py services/scoring/app.py services/scoring/bundles.py services/scoring/config.py services/scoring/coverage.py \
      services/scoring/engine.py services/scoring/explain.py services/scoring/features.py services/scoring/metrics.py \
      services/scoring/policy.py services/scoring/registry.py services/scoring/routing.py services/scoring/schemas.py \
      services/scoring/tracing.py \

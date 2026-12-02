@@ -63,6 +63,8 @@ def summary_row(report: Mapping[str, Any]) -> dict:
     shadow, csi, overrides = report["shadow"], report["csi"], report.get("overrides", {})
     direction = overrides.get("by_direction", {})
     versions = shadow.get("versions") or []
+    coverage = report.get("coverage") or {}
+    share = coverage.get("segment_share") or {}
     return {
         "report_date": report_date(report),
         "model_version": report["model_version"],
@@ -76,6 +78,12 @@ def summary_row(report: Mapping[str, Any]) -> dict:
         "low_side_overrides": int(direction.get("toward_approval", 0)),
         "high_side_overrides": int(direction.get("toward_rejection", 0)),
         "reviewed": int(overrides.get("attributed", 0)),
+        # File rules (ADR-0024): score PSI and CSI cover only eligible events (full coverage or a thick bureau file).
+        "eligible_share": _finite(coverage.get("eligible_share")),
+        "mean_feature_coverage": _finite(coverage.get("mean_feature_coverage")),
+        "segment_thick_share": _finite(share.get("thick")),
+        "segment_thin_share": _finite(share.get("thin")),
+        "segment_no_hit_share": _finite(share.get("no_hit")),
     }
 
 

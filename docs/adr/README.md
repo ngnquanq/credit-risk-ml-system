@@ -49,6 +49,7 @@ Sections follow Richards and Ford (*Fundamentals of Software Architecture*, the 
 | [0021](0021-environments-dev-test-on-aws-emulator-prod-on-aws.md) | Dev and test on the AWS Emulator, prod on real AWS on demand | Proposed |
 | [0022](0022-key-and-certificate-management.md) | Key and certificate management: internal CA, cryptoperiods, NIST-aligned password policy | Proposed |
 | [0023](0023-model-monitoring-without-evidently.md) | Model monitoring stays domain logic in model-lifecycle; no Evidently; the platform gives Prometheus, Grafana and Alertmanager | Proposed |
+| [0024](0024-bureau-segment-and-input-coverage-rules.md) | Bureau segment and input coverage rules: thin and no-hit files go to review, no thin-file model yet, a lab-only bureau simulator | Proposed |
 
 ## By epic (pilot)
 

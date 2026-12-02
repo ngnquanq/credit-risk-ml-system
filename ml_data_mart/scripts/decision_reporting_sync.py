@@ -40,10 +40,13 @@ COLUMNS = (
     "application_ref",
     "approve_below",
     "reject_above",
+    "bureau_segment",
+    "feature_coverage",
+    "missing_groups",
     "ingested_at",
 )
 SELECT_COLUMNS = COLUMNS[:-1]
-# Columns added by the reporting-views work (migration 013; channel and application_ref from 014; approve_below and reject_above from 016). A source without them is still synced: they are NULL / empty.
+# Columns added by the reporting-views work (migration 013; channel and application_ref from 014; approve_below and reject_above from 016; bureau_segment, feature_coverage and missing_groups from 017). A source without them is still synced: they are NULL / empty.
 OPTIONAL_SOURCE_COLUMNS = {
     "channel": "NULL::text",
     "reason_code_list": "NULL::text[]",
@@ -51,10 +54,13 @@ OPTIONAL_SOURCE_COLUMNS = {
     "application_ref": "NULL::text",
     "approve_below": "NULL::text",
     "reject_above": "NULL::text",
+    "bureau_segment": "NULL::text",
+    "feature_coverage": "NULL::text",
+    "missing_groups": "NULL::text[]",
 }
 SOURCE_RELATION = "public.decision_reporting_feed"
-REASON_CODES_INDEX = SELECT_COLUMNS.index("reason_code_list")
-NUMERIC_INDEXES = tuple(SELECT_COLUMNS.index(name) for name in ("score", "threshold", "shadow_score", "shadow_threshold", "approve_below", "reject_above"))
+ARRAY_INDEXES = tuple(SELECT_COLUMNS.index(name) for name in ("reason_code_list", "missing_groups"))
+NUMERIC_INDEXES = tuple(SELECT_COLUMNS.index(name) for name in ("score", "threshold", "shadow_score", "shadow_threshold", "approve_below", "reject_above", "feature_coverage"))
 # Existing tables get the new columns without a rebuild.
 ADD_COLUMNS = (
     "ALTER TABLE application_dwh.decision_reporting_feed ADD COLUMN IF NOT EXISTS channel LowCardinality(Nullable(String))",
@@ -63,6 +69,9 @@ ADD_COLUMNS = (
     "ALTER TABLE application_dwh.decision_reporting_feed ADD COLUMN IF NOT EXISTS application_ref Nullable(String)",
     "ALTER TABLE application_dwh.decision_reporting_feed ADD COLUMN IF NOT EXISTS approve_below Nullable(Float64)",
     "ALTER TABLE application_dwh.decision_reporting_feed ADD COLUMN IF NOT EXISTS reject_above Nullable(Float64)",
+    "ALTER TABLE application_dwh.decision_reporting_feed ADD COLUMN IF NOT EXISTS bureau_segment LowCardinality(Nullable(String))",
+    "ALTER TABLE application_dwh.decision_reporting_feed ADD COLUMN IF NOT EXISTS feature_coverage Nullable(Float64)",
+    "ALTER TABLE application_dwh.decision_reporting_feed ADD COLUMN IF NOT EXISTS missing_groups Array(String)",
 )
 DDL = """
 CREATE TABLE IF NOT EXISTS application_dwh.decision_reporting_feed
@@ -96,6 +105,9 @@ CREATE TABLE IF NOT EXISTS application_dwh.decision_reporting_feed
     application_ref Nullable(String),
     approve_below Nullable(Float64),
     reject_above Nullable(Float64),
+    bureau_segment LowCardinality(Nullable(String)),
+    feature_coverage Nullable(Float64),
+    missing_groups Array(String),
     ingested_at DateTime64(6, 'UTC')
 )
 ENGINE = ReplacingMergeTree(ingested_at)
@@ -183,7 +195,8 @@ def sync_decision_reporting_feed(pg, ch, *, overlap_rows: int = 1000, batch_size
                     for index in NUMERIC_INDEXES:
                         if values[index] is not None:
                             values[index] = float(values[index])
-                    values[REASON_CODES_INDEX] = _reason_codes(values[REASON_CODES_INDEX])
+                    for index in ARRAY_INDEXES:
+                        values[index] = _reason_codes(values[index])
                     payload.append(values + [ingested_at])
                 ch.insert(TABLE, payload, column_names=COLUMNS)
                 page_after = int(rows[-1][0])

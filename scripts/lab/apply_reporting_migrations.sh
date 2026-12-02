@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Apply migrations 012 (reporting views and the read-only crs_superset_reader role), 013 (reason codes in
-# decision_reporting_feed) and 014 (channel and application_ref in the feed, reporting.override_log), 015 (no-score reasons count as scoring unavailable) and 016 (approve_below and reject_above in the feed, kind in reporting.override_log) to a running operational database. Idempotent and non-destructive.
+# decision_reporting_feed) and 014 (channel and application_ref in the feed, reporting.override_log), 015 (no-score reasons count as scoring unavailable), 016 (approve_below and reject_above in the feed, kind in reporting.override_log) and 017 (bureau_segment, feature_coverage and missing_groups in the feed) to a running operational database. Idempotent and non-destructive.
 # If CRS_OPS_PASSWORD is set (or found in $CRS_SUPERSET_STATE/credentials.env) the reader role's password is set
 # through stdin; it is never printed and never passed as an argument.
 #
@@ -42,11 +42,12 @@ applied() {
     014_*) feed_has channel application_ref ;;
     015_*) [ "$(run -c "SELECT to_regclass('reporting.decision_outcomes_daily') IS NOT NULL AND pg_get_viewdef('reporting.decision_outcomes_daily') LIKE '%model_unavailable%'" </dev/null)" = t ] ;;
     016_*) feed_has approve_below reject_above ;;
+    017_*) feed_has bureau_segment feature_coverage missing_groups ;;
     *) return 1 ;;
   esac
 }
 
-for f in 012_reporting_views.sql 013_decision_reporting_reason_codes.sql 014_reporting_feed_refs.sql 015_reporting_unavailable_reasons.sql 016_review_outcomes.sql; do
+for f in 012_reporting_views.sql 013_decision_reporting_reason_codes.sql 014_reporting_feed_refs.sql 015_reporting_unavailable_reasons.sql 016_review_outcomes.sql 017_file_coverage.sql; do
   if applied "$f"; then
     echo "skipped $f: already applied"
     continue

@@ -11,6 +11,11 @@ Definitions
   shadow PSI        shadow probabilities against champion probabilities on the same events, binned with the champion's
                     score_bins edges
   missing rate      share of null cells per input, from the same rows as CSI
+  eligible          champion events whose file the model was built for: full input coverage, or a thick bureau file
+                    (events from before these fields existed count as eligible). Score PSI and CSI use eligible events
+                    only: a thin or incomplete file is routed to review without a score, and a mix shift toward such
+                    files would otherwise read as model drift. The coverage section reports the eligible share, the mean
+                    coverage and the bureau segment mix beside them.
 """
 
 from __future__ import annotations
@@ -54,6 +59,29 @@ def _decision_mix(champion: Sequence[DecisionEvent]) -> dict:
         "unavailable_rate": _rate(total - len(scored), total),
         "mean_probability": (sum(scored) / len(scored)) if scored else None,
         "unavailable_reasons": dict(Counter(r for e in champion if e.probability is None for r in e.reasons)),
+    }
+
+
+def eligible(event: DecisionEvent) -> bool:
+    """Full input coverage or a thick bureau file; an event with neither field is from before the file rules."""
+    if event.bureau_segment is None and event.feature_coverage is None:
+        return True
+    return event.bureau_segment == "thick" or (event.feature_coverage is not None and event.feature_coverage >= 1.0)
+
+
+def _coverage_section(champion: Sequence[DecisionEvent]) -> dict:
+    total = len(champion)
+    coverages = [e.feature_coverage for e in champion if e.feature_coverage is not None]
+    mix = Counter(e.bureau_segment for e in champion if e.bureau_segment is not None)
+    known = sum(mix.values())
+    return {
+        "events": total,
+        "eligible": sum(eligible(e) for e in champion),
+        "eligible_share": _rate(sum(eligible(e) for e in champion), total),
+        "mean_feature_coverage": (sum(coverages) / len(coverages)) if coverages else None,
+        "segments": dict(mix),
+        "segment_known_events": known,
+        "segment_share": {name: _rate(mix.get(name, 0), known) for name in ("thick", "thin", "no_hit")} if known else {},
     }
 
 
@@ -260,12 +288,13 @@ def build_report(
 ) -> dict:
     champion = [e for e in events if e.model_version == model_version]
     others = Counter(e.model_version or "none" for e in events if e.model_version != model_version)
-    score = _score_section(score_spec, champion, min_events)
+    in_scope = [e for e in champion if eligible(e)]
+    score = _score_section(score_spec, in_scope, min_events)
     shadow = _shadow_section(score_spec, champion, min_events)
     frame: Optional[pd.DataFrame] = None
     if feature_spec and reader is not None:
         features = feature_spec["features"]
-        ids = sorted({e.sk_id_curr for e in champion if e.probability is not None and e.sk_id_curr})
+        ids = sorted({e.sk_id_curr for e in in_scope if e.probability is not None and e.sk_id_curr})
         frame = reader.read(ids, list(features)) if ids else pd.DataFrame()
     csi = _csi_section(feature_spec, frame, min_events) if feature_spec else {"status": "no_baseline"}
     input_quality = _input_quality_section(feature_spec, frame) if feature_spec else {"status": "no_baseline", "features": {}}
@@ -283,6 +312,7 @@ def build_report(
                 "duplicates_dropped": duplicates_dropped,
             },
             "decisions": _decision_mix(champion),
+            "coverage": _coverage_section(champion),
             "score_psi": score,
             "shadow": shadow,
             "csi": csi,

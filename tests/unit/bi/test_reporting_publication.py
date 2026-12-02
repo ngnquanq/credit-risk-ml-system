@@ -79,7 +79,11 @@ def test_failed_candidate_build_never_publishes(monkeypatch):
 def test_model_monitoring_ddl_is_idempotent_and_covers_the_contract():
     ddl = (Path(__file__).resolve().parents[3] / "ml_data_mart" / "ddl" / "model_monitoring.sql").read_text()
     statements = WAREHOUSE.model_monitoring_statements(str(Path(__file__).resolve().parents[3] / "ml_data_mart"))
-    assert all(s.startswith("CREATE DATABASE IF NOT EXISTS") or s.startswith("CREATE TABLE IF NOT EXISTS") for s in statements)
+    assert all(
+        s.startswith(("CREATE DATABASE IF NOT EXISTS", "CREATE TABLE IF NOT EXISTS"))
+        or ("ADD COLUMN IF NOT EXISTS" in s and s.startswith("ALTER TABLE model_monitoring."))
+        for s in statements
+    )
     for table in ("model_score_bin_edges", "model_stability_bins_daily", "model_monitoring_summary_daily",
                   "model_feature_stability_daily", "model_dev_gains", "model_dev_summary", "model_versions",
                   "reporting_thresholds", "sign_offs"):

@@ -21,3 +21,14 @@ UNAVAILABLE = Counter(
     "scoring_unavailable_decisions_total", "Decisions sent to manual review because no score was produced", ["cause"]
 )
 BUNDLE_REJECTED = Counter("scoring_bundle_rejected_total", "Bundles that failed verification", ["reason"])
+FILE_REFERRALS = Counter(
+    "scoring_file_referrals_total", "Applications sent to manual review by a file rule before scoring", ["reason"]
+)
+BUREAU_SEGMENT = Counter(
+    "scoring_bureau_segment_total", "Scored or referred applications by bureau segment (unknown: count not fetched)", ["segment"]
+)
+FEATURE_COVERAGE = Histogram(
+    "scoring_feature_coverage_ratio",
+    "Share of model inputs with a value at scoring time",
+    buckets=(0.25, 0.5, 0.6, 0.7, 0.8, 0.9, 0.99, 1.0),
+)

@@ -162,3 +162,9 @@ async def fetch_external_scores(sk_id_curr: int) -> Dict[str, Any]:
     )
     rows = await asyncio.to_thread(_query_dicts, sql, {"sk_id_curr": int(sk_id_curr)})
     return rows[0] if rows else {}
+
+
+def list_bureau_applicants() -> List[int]:
+    """Sorted SK_ID_CURR of every applicant that has at least one bureau record (lab simulation only; blocking)."""
+    result = _query(f"SELECT DISTINCT SK_ID_CURR FROM {settings.clickhouse_db_external}.bureau ORDER BY SK_ID_CURR")
+    return [int(row[0]) for row in result.result_rows]

@@ -38,7 +38,9 @@ def test_rows_follow_the_table_contract_and_hold_no_identifiers():
     written = publish.publish(report, SCORE_SPEC, writer)
     summary = writer.tables["model_monitoring_summary_daily"][0]
     assert set(summary) == {"report_date", "model_version", "events", "score_psi", "shadow_version", "shadow_psi",
-                            "band_agreement", "input_missing_rate", "low_side_overrides", "high_side_overrides", "reviewed"}
+                            "band_agreement", "input_missing_rate", "low_side_overrides", "high_side_overrides", "reviewed",
+                            "eligible_share", "mean_feature_coverage", "segment_thick_share", "segment_thin_share",
+                            "segment_no_hit_share"}
     assert summary["events"] == 3000 and summary["shadow_version"] == "8" and summary["reviewed"] == 2
     assert summary["low_side_overrides"] == 1 and summary["high_side_overrides"] == 1
     bins_rows = writer.tables["model_stability_bins_daily"]

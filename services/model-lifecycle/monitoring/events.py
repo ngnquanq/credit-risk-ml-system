@@ -33,6 +33,9 @@ class DecisionEvent:
     reasons: "tuple[str, ...]"
     shadow: Optional[Shadow]
     decided_at: Optional[str]
+    # File rules (ADR-0024). None when the event predates them: such an event counts as eligible for PSI and CSI.
+    bureau_segment: Optional[str] = None
+    feature_coverage: Optional[float] = None
 
 
 def _probability(value: Any) -> Optional[float]:
@@ -47,6 +50,10 @@ def _probability(value: Any) -> Optional[float]:
 
 def _text(value: Any) -> Optional[str]:
     return None if value is None else str(value)
+
+
+def _segment(value: Any) -> Optional[str]:
+    return value if value in ("no_hit", "thin", "thick") else None
 
 
 def parse_event(raw: Mapping[str, Any]) -> DecisionEvent:
@@ -73,6 +80,8 @@ def parse_event(raw: Mapping[str, Any]) -> DecisionEvent:
         reasons=tuple(str(r) for r in (raw.get("reasons") or ())),
         shadow=shadow,
         decided_at=_text(raw.get("decided_at")),
+        bureau_segment=_segment(raw.get("bureau_segment")),
+        feature_coverage=_probability(raw.get("feature_coverage")),
     )
 
 

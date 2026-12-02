@@ -15,7 +15,8 @@ from opentelemetry.propagate import inject
 
 from core.log_setup import setup_logging
 from core.tracing import extract_or_create_trace_context, setup_tracing
-from infrastructure.external.bureau_client import fetch_bureau_by_loan_id, fetch_external_scores
+from infrastructure.external.bureau_client import fetch_bureau_by_loan_id, fetch_external_scores, list_bureau_applicants
+from infrastructure.external.bureau_sim import provider_from_env
 from infrastructure.external.clickhouse_errors import TRANSIENT_LOOKUP_ERRORS, is_transient_lookup_error  # noqa: F401
 from transport_security.kafka_security import kafka_client_config
 
@@ -25,6 +26,14 @@ if __name__ == "__main__":
 tracer = setup_tracing("external-bureau-service", sampling_rate=0.1)
 
 TRACE_HEADERS = frozenset({"traceparent", "tracestate", "baggage"})
+NO_HIT, THIN, THICK = "no_hit", "thin", "thick"
+
+
+def bureau_segment(trades: int, thin_below: int) -> str:
+    """no_hit (no trade lines), thin (fewer than ``thin_below``; Siddiqi ch. 6 p. 106) or thick. Counts only, no PII."""
+    if trades <= 0:
+        return NO_HIT
+    return THIN if trades < thin_below else THICK
 
 
 class TransientLookupFailure(RuntimeError):
@@ -42,6 +51,9 @@ class ExternalBureauService:
         self.max_attempts = max(1, int(os.getenv("ENRICHMENT_MAX_ATTEMPTS", "3")))
         self.retry_base_s = max(0.0, float(os.getenv("ENRICHMENT_RETRY_BASE_S", "0.2")))
         self.max_pause_s = max(1.0, float(os.getenv("ENRICHMENT_MAX_PAUSE_S", "30")))
+        self.thin_below = max(1, int(os.getenv("BUREAU_THIN_TRADES", "2")))
+        # None: the real provider. Otherwise the lab-only simulator (ADR-0024).
+        self.simulator = provider_from_env(list_bureau_applicants)
 
         security = kafka_client_config()
         self.consumer = Consumer(
@@ -62,8 +74,21 @@ class ExternalBureauService:
     async def fetch_and_prepare_raw_data(self, sk_id_curr: str) -> Dict[str, Any]:
         """Fetch the complete raw schema consumed by the Flink bureau job."""
         sk_id_curr_int = int(sk_id_curr)
-        bureau_data = await fetch_bureau_by_loan_id(sk_id_curr_int)
-        external_scores = await fetch_external_scores(sk_id_curr_int)
+        lookup_id = sk_id_curr_int
+        if self.simulator is not None:
+            # The records are read under the borrowed id but published under the application's own id below.
+            borrowed = await asyncio.to_thread(self.simulator.lookup_id, sk_id_curr)
+            lookup_id = borrowed if borrowed is not None else sk_id_curr_int
+        bureau_data = await fetch_bureau_by_loan_id(lookup_id)
+        if lookup_id != sk_id_curr_int:
+            # Rows carry the borrowed applicant's id; the published records belong to the new application.
+            for table in ("bureau", "bureau_balance"):
+                for record in bureau_data.get(table, []):
+                    if "sk_id_curr" in record:
+                        record["sk_id_curr"] = sk_id_curr_int
+        external_scores = await fetch_external_scores(lookup_id)
+        if lookup_id != sk_id_curr_int and "sk_id_curr" in external_scores:
+            external_scores["sk_id_curr"] = sk_id_curr_int
 
         for key in ("ext_source_1", "ext_source_2", "ext_source_3"):
             if key in external_scores and external_scores[key] is not None:
@@ -78,9 +103,16 @@ class ExternalBureauService:
             "sk_id_curr": sk_id_curr,
             "ts": time.time(),
         }
+        trades = len(bureau_data.get("bureau", []))
+        # Codes and counts only. The Flink job ignores them; scoring derives the same segment from the aggregated
+        # BUREAU_TOTAL_COUNT in the online store. They are here for the topic's readers and the logs.
+        raw_data["bureau_trades"] = trades
+        raw_data["bureau_segment"] = bureau_segment(trades, self.thin_below)
         logger.bind(event="bureau_fetched").info(
             {
                 "sk_id_curr": sk_id_curr,
+                "bureau_segment": raw_data["bureau_segment"],
+                "simulated": lookup_id != sk_id_curr_int,
                 "bureau_count": len(bureau_data.get("bureau", [])),
                 "balance_count": len(bureau_data.get("bureau_balance", [])),
                 "has_ext_scores": bool(external_scores),

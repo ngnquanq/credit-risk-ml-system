@@ -132,7 +132,13 @@ class FeastFeatureSource:
         for view in views:
             for field in view.schema:
                 available.setdefault(field.name.lower(), (view.name, field.name))
-        return resolve_columns(bundle.feast_metadata, list(bundle.feature_order), available)
+        columns = resolve_columns(bundle.feast_metadata, list(bundle.feature_order), available)
+        # The bureau trade-line count rides on the same online read so the file segment needs no extra lookup. A registry
+        # without it only means the segment is unknown (the thin-file rule then stays off).
+        segment = available.get(str(self._settings.segment_feature).lower())
+        if segment is not None:
+            columns.setdefault(f"{segment[0]}:{segment[1]}", str(self._settings.segment_feature))
+        return columns
 
     def fetch(self, columns_by_ref: Mapping[str, str], sk_id_curr: str) -> dict[str, Any]:
         refs = list(columns_by_ref)

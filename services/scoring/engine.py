@@ -22,6 +22,7 @@ from preprocessing import transform
 
 from scoring import metrics
 from scoring.bundles import Bundle
+from scoring.coverage import Coverage, assess_coverage, bureau_segment, bureau_trades
 from scoring.explain import Explanation, explanation_from_treeshap
 from scoring.features import FeatureDataUnavailable, FeatureSource
 from scoring.policy import DecisionPolicy, FEATURE_DATA_UNAVAILABLE
@@ -148,9 +149,26 @@ class ScoringEngine:
 
     # --- one application ---------------------------------------------------------------------------------
 
+    def _file_fields(self, row: Mapping[str, Any], bundle: Bundle) -> tuple[dict, Coverage, Optional[str]]:
+        """Coverage and bureau segment of this application, as event fields (codes and counts only)."""
+        coverage = assess_coverage(row, bundle.feature_order)
+        trades = bureau_trades(row, self._settings.segment_feature)
+        segment = bureau_segment(trades, self._settings.thin_file_trades)
+        metrics.FEATURE_COVERAGE.observe(coverage.ratio)
+        metrics.BUREAU_SEGMENT.labels(segment=segment or "unknown").inc()
+        fields: dict = {
+            "feature_coverage": coverage.ratio,
+            "missing_groups": list(coverage.missing_groups),
+            "bureau_segment": segment,
+        }
+        if trades is not None:
+            fields["bureau_trades"] = trades
+        return fields, coverage, segment
+
     def _event(self, event_id: Optional[str], sk_id_curr: str, decision, bundle: Optional[Bundle], version: Optional[str],
-               explanation: Optional[Explanation], shadow: Optional[dict]) -> dict:
+               explanation: Optional[Explanation], shadow: Optional[dict], file_fields: Optional[dict] = None) -> dict:
         return {
+            **(file_fields or {}),
             **(explanation.to_event_fields() if explanation else {}),
             "event_id": event_id or str(uuid.uuid4()),
             "sk_id_curr": sk_id_curr,
@@ -164,7 +182,7 @@ class ScoringEngine:
             "shadow": shadow,
         }
 
-    def _unavailable(self, event_id, sk_id_curr, reason: str, cause: str, bundle, version, shadow) -> dict:
+    def _unavailable(self, event_id, sk_id_curr, reason: str, cause: str, bundle, version, shadow, file_fields=None) -> dict:
         metrics.UNAVAILABLE.labels(cause=cause).inc()
         metrics.REQUESTS.labels(outcome="unavailable").inc()
         logger.warning(
@@ -174,9 +192,10 @@ class ScoringEngine:
             cause=cause,
             **({"model_version": version} if version else {}),
         )
-        return self._event(event_id, sk_id_curr, self._policy.decide_unavailable(reason), bundle, version, None, shadow)
+        return self._event(event_id, sk_id_curr, self._policy.decide_unavailable(reason), bundle, version, None, shadow, file_fields)
 
-    async def decide(self, row: Mapping[str, Any], sk_id_curr: str, event_id: Optional[str] = None) -> dict:
+    async def decide(self, row: Mapping[str, Any], sk_id_curr: str, event_id: Optional[str] = None,
+                     returning_customer: bool = False) -> dict:
         """The decision event for one application whose raw model inputs are already fetched."""
         routing = self._registry.routing
         champion = routing.champion
@@ -186,13 +205,24 @@ class ScoringEngine:
             if bundle is None:
                 cause = "no_champion" if champion is None else "bundle_unavailable"
                 return self._unavailable(event_id, sk_id_curr, MODEL_UNAVAILABLE, cause, None, champion, await _result(shadow_task))
+            file_fields, coverage, segment = self._file_fields(row, bundle)
+            reason = self._policy.referral_reason(segment, coverage.ratio, returning_customer)
+            if reason is not None:
+                metrics.FILE_REFERRALS.labels(reason=reason).inc()
+                metrics.REQUESTS.labels(outcome="referred").inc()
+                logger.info("File rule sent the application to manual review", event="scoring.file_referral",
+                            sk_id_curr=sk_id_curr, reason=reason, bureau_segment=segment, feature_coverage=coverage.ratio)
+                return self._event(event_id, sk_id_curr, self._policy.decide_unavailable(reason), bundle, champion,
+                                   None, await _result(shadow_task), file_fields)
             try:
                 scored = await self._score_version("champion", bundle, row, self._settings.triton_timeout_ms)
             except ScoringFailure as exc:
-                return self._unavailable(event_id, sk_id_curr, MODEL_UNAVAILABLE, exc.cause, bundle, champion, await _result(shadow_task))
+                return self._unavailable(event_id, sk_id_curr, MODEL_UNAVAILABLE, exc.cause, bundle, champion,
+                                         await _result(shadow_task), file_fields)
             decision = self._policy.decide(scored.probability, scored.explanation.reason_codes if scored.explanation else ())
             metrics.REQUESTS.labels(outcome="decided").inc()
-            event = self._event(event_id, sk_id_curr, decision, bundle, champion, scored.explanation, await _result(shadow_task))
+            event = self._event(event_id, sk_id_curr, decision, bundle, champion, scored.explanation, await _result(shadow_task),
+                                file_fields)
             logger.info(
                 "Decision made",
                 event="scoring.decided",
@@ -226,7 +256,8 @@ class ScoringEngine:
                 refs.update(bundle.feast_columns)
         return refs
 
-    async def decide_by_id(self, sk_id_curr: str, event_id: Optional[str] = None) -> tuple[dict, dict]:
+    async def decide_by_id(self, sk_id_curr: str, event_id: Optional[str] = None,
+                           returning_customer: bool = False) -> tuple[dict, dict]:
         """Fetch online features, then decide. Returns (event, timings in ms)."""
         timings: dict[str, float] = {}
         columns_by_ref = self._columns_by_ref()
@@ -251,7 +282,7 @@ class ScoringEngine:
         timings["feast_ms"] = round((time.perf_counter() - started) * 1000, 3)
         self._missing(row)
         started = time.perf_counter()
-        event = await self.decide(row, sk_id_curr, event_id)
+        event = await self.decide(row, sk_id_curr, event_id, returning_customer)
         timings["decide_ms"] = round((time.perf_counter() - started) * 1000, 3)
         return event, timings
 
