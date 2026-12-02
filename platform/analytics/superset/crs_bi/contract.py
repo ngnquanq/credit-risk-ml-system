@@ -85,6 +85,11 @@ DATASETS = {d.key: d for d in (
     _d("mart_override_matrix_daily", CH, "application_mart", "mart_override_matrix_daily",
        [Col("decision_date", DATE, True), Col("model_version"), Col("recommendation"), Col("final_disposition"),
         Col("override_direction"), Col("applications", INT), Col("top_reason_code")], "decision_date"),
+    # Referral decisions against the model's lean (staff cannot reverse an automated approve or reject, so classic
+    # overrides are structurally zero). Optional until the mart is deployed.
+    _d("mart_review_outcomes_daily", CH, "application_mart", "mart_review_outcomes_daily",
+       [Col("decision_date", DATE, True), Col("model_version"), Col("channel"), Col("model_lean"),
+        Col("final_disposition"), Col("applications", INT), Col("top_reason_code")], "decision_date", optional=True),
     _d("mart_reason_codes_daily", CH, "application_mart", "mart_reason_codes_daily",
        [Col("decision_date", DATE, True), Col("model_version"), Col("outcome"), Col("reason_code"),
         Col("decisions_with_reason", INT), Col("decisions_in_outcome", INT)], "decision_date"),
@@ -118,10 +123,11 @@ DATASETS = {d.key: d for d in (
     _d("sign_offs", CH, "model_monitoring", "sign_offs",
        [Col("model_version"), Col("stage"), Col("status"), Col("signed_at", TS)]),
 
-    # Not in the first contract: the governance override log. Skipped until the Postgres view exists.
+    # Governance override log (014; `kind` from 016). Skipped until the Postgres view exists.
     _d("override_log", OPS, "reporting", "override_log",
        [Col("decided_at", TS, True), Col("public_id"), Col("override_direction"), Col("recommendation"),
-        Col("final_disposition"), Col("reason_code"), Col("decided_by_role")], "decided_at", optional=True),
+        Col("final_disposition"), Col("reason_code"), Col("decided_by_role"), Col("kind")], "decided_at",
+       optional=True),
 )}
 
 # Column name fragments that would mean personal data. A unit test fails when one appears in DATASETS.

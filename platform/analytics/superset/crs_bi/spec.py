@@ -125,7 +125,8 @@ LABELS = {"channel": "Channel", "branch_id": "Branch", "lane": "Lane", "model_ve
           "feature_set_name": "Feature set", "feature_set_sha256": "Feature set hash", "validated_by": "Validated by",
           "validated_at": "Validated", "promoted_at": "Promoted", "parity_gap": "Parity gap",
           "investigate": "Investigate at", "act": "Act at", "agreed_by": "Agreed by", "signed_at": "Signed",
-          "public_id": "Application", "reason_code_list": "Reasons", "decided_at": "Decided"}
+          "public_id": "Application", "kind": "Kind", "model_lean": "Model lean",
+          "decided_by_role": "Decided by", "reason_code_list": "Reasons", "decided_at": "Decided"}
 
 
 def table(groupby, metrics, sort_metric=None, descending=True, formats=None, hidden=(), cond=(), bars=False,

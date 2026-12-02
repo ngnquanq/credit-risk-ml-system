@@ -44,7 +44,7 @@ def test_no_sql_lab_or_edit_rights_for_crs_roles():
 
 
 def test_the_database_connections_are_hidden_from_sql_lab():
-    text = (SUPERSET / "crs_bi/apply.py").read_text()
+    text = (SUPERSET / "crs_bi/apply/common.py").read_text()
     assert "expose_in_sqllab = False" in text and "allow_dml = False" in text
 
 

@@ -1,0 +1,67 @@
+"""Charts and dashboards, each found by its stable uuid so a rename updates in place."""
+
+import json
+import os
+from pathlib import Path
+
+from .. import palette
+from .common import by_uuid_or, log
+from .layout import native_filters, positions
+
+CSS_PATH = Path(os.environ.get("CRS_DASHBOARD_CSS", "/app/crs/dashboard.css"))
+
+
+def _chart(spec, dataset):
+    from superset.extensions import db
+    from superset.models.slice import Slice
+
+    chart = by_uuid_or(Slice, spec.uuid, slice_name=spec.title, datasource_id=dataset.id)
+    if chart is None:
+        chart = Slice()
+        db.session.add(chart)
+    chart.uuid = spec.uuid
+    chart.slice_name = spec.title
+    chart.viz_type = spec.viz
+    chart.datasource_id = dataset.id
+    chart.datasource_type = "table"
+    chart.datasource_name = dataset.datasource_name
+    chart.params = json.dumps({**spec.params, "datasource": f"{dataset.id}__table", "viz_type": spec.viz,
+                               "slice_id": None})
+    chart.query_context = None
+    db.session.flush()
+    return chart
+
+
+def apply_dashboard(dash, datasets, sm):
+    from superset.extensions import db
+    from superset.models.dashboard import Dashboard
+
+    charts = {}
+    for spec in dash.charts():
+        dataset = datasets.get(spec.dataset)
+        if dataset is None:
+            log(f"{dash.key}: skip chart {spec.key} (dataset {spec.dataset} missing)")
+            continue
+        charts[spec.key] = _chart(spec, dataset)
+
+    row = by_uuid_or(Dashboard, dash.uuid, slug=dash.slug)
+    if row is None:
+        row = Dashboard()
+        db.session.add(row)
+    row.uuid = dash.uuid
+    row.slug = dash.slug
+    row.dashboard_title = dash.title
+    row.published = True
+    row.css = CSS_PATH.read_text()
+    row.slices = list(charts.values())
+    row.position_json = json.dumps(positions(dash, charts, datasets))
+    row.json_metadata = json.dumps({
+        "color_scheme": palette.SCHEME_ID, "label_colors": palette.LABEL_COLORS, "shared_label_colors": {},
+        "refresh_frequency": 0, "expanded_slices": {}, "timed_refresh_immune_slices": [],
+        "cross_filters_enabled": False, "filter_bar_orientation": "HORIZONTAL",
+        "native_filter_configuration": native_filters(dash, datasets),
+    })
+    row.roles = [r for r in (sm.find_role(n) for n in dash.roles) if r is not None]
+    db.session.flush()
+    log(f"dashboard {dash.slug}: {len(charts)} charts")
+    return row

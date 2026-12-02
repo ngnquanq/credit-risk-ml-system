@@ -1,4 +1,4 @@
-"""Credit risk and policy: are we approving the applicants the policy intends, and where do people overrule the model?"""
+"""Credit risk and policy: are we approving the applicants the policy intends, and where do underwriters decide against the model's lean?"""
 
 from functools import partial
 
@@ -16,11 +16,20 @@ def share_tile(title, dataset, column, tone=""):
         [metric("pct", ratio(S(column), S("decided"))), metric("n", S(column)), metric("d", S("decided"))]), 2, 22)
 
 
-def override_tile(title, column, note):
-    return C(f"kpi_{column}", title, "mart_final_score_daily", "handlebars", kpi(
-        title, value_line("{{pct}}%", "{{formatNumber n}} of {{formatNumber d}} reviewed" + note),
-        [metric("pct", ratio(S(column), S("manual_review"))), metric("n", S(column)), metric("d", S("manual_review"))]),
-        3, 22)
+AGAINST = ("(model_lean = 'approve' AND final_disposition = 'rejected') "
+           "OR (model_lean = 'reject' AND final_disposition = 'approved')")
+
+
+def _sum_if(cond):
+    return f"SUM(CASE WHEN {cond} THEN applications ELSE 0 END)"
+
+
+def lean_tile(key, title, lean, final, note):
+    """Share of referrals with this lean that the underwriter decided the other way."""
+    n, d = _sum_if(f"model_lean = '{lean}' AND final_disposition = '{final}'"), _sum_if(f"model_lean = '{lean}'")
+    return C(key, title, "mart_review_outcomes_daily", "handlebars", kpi(
+        title, value_line("{{pct}}%", "{{formatNumber n}} of {{formatNumber d}} referrals" + note),
+        [metric("pct", ratio(n, d)), metric("n", n), metric("d", d)]), 3, 22)
 
 
 MIX = timeseries(
@@ -32,8 +41,10 @@ CARDS = [
     share_tile("Approved", "mart_decision_mix_daily", "approved"),
     share_tile("Rejected", "mart_decision_mix_daily", "rejected"),
     share_tile("Sent to manual review", "mart_decision_mix_daily", "manual_review"),
-    override_tile("Low-side overrides", "low_side_overrides", " · proposed limit 5%"),
-    override_tile("High-side overrides", "high_side_overrides", ""),
+    lean_tile("kpi_against_reject", "Approved against a reject lean", "reject", "approved",
+              " with a reject lean · proposed limit 5%"),
+    lean_tile("kpi_against_approve", "Rejected against an approve lean", "approve", "rejected",
+              " with an approve lean"),
     C("mix", "Decision mix by day", "mart_decision_mix_daily", "echarts_timeseries_bar", MIX, 7, 40),
     C("reasons", "Top reasons for rejection", "mart_reason_codes_daily", "table", table(
         ["reason_code"],
@@ -45,43 +56,46 @@ CARDS = [
         ["score_range", "score_bin_order"],
         [metric("Applicants", S("applicants")), metric("Approved", S("approved")),
          metric("Approved (%)", ratio(S("approved"), S("applicants"))),
-         metric("Manual review", S("manual_review")), metric("Low-side override", S("low_side_overrides")),
-         metric("High-side override", S("high_side_overrides"))],
+         metric("Manual review", S("manual_review"))],
         sort_metric=metric("Bin", "MIN(score_bin_order)"), descending=False, hidden=["score_bin_order"],
-        formats={"Applicants": ",d", "Approved": ",d", "Manual review": ",d", "Approved (%)": ",.1f",
-                 "Low-side override": ",d", "High-side override": ",d"},
+        formats={"Applicants": ",d", "Approved": ",d", "Manual review": ",d", "Approved (%)": ",.1f"},
         cond=[fill("Manual review", ">", 0, "#FEF3E2")]), 12, 44),
-    C("overrides", "Overrides: model recommendation against final decision", "mart_override_matrix_daily", "table",
-      table(["recommendation", "override_direction", "top_reason_code"],
-            [metric("Final: approved",
-                    "SUM(CASE WHEN final_disposition = 'approved' THEN applications ELSE 0 END)"),
-             metric("Final: rejected",
-                    "SUM(CASE WHEN final_disposition = 'rejected' THEN applications ELSE 0 END)"),
-             metric("Applications", S("applications"))],
-            sort_metric=metric("Applications", S("applications")),
-            formats={"Final: approved": ",d", "Final: rejected": ",d", "Applications": ",d"},
-            cond=[fill("override_direction", "==", "low_side", "#FDECEE"),
-                  fill("override_direction", "==", "high_side", "#FEF3E2")]), 12, 36),
+    C("review_outcomes", "Referral decisions against the model's lean", "mart_review_outcomes_daily", "table",
+      table(["model_lean"],
+            [metric("Final: approved", _sum_if("final_disposition = 'approved'")),
+             metric("Final: rejected", _sum_if("final_disposition = 'rejected'")),
+             metric("Referrals decided", S("applications")),
+             metric("Against the lean (%)", ratio(_sum_if(AGAINST), _sum_if("model_lean IN ('approve', 'reject')")))],
+            sort_metric=metric("Referrals decided", S("applications")),
+            formats={"Final: approved": ",d", "Final: rejected": ",d", "Referrals decided": ",d",
+                     "Against the lean (%)": ",.1f"},
+            cond=[fill("Against the lean (%)", ">=", 5, "#FDECEE")]), 6, 30),
+    C("review_reasons", "Reasons given against the lean", "mart_review_outcomes_daily", "table",
+      table(["top_reason_code"], [metric("Referrals", _sum_if(AGAINST))],
+            sort_metric=metric("Referrals", _sum_if(AGAINST)), limit=8, formats={"Referrals": ",d"}, bars=True,
+            ), 6, 30),
 ]
 
 DASHBOARD = Dashboard(
     key=KEY, title="Credit risk and policy", slug="crs-risk-policy", roles=ROLES,
-    question="Are we approving the applicants the policy intends, and where do people overrule the model?",
+    question="Are we approving the applicants the policy intends, and where do underwriters decide against the model's lean?",
     rows=[
         CARDS[0:5],
         [CARDS[5], CARDS[6]],
         [CARDS[7]],
-        [CARDS[8]],
-        [Markdown("footnote", '<p class="crs-note">Reason codes come from the model\'s attributions; a rising share of '
-                              'one reason is a question for the model owner. Every override needs a named reason code; '
-                              '"other" is not accepted. The reason share divides by the outcome total on the days the '
-                              'reason appears.</p>', 12, 6)],
+        [CARDS[8], CARDS[9]],
+        [Markdown("footnote", '<p class="crs-note">Staff cannot reverse an automated approve or reject, so classic '
+                              'low-side and high-side overrides are zero by design; this page measures how underwriters '
+                              'decide referrals against the model\'s lean (score below or above the middle of the review '
+                              'band). Every such decision needs a named reason code; "other" is not accepted. The reason '
+                              'share divides by the outcome total on the days the reason appears.</p>', 12, 8)],
     ],
     filters=[
         NativeFilter("period", "Period (UTC)", "time", default="Last week"),
         NativeFilter("model", "Model version", "select", "model_version",
-                     ("mart_decision_mix_daily", "mart_final_score_daily", "mart_override_matrix_daily",
+                     ("mart_decision_mix_daily", "mart_final_score_daily", "mart_review_outcomes_daily",
                       "mart_reason_codes_daily")),
-        NativeFilter("channel", "Channel", "select", "channel", ("mart_decision_mix_daily",)),
+        NativeFilter("channel", "Channel", "select", "channel",
+                     ("mart_decision_mix_daily", "mart_review_outcomes_daily")),
     ],
 )
