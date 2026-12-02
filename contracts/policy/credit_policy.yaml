@@ -1,0 +1,14 @@
+# Decision cutoffs on P(default) (Siddiqi, Intelligent Credit Scoring, ch. 12). Scoring reads this file at start; it is the
+# only way the cutoffs change. score < approve_below -> approve; score > reject_above -> reject; between -> manual review.
+# Outside dev, scoring refuses to start unless signed_off_by names an approver and signed_off_at holds the date.
+# The reporting-publish job reads it too (policy_versions table, and the strategy curve marks the current cutoffs).
+# See docs/runbooks/policy-review.md for how to propose, sign and roll out a new version.
+policy_version: "2026-12-baseline"
+approve_below: 0.25
+reject_above: 0.35
+effective_from: 2026-12-01
+signed_off_by: "baseline, proposed"   # the risk owner must replace this with their name before production
+signed_off_at: null                   # and set the date they signed
+rationale: >-
+  Baseline carried over from the first release (0.25 / 0.35). It has not been derived from a strategy curve or
+  signed by the risk owner. Review it against model_monitoring.policy_strategy_curve before production.

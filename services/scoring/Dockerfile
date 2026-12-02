@@ -26,6 +26,7 @@ COPY services/scoring/__init__.py services/scoring/app.py services/scoring/bundl
      services/scoring/policy.py services/scoring/registry.py services/scoring/routing.py services/scoring/schemas.py \
      services/scoring/tracing.py \
      services/scoring/triton.py ./scoring/
+COPY contracts/policy/credit_policy.yaml ./policy/credit_policy.yaml
 COPY libs/preprocessing ./preprocessing
 COPY libs/observability ./observability
 COPY libs/awsconfig ./awsconfig

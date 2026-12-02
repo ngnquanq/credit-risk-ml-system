@@ -71,8 +71,9 @@ def test_superset_formats_match_those_units():
     assert _chart("csi").params["column_config"]["CSI"]["d3NumberFormat"] == ".3f"  # an index, not a share
     assert _chart("dev_bad_rate").params["y_axis_format"] == ".1%"  # bad_rate is a fraction
 
-    missing = _chart("kpi_missing")
-    assert "100 * avg(missing_rate)" in _metric_sql(missing, "live") and "{{live}}%" in missing.params["handlebarsTemplate"]
+    coverage = _chart("kpi_coverage")
+    assert "100 * argMax(mean_feature_coverage" in _metric_sql(coverage, "cov")
+    assert "{{cov}}%" in coverage.params["handlebarsTemplate"]
     shadow = _chart("kpi_shadow")
     assert "100 * argMax(band_agreement" in _metric_sql(shadow, "agreement")
     assert "{{agreement}}%" in shadow.params["handlebarsTemplate"]

@@ -5,6 +5,9 @@ Publishes to ClickHouse ``model_monitoring`` (idempotent, ReplacingMergeTree):
   versions     champion and challenger from the MLflow registry (metrics, feature set, validation, parity gap)
   sign_offs    MLflow version tags ``signoff.<stage>``; a missing tag is published as ``open``
   edges        development score deciles of each version's bundle (score_bins.json), read by mart_final_score_daily
+  policy       the cutoff policy file (contracts/policy/credit_policy.yaml, baked into the image) as policy_versions
+  strategy     strategy curve over candidate cutoffs and the policy recommendation anchors on the champion's holdout
+               (Siddiqi ch. 12); it only describes, it never changes the policy
   gains        development gains and AUC / Gini / KS of the champion scored on labelled data, with the serving
                preprocessing and the saved booster (nothing is re-fitted)
 Exit 0 when every requested part succeeded, 1 otherwise (parts that can run still run).
@@ -21,15 +24,22 @@ from typing import Any, Callable, Sequence
 
 from loguru import logger
 
-from reporting_publish import holdout, registry, thresholds as thresholds_mod
+from reporting_publish import holdout, registry, strategy, thresholds as thresholds_mod
 
-PARTS = ("thresholds", "versions", "sign_offs", "edges", "gains")
+PARTS = ("thresholds", "versions", "sign_offs", "edges", "gains", "policy", "strategy")
 HOLDOUT_ARTIFACT, DEVELOPMENT_ARTIFACT = "staging/holdout.parquet", "staging/training.parquet"
 LINEAGE_ARTIFACT = "lineage.json"
 # A missing artifact must fail in seconds, not after the client libraries' default retry ladder (about four minutes).
 FAST_FAIL_ENV = {"MLFLOW_HTTP_REQUEST_MAX_RETRIES": "1", "MLFLOW_HTTP_REQUEST_TIMEOUT": "20",
                  "MLFLOW_HTTP_REQUEST_BACKOFF_FACTOR": "1", "AWS_MAX_ATTEMPTS": "2", "AWS_RETRY_MODE": "standard",
                  "MLFLOW_ARTIFACT_DOWNLOAD_TIMEOUT": "60"}
+
+
+def _env_float(name: str) -> float | None:
+    try:
+        return float(os.environ[name])
+    except (KeyError, ValueError):
+        return None
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -40,6 +50,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--training-data", default=os.getenv("REPORTING_TRAINING_DATA", ""),
                    help="the CSV the champion was trained from (complete_feature_dataset.csv); used to rebuild the holdout "
                         "when the run did not stage one")
+    p.add_argument("--policy-file", default=os.getenv("POLICY_FILE", "/app/policy/credit_policy.yaml"),
+                   help="the signed cutoff policy (read only)")
+    p.add_argument("--underwriter-capacity-per-day", type=float, default=_env_float("UNDERWRITER_CAPACITY_PER_DAY"),
+                   help="applications the underwriters can review per day; with the expected volume it sizes the review band")
+    p.add_argument("--expected-daily-volume", type=float, default=_env_float("EXPECTED_DAILY_VOLUME"),
+                   help="expected applications per day")
     p.add_argument("--dry-run", action="store_true", help="build the rows and print counts, write nothing")
     return p
 
@@ -99,9 +115,13 @@ class Context:
         return self._bundles[key]
 
 
-def build_rows(part: str, ctx: Context, thresholds_file: str) -> dict[str, list[dict]]:
+def build_rows(part: str, ctx: Context, thresholds_file: str, args: argparse.Namespace | None = None) -> dict[str, list[dict]]:
     if part == "thresholds":
         return {"reporting_thresholds": thresholds_mod.load(thresholds_file)}
+    if part == "policy":
+        return {"policy_versions": strategy.policy_version_rows(strategy.read_policy(_arg(args, "policy_file")))}
+    if part == "strategy":
+        return _strategy_rows(ctx, args)
     if part == "sign_offs":
         return {"sign_offs": [r for mv, _ in ctx.versions for r in registry.sign_off_rows(str(mv.version), dict(mv.tags or {}))]}
     if part == "versions":
@@ -141,6 +161,45 @@ def build_rows(part: str, ctx: Context, thresholds_file: str) -> dict[str, list[
     raise ValueError(f"unknown part {part!r}")
 
 
+def _arg(args: argparse.Namespace | None, name: str) -> Any:
+    if args is None:
+        raise RuntimeError(f"{name} needs the parsed arguments")
+    return getattr(args, name)
+
+
+def _champion(ctx: Context) -> tuple[Any, holdout.Bundle]:
+    champion = next((mv for mv, a in ctx.versions if a == "champion"), None)
+    if champion is None:
+        raise RuntimeError("no champion alias: nothing to score")
+    bundle = ctx.bundle(champion)
+    if bundle is None:
+        raise RuntimeError("the champion has no serving bundle in MLflow")
+    return champion, bundle
+
+
+def _strategy_rows(ctx: Context, args: argparse.Namespace | None) -> dict[str, list[dict]]:
+    """Curve and anchors on the champion's holdout (staged, else rebuilt and verified). Never the development sample:
+    a cutoff chosen on training rows would flatter the model."""
+    mv, bundle = _champion(ctx)
+    policy = strategy.read_policy(_arg(args, "policy_file"))
+    path = _download(ctx.client, mv.run_id, HOLDOUT_ARTIFACT, ctx.work / "frames")
+    if path is not None:
+        features, y = holdout.labelled_frame(path)
+        proba = bundle.predict(features)
+    elif ctx.training_data and Path(ctx.training_data).is_file():
+        y, proba, _ = holdout.rebuilt_scores(bundle, ctx.training_data, _run_params(ctx, mv), _lineage(ctx, mv))
+    else:
+        raise RuntimeError("no holdout: the run staged none and the training data is not readable to rebuild it")
+    version = str(mv.version)
+    kwargs = dict(approve_below=policy["approve_below"], reject_above=policy["reject_above"])
+    return {
+        "policy_strategy_curve": strategy.curve_rows(y, proba, version, **kwargs),
+        "policy_recommendation": strategy.recommendation_rows(
+            y, proba, version, underwriter_capacity_per_day=_arg(args, "underwriter_capacity_per_day"),
+            expected_daily_volume=_arg(args, "expected_daily_volume"), **kwargs),
+    }
+
+
 def _run_params(ctx: Context, mv: Any) -> dict:
     return dict(getattr(getattr(ctx.client.get_run(mv.run_id), "data", None), "params", None) or {})
 
@@ -177,9 +236,9 @@ def run(args: argparse.Namespace, writer: Any = None, client: Any = None) -> dic
         ctx = None
         for part in parts:
             try:
-                if part != "thresholds" and ctx is None:
+                if part not in ("thresholds", "policy") and ctx is None:
                     ctx = Context(client or _client(), args.model_name, Path(tmp), training_data=args.training_data)
-                tables = build_rows(part, ctx, args.thresholds_file) if ctx else build_rows(part, None, args.thresholds_file)  # type: ignore[arg-type]
+                tables = build_rows(part, ctx, args.thresholds_file, args)  # type: ignore[arg-type]
                 if args.dry_run:
                     result["written"][part] = {t: len(r) for t, r in tables.items()}
                     continue

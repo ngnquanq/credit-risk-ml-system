@@ -21,6 +21,11 @@ class ScoringSettings(BaseSettings):
     approve_below: float = Field(default=0.25, description="P(default) below this is approved")
     reject_above: float = Field(default=0.35, description="P(default) above this is rejected")
 
+    # Versioned cutoff policy (Siddiqi, ch. 12). The file wins over the two values above; outside dev the service
+    # refuses to start when the file is missing or not signed off. In dev with no file the two values are used.
+    environment: str = Field(default="dev", description="dev | test | staging | prod; only dev may run an unsigned policy")
+    policy_file: str = Field(default="/app/policy/credit_policy.yaml", description="Signed cutoff policy (baked into the image)")
+
     # File rules (ADR-0024). Thin = fewer trade lines than thin_file_trades (Siddiqi, ch. 6, p. 106).
     thin_file_review: bool = Field(default=True, description="No-hit and thin bureau files go to manual review")
     thin_file_trades: int = Field(default=2, ge=1, description="Fewer trade lines than this is a thin file")

@@ -33,7 +33,7 @@ from scoring.bundles import S3BundleStore
 from scoring.config import ScoringSettings
 from scoring.engine import ScoringEngine
 from scoring.features import FeastFeatureSource
-from scoring.policy import DecisionPolicy
+from scoring.policy import build_policy
 from scoring.registry import ModelRegistry
 from scoring.routing import RoutingWatcher
 from scoring.schemas import ScoreByIdRequest, ScoreRequest, ScoreResponse
@@ -72,12 +72,7 @@ def create_app(
 ) -> FastAPI:
     """Build the app. With no arguments it wires the real Feast, S3 and Triton clients (all created lazily)."""
     settings = settings or ScoringSettings()
-    policy = DecisionPolicy(
-        approve_below=settings.approve_below,
-        reject_above=settings.reject_above,
-        thin_file_review=settings.thin_file_review,
-        coverage_floor=settings.coverage_floor,
-    )
+    policy = build_policy(settings)
     if engine is None:
         features = features or FeastFeatureSource(settings)
         if registry is None:

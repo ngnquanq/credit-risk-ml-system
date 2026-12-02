@@ -166,9 +166,9 @@ def verify_against_bundle(bundle: Bundle, proba: Sequence[float], tolerance: flo
     return {"rows": int(got["sample_size"]), "max_edge_gap": worst}
 
 
-def score_rebuilt(bundle: Bundle, source: str | Path, model_version: str, params: Mapping[str, Any],
-                  lineage: Optional[Mapping[str, Any]] = None) -> dict[str, list[dict]]:
-    """Rebuild, verify, then score. Verification comes first: a mismatch raises and nothing is returned."""
+def rebuilt_scores(bundle: Bundle, source: str | Path, params: Mapping[str, Any],
+                   lineage: Optional[Mapping[str, Any]] = None) -> tuple[np.ndarray, np.ndarray, int]:
+    """``(y, proba, seed)`` of the rebuilt holdout. Verification comes first: a mismatch raises and nothing is returned."""
     from loguru import logger
 
     test_size, seed = split_settings(params, lineage)
@@ -176,6 +176,13 @@ def score_rebuilt(bundle: Bundle, source: str | Path, model_version: str, params
     proba = bundle.predict(X_test)
     verified = verify_against_bundle(bundle, proba)
     logger.info("holdout rebuilt and verified", event="holdout_rebuilt", seed=seed, test_size=test_size, **verified)
+    return y, proba, seed
+
+
+def score_rebuilt(bundle: Bundle, source: str | Path, model_version: str, params: Mapping[str, Any],
+                  lineage: Optional[Mapping[str, Any]] = None) -> dict[str, list[dict]]:
+    """Rebuild, verify, then score."""
+    y, proba, seed = rebuilt_scores(bundle, source, params, lineage)
     return _population_rows(y, proba, model_version, REBUILT_POPULATION.format(seed=seed))
 
 
