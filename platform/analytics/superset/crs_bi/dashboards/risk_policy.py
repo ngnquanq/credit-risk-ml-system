@@ -1,9 +1,9 @@
-"""Credit risk and policy: are we approving the applicants the policy intends, and where do underwriters decide against the model's lean?"""
+"""Credit risk and policy: are we approving the applicants the policy intends, and where do people decide against the model?"""
 
 from functools import partial
 
 from ..spec import (LAST_7_DAYS, Chart, Dashboard, Markdown, NativeFilter, S, fill, kpi, metric, ratio, table, timeseries,
-                    value_line)
+                    value_line, where)
 
 KEY = "risk_policy"
 C = partial(Chart, dashboard=KEY)
@@ -51,7 +51,8 @@ CARDS = [
         [metric("Decisions", S("decisions_with_reason")),
          metric("Share of rejections (%)", ratio(S("decisions_with_reason"), S("decisions_in_outcome")))],
         sort_metric=metric("Decisions", S("decisions_with_reason")), limit=8,
-        formats={"Decisions": ",d", "Share of rejections (%)": ",.0f"}, bars=True), 5, 40),
+        formats={"Decisions": ",d", "Share of rejections (%)": ",.0f"}, bars=True)
+      | {"adhoc_filters": [where("outcome = 'rejected'")]}, 5, 40),
     # ADR-0024: decisions by what the bureau returned. Thin-file and no-hit applicants go to review by rule, so the
     # model's approve and reject shares are read on the thick-file row.
     C("by_segment", "Decisions by bureau segment", "mart_decision_mix_daily", "table", table(
@@ -63,7 +64,7 @@ CARDS = [
          metric("Mean coverage (%)", ratio(S("coverage_sum"), S("with_coverage")))],
         sort_metric=metric("Decided", S("decided")),
         formats={"Decided": ",d", "Approved (%)": ",.1f", "To review (%)": ",.1f", "Rejected (%)": ",.1f",
-                 "Mean coverage (%)": ",.1f"}), 12, 22),
+                 "Mean coverage (%)": ",.1f"}), 12, 26),
     C("final_score", "Final score report", "mart_final_score_daily", "table", table(
         ["score_range", "score_bin_order"],
         [metric("Applicants", S("applicants")), metric("Approved", S("approved")),
@@ -71,7 +72,7 @@ CARDS = [
          metric("Manual review", S("manual_review"))],
         sort_metric=metric("Bin", "MIN(score_bin_order)"), descending=False, hidden=["score_bin_order"],
         formats={"Applicants": ",d", "Approved": ",d", "Manual review": ",d", "Approved (%)": ",.1f"},
-        cond=[fill("Manual review", ">", 0, "#FEF3E2")]), 12, 44),
+        cond=[fill("Manual review", ">", 0, "#FEF3E2")]), 12, 52),
     C("review_outcomes", "Referral decisions against the model's lean", "mart_review_outcomes_daily", "table",
       table(["model_lean"],
             [metric("Final: approved", _sum_if("final_disposition = 'approved'")),
@@ -97,11 +98,12 @@ DASHBOARD = Dashboard(
         [CARDS[7]],
         [CARDS[8]],
         [CARDS[9], CARDS[10]],
-        [Markdown("footnote", '<p class="crs-note">Staff cannot reverse an automated approve or reject, so classic '
-                              'low-side and high-side overrides are zero by design; this page measures how underwriters '
-                              'decide referrals against the model\'s lean (score below or above the middle of the review '
-                              'band). Every such decision needs a named reason code; "other" is not accepted. The reason '
-                              'share divides by the outcome total on the days the reason appears.</p>', 12, 8)],
+        [Markdown("footnote", '<p class="crs-note">Referrals are decided by underwriters; this page shows how often '
+                              'they go against the model\'s lean (score below or above the middle of the review band). '
+                              'Senior underwriters may also override an automated approve or reject within the low-side '
+                              'floor (ADR-0025); those appear on the governance page. Every human decision needs a named '
+                              'reason code; "other" is not accepted. The reason share divides by the rejections on the '
+                              'days the reason appears.</p>', 12, 8)],
     ],
     filters=[
         NativeFilter("period", "Period (UTC)", "time", default=LAST_7_DAYS),

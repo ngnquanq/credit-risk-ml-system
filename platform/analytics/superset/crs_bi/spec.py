@@ -136,7 +136,10 @@ LABELS = {"channel": "Channel", "branch_id": "Branch", "lane": "Lane", "model_ve
           "investigate": "Investigate at", "act": "Act at", "agreed_by": "Agreed by", "signed_at": "Signed",
           "public_id": "Application", "kind": "Kind", "model_lean": "Model lean",
           "decided_by_role": "Decided by", "bureau_segment": "Bureau segment", "champion_decision": "Champion",
-          "challenger_decision": "Challenger", "swap_class": "Swap class", "reason_code_list": "Reasons", "decided_at": "Decided"}
+          "challenger_decision": "Challenger", "swap_class": "Swap class", "policy_version": "Policy version",
+          "approve_below": "Approve below", "reject_above": "Reject above", "effective_from": "Effective from",
+          "signed_off_by": "Signed off by", "is_signed": "Signed", "anchor": "Anchor", "cutoff": "Cutoff",
+          "approve_rate": "Approve rate", "bad_rate_approved": "Bad rate of approved", "refer_rate": "Refer rate", "reason_code_list": "Reasons", "decided_at": "Decided"}
 
 
 def table(groupby, metrics, sort_metric=None, descending=True, formats=None, hidden=(), cond=(), bars=False,

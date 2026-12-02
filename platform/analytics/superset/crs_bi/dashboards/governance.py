@@ -56,13 +56,14 @@ CARDS = [
 ]
 
 POLICY_RATES = {name: ".1%" for name in ("approve_rate", "bad_rate_approved", "refer_rate")}
+POLICY_RATES.update({name: ".2f" for name in ("approve_below", "reject_above", "cutoff")})
 POLICY_CARDS = [
     C("policy_versions", "Versioned cutoff policy", "policy_versions", "table", table(
         [], [], raw_columns=["policy_version", "approve_below", "reject_above", "effective_from", "signed_off_by",
-                             "is_signed"], order_by='["effective_from", false]'), 12, 27),
+                             "is_signed"], order_by='["effective_from", false]', formats=POLICY_RATES), 12, 16),
     C("policy_recommendation", "Holdout strategy anchors", "policy_recommendation", "table", table(
         [], [], raw_columns=["model_version", "anchor", "approve_below", "reject_above", "approve_rate",
-                             "bad_rate_approved", "refer_rate"], formats=POLICY_RATES), 12, 30),
+                             "bad_rate_approved", "refer_rate"], formats=POLICY_RATES), 12, 25),
     C("policy_strategy_curve", "Cutoff trade-offs on the labelled holdout", "policy_strategy_curve", "table", table(
         [], [], raw_columns=["model_version", "cutoff", "approve_rate", "bad_rate_approved", "refer_rate"],
         order_by='["cutoff", true]', formats=POLICY_RATES, page=10), 12, 40),
