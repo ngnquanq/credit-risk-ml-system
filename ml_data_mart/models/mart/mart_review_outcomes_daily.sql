@@ -42,8 +42,8 @@ referrals AS (
 human AS (
     SELECT
         application_ref,
-        argMax(final_disposition, source_record_id) AS final_disposition,
-        argMax(toDate(recorded_at, 'UTC'), source_record_id) AS decision_date,
+        argMax(ifNull(final_disposition, ''), source_record_id) AS decided_as,
+        argMax(ifNull(toDate(recorded_at, 'UTC'), toDate(0)), source_record_id) AS decision_date,
         argMax(arrayElement(reason_code_list, 1), source_record_id) AS reason_code
     FROM canonical
     WHERE record_kind = 'final_disposition'
@@ -61,7 +61,7 @@ paired AS (
             (r.score < (r.approve_below + r.reject_above) / 2) != (r.score_orientation IN ('higher_is_safer', 'higher_is_better')), 'approve',
             'reject'
         ) AS model_lean,
-        h.final_disposition AS final_disposition,
+        h.decided_as AS final_disposition,
         h.reason_code AS reason_code
     FROM referrals AS r
     INNER JOIN human AS h ON r.application_ref = h.application_ref
