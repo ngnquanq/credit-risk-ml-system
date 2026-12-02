@@ -70,9 +70,10 @@ def test_mart_schema_tests_and_registration():
     schema = yaml.safe_load((ROOT / "ml_data_mart/models/mart/schema.yml").read_text(encoding="utf-8"))
     model = next(m for m in schema["models"] if m["name"] == "mart_review_outcomes_daily")
     columns = {c["name"]: c for c in model["columns"]}
-    assert set(columns) == {"decision_date", "model_version", "channel", "model_lean", "final_disposition", "applications"}
-    for column in columns.values():
-        assert "not_null" in str(column["tests"])
+    assert set(columns) == {"decision_date", "model_version", "channel", "model_lean", "final_disposition", "applications", "top_reason_code"}
+    for name, column in columns.items():
+        if name != "top_reason_code":  # nullable-by-nature descriptive column, declared for the contract only
+            assert "not_null" in str(column["tests"])
 
     def accepted(name):
         return next(t for t in columns[name]["tests"] if isinstance(t, dict))["accepted_values"]["values"]

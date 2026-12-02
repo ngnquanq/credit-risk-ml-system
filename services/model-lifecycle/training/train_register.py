@@ -287,6 +287,12 @@ def main() -> int:
         # Approval (model version tag validation.approved) is a human step and is not set here.
         from validation import report as validation_report
         validation_report.log_to_mlflow(mlflow, validation_report.build_report(y_np, proba))
+        # Gate evidence that needs the model: directional probes and per-slice AUC/KS (see validation/model_checks.json).
+        from validation import model_checks
+        checks = model_checks.run(lambda frame: pipe.predict_proba(frame)[:, 1], X_test, y_np, proba)
+        model_checks.log_to_mlflow(mlflow, checks)
+        for line in model_checks.failures(checks):
+            logger.warning(f"   model check failed: {line}")
 
         # Input example for signature
         input_example = X_train.iloc[:1]

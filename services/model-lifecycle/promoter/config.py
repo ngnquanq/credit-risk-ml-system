@@ -57,11 +57,12 @@ class Settings:
             "min_auc": "VALIDATION_MIN_AUC",
             "max_calibration_gap": "VALIDATION_MAX_CALIBRATION_GAP",
             "require_approval": "VALIDATION_REQUIRE_APPROVAL",
+            "require_model_checks": "VALIDATION_REQUIRE_MODEL_CHECKS",
         }
         for key, env_name in direct_overrides.items():
             if env_name in os.environ:
                 raw = os.environ[env_name]
-                if key == "require_approval":
+                if key in ("require_approval", "require_model_checks"):
                     if raw.strip().lower() not in ("true", "false"):
                         raise ValueError(f"{env_name} must be 'true' or 'false'")
                     validation_thresholds[key] = raw.strip().lower() == "true"

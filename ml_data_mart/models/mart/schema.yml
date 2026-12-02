@@ -125,53 +125,119 @@ models:
 
   - name: mart_status_history_daily
     description: "Aggregate-only daily counts from the operational status history; no application identifier or metadata is exposed"
+    config:
+      contract:
+        enforced: true
     columns:
       - name: status_date
+        data_type: Date
         tests: [not_null]
       - name: status
+        data_type: LowCardinality(String)
         tests: [not_null]
       - name: status_event_count
+        data_type: UInt64
         tests: [not_null]
       - name: applications_affected
+        data_type: UInt64
         tests: [not_null]
       - name: event_id_present_count
+        data_type: UInt64
         tests: [not_null]
 
   - name: mart_decision_reporting_daily
     description: "Daily aggregate automated recommendation and final disposition metrics; excludes application keys, actor fields, reviewers, and reason payloads"
+    config:
+      contract:
+        enforced: true
     columns:
       - name: recorded_date
+        data_type: Date
         tests: [not_null]
       - name: record_kind
+        data_type: LowCardinality(String)
         tests: [not_null]
+      - name: recommendation
+        data_type: LowCardinality(Nullable(String))
+      - name: final_disposition
+        data_type: LowCardinality(Nullable(String))
+      - name: band
+        data_type: LowCardinality(Nullable(String))
+      - name: model_name
+        data_type: LowCardinality(Nullable(String))
+      - name: model_version
+        data_type: Nullable(String)
+      - name: feature_set_sha256
+        data_type: Nullable(String)
+      - name: policy_version
+        data_type: Nullable(String)
+      - name: score_orientation
+        data_type: LowCardinality(Nullable(String))
+      - name: rollout_assignment
+        data_type: LowCardinality(Nullable(String))
+      - name: shadow_model_version
+        data_type: Nullable(String)
+      - name: shadow_band
+        data_type: LowCardinality(Nullable(String))
+      - name: shadow_score_orientation
+        data_type: LowCardinality(Nullable(String))
+      - name: evidence_status
+        data_type: LowCardinality(String)
       - name: decision_record_count
+        data_type: UInt64
         tests: [not_null]
       - name: scored_record_count
+        data_type: UInt64
         tests: [not_null]
+      - name: mean_score
+        data_type: Nullable(Float64)
+      - name: median_score
+        data_type: Nullable(Float32)
+      - name: p95_score
+        data_type: Nullable(Float32)
+      - name: mean_threshold
+        data_type: Nullable(Float64)
       - name: shadow_scored_record_count
+        data_type: UInt64
         tests: [not_null]
+      - name: mean_shadow_score
+        data_type: Nullable(Float64)
+      - name: mean_shadow_threshold
+        data_type: Nullable(Float64)
       - name: shadow_error_count
+        data_type: UInt64
         tests: [not_null]
       - name: legacy_record_count
+        data_type: UInt64
         tests: [not_null]
 
   - name: mart_decision_mix_daily
     description: "Daily automated decision mix by model version and channel; aggregate only"
+    config:
+      contract:
+        enforced: true
     columns:
       - name: decision_date
+        data_type: Date
         tests: [not_null]
       - name: model_version
+        data_type: String
         tests: [not_null]
       - name: channel
+        data_type: LowCardinality(String)
         tests:
           - not_null
       - name: decided
+        data_type: UInt64
         tests: [not_null]
       - name: approved
+        data_type: UInt64
         tests: [not_null]
       - name: rejected
+        data_type: UInt64
         tests: [not_null]
       - name: manual_review
+        data_type: UInt64
         tests: [not_null]
     tests:
       - dbt_utils.unique_combination_of_columns:
@@ -181,17 +247,33 @@ models:
 
   - name: mart_final_score_daily
     description: "Daily automated scores per development decile of the model bundle, with low-side and high-side overrides"
+    config:
+      contract:
+        enforced: true
     columns:
       - name: decision_date
+        data_type: Date
         tests: [not_null]
       - name: model_version
+        data_type: String
         tests: [not_null]
       - name: score_bin_order
+        data_type: UInt8
         tests: [not_null]
       - name: score_range
+        data_type: String
         tests: [not_null]
       - name: applicants
+        data_type: UInt64
         tests: [not_null]
+      - name: approved
+        data_type: UInt64
+      - name: manual_review
+        data_type: UInt64
+      - name: low_side_overrides
+        data_type: UInt64
+      - name: high_side_overrides
+        data_type: UInt64
     tests:
       - dbt_utils.unique_combination_of_columns:
           combination_of_columns: [decision_date, model_version, score_bin_order]
@@ -200,40 +282,60 @@ models:
 
   - name: mart_override_matrix_daily
     description: "Daily recommendation by final disposition with override direction (none, low_side, high_side); aggregate only"
+    config:
+      contract:
+        enforced: true
     columns:
       - name: decision_date
+        data_type: Date
         tests: [not_null]
       - name: model_version
+        data_type: String
         tests: [not_null]
       - name: recommendation
+        data_type: LowCardinality(String)
         tests: [not_null]
       - name: final_disposition
+        data_type: String
         tests: [not_null]
       - name: override_direction
+        data_type: String
         tests:
           - not_null
           - accepted_values:
               values: ['none', 'low_side', 'high_side']
       - name: applications
+        data_type: UInt64
         tests: [not_null]
+      - name: top_reason_code
+        data_type: String
     tests:
       - dbt_utils.unique_combination_of_columns:
           combination_of_columns: [decision_date, model_version, recommendation, final_disposition, override_direction]
 
   - name: mart_reason_codes_daily
     description: "Daily reason-code frequency per automated outcome; codes only, no free text"
+    config:
+      contract:
+        enforced: true
     columns:
       - name: decision_date
+        data_type: Date
         tests: [not_null]
       - name: model_version
+        data_type: String
         tests: [not_null]
       - name: outcome
+        data_type: LowCardinality(String)
         tests: [not_null]
       - name: reason_code
+        data_type: String
         tests: [not_null]
       - name: decisions_with_reason
+        data_type: UInt64
         tests: [not_null]
       - name: decisions_in_outcome
+        data_type: UInt64
         tests: [not_null]
     tests:
       - dbt_utils.unique_combination_of_columns:
@@ -243,25 +345,36 @@ models:
 
   - name: mart_review_outcomes_daily
     description: "Daily human decisions on referrals (automated recommendation manual_review) by the side the model leaned to (model_lean) and the person's disposition; aggregate only, decision_date is the UTC date of the human decision"
+    config:
+      contract:
+        enforced: true
     columns:
       - name: decision_date
+        data_type: Date
         tests: [not_null]
       - name: model_version
+        data_type: String
         tests: [not_null]
       - name: channel
+        data_type: String
         tests: [not_null]
       - name: model_lean
+        data_type: String
         tests:
           - not_null
           - accepted_values:
               values: ['approve', 'reject', 'unscored']
       - name: final_disposition
+        data_type: String
         tests:
           - not_null
           - accepted_values:
               values: ['approved', 'rejected']
       - name: applications
+        data_type: UInt64
         tests: [not_null]
+      - name: top_reason_code
+        data_type: String
     tests:
       - dbt_utils.unique_combination_of_columns:
           combination_of_columns: [decision_date, model_version, channel, model_lean, final_disposition]

@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "monotonicity": {
+    "probe_size": 1000,
+    "seed": 20260101,
+    "per_probe_tolerance": 0.01,
+    "max_mean_increase": 0.002,
+    "max_breach_share": 0.15,
+    "features": [
+      {"feature": "AMT_INCOME_TOTAL", "shift": {"op": "mul", "value": 1.25}, "probe_where": {"min": 1},
+       "reason": "More income at equal credit lowers the repayment burden, so PD must not rise."},
+      {"feature": "DAYS_BIRTH", "shift": {"op": "add", "value": -730}, "probe_where": {"min": -23725, "max": -9125},
+       "bounds": {"min": -25185},
+       "reason": "DAYS_BIRTH is negative days since birth; two years older (within working age) must not raise PD."},
+      {"feature": "EXT_SOURCE_1", "shift": {"op": "add", "value": 0.05}, "bounds": {"min": 0, "max": 1},
+       "reason": "External score: higher is better, so a higher value must not raise PD."},
+      {"feature": "EXT_SOURCE_2", "shift": {"op": "add", "value": 0.05}, "bounds": {"min": 0, "max": 1},
+       "reason": "External score: higher is better, so a higher value must not raise PD."},
+      {"feature": "EXT_SOURCE_3", "shift": {"op": "add", "value": 0.05}, "bounds": {"min": 0, "max": 1},
+       "reason": "External score: higher is better, so a higher value must not raise PD."},
+      {"feature": "BUREAU_AMT_MAX_OVERDUE_EVER", "shift": {"op": "mul", "value": 0.5}, "probe_where": {"min": 1},
+       "reason": "A smaller worst overdue amount is less risky, so PD must not rise when it falls."},
+      {"feature": "PREV_REFUSAL_RATE", "shift": {"op": "mul", "value": 0.5}, "probe_where": {"min": 0.01},
+       "reason": "A lower share of earlier refused applications is less risky, so PD must not rise when it falls."}
+    ]
+  },
+  "slices": {
+    "min_auc": 0.60,
+    "min_slice_size": 1000,
+    "min_slice_bads": 50,
+    "channel_column": "CHANNEL",
+    "income_column": "AMT_INCOME_TOTAL",
+    "income_bands": 3,
+    "bureau_column": "BUREAU_DEBT_TO_CREDIT_RATIO",
+    "reason": "Overall AUC can hide a segment where the model does not rank. Slices below the size floor are reported but not judged."
+  }
+}

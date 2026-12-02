@@ -36,6 +36,7 @@ def test_direct_validation_environment_overrides_json_mapping(monkeypatch):
         "max_calibration_gap": 0.04,
         "require_approval": False,
         "approved_tag": "validation.approved",
+        "require_model_checks": False,
     }
 
 
