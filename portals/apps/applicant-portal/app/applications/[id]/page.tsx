@@ -84,10 +84,10 @@ export default async function ApplicationStatusPage({ params }: { params: Promis
               </div>
             </div>
           </Card>
-          {decision.reasons.length > 0 ? (
+          {decision.reasons.length > 0 && decision.status === "rejected" ? (
             <Card title="Những yếu tố ảnh hưởng nhiều nhất">
               <p className="muted" style={{ margin: 0, fontSize: 14 }}>
-                Các yếu tố trong hồ sơ ảnh hưởng nhiều nhất đến kết quả đánh giá, xếp từ nhiều đến ít.
+                Tối đa bốn yếu tố làm tăng rủi ro trong đánh giá hồ sơ của bạn, xếp từ ảnh hưởng nhiều đến ít.
               </p>
               <ReasonList reasons={decision.reasons} />
               <p className="muted" style={{ margin: 0, fontSize: 13 }}>
@@ -96,8 +96,23 @@ export default async function ApplicationStatusPage({ params }: { params: Promis
               </p>
             </Card>
           ) : null}
+          {decision.reasons.length > 0 && decision.status === "manual_review" ? (
+            <Card title="Vì sao hồ sơ cần chuyên viên xem xét">
+              <ReasonList reasons={decision.reasons} />
+              <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+                Đây chưa phải là kết quả từ chối. Chuyên viên sẽ quyết định sau khi xem hồ sơ.
+              </p>
+            </Card>
+          ) : null}
           <Card title="Bạn có thể làm gì">
             {decision.status === "manual_review" ? <PayslipUpload applicationId={decision.application_id} /> : null}
+            {decision.status === "rejected" ? (
+              <p style={{ margin: 0 }}>
+                Nếu bạn cho rằng kết quả chưa đúng hoặc có thông tin mới, hãy liên hệ đơn vị đã tiếp nhận hồ sơ và đề nghị
+                xem xét lại, kèm mã hồ sơ <strong>{shortRef(decision.application_id)}</strong>. Một chuyên viên sẽ xem xét
+                đề nghị của bạn.
+              </p>
+            ) : null}
             <details>
               <summary>Giải đáp về kết quả hồ sơ</summary>
               <p>Hãy lưu mã <strong>{shortRef(decision.application_id)}</strong> để cung cấp cho đơn vị đã tiếp nhận hồ sơ khi trao đổi về kết quả hoặc thủ tục khiếu nại.</p>

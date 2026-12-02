@@ -45,7 +45,8 @@ COPY services/loan-api/src/domain /app/domain
 COPY services/loan-api/src/identity /app/identity
 COPY services/loan-api/src/infrastructure /app/infrastructure
 COPY services/loan-api/src/workflows /app/workflows
-COPY contracts/feature_catalog/__init__.py contracts/feature_catalog/reasons.yaml /app/feature_catalog/
+COPY contracts/feature_catalog/__init__.py contracts/feature_catalog/reasons.yaml contracts/feature_catalog/referral_reasons.yaml /app/feature_catalog/
+COPY contracts/reason-codes/override.yaml /app/reason_codes/
 
 # Create a fixed non-root user so Kubernetes can verify the image identity.
 RUN groupadd --gid 10001 app && \

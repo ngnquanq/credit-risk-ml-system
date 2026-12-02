@@ -85,3 +85,10 @@ def test_treeshap_row_of_the_wrong_length_is_an_error():
 
     with pytest.raises(ValueError):
         explanation_from_treeshap([0.1, 0.2], ["EXT_SOURCE_1", "AMT_CREDIT"], 0.4, MAP)
+
+
+def test_equal_totals_are_ordered_by_code_for_a_stable_result():
+    contributions = {"AMT_CREDIT": 0.3, "DAYS_EMPLOYED": 0.3, "AMT_INCOME_TOTAL": 0.3}
+    expected = ["CREDIT_AMOUNT_HIGH", "EMPLOYMENT_LENGTH_SHORT", "INCOME_LOW"]
+    assert reason_codes_from_contributions(contributions, MAP) == expected
+    assert reason_codes_from_contributions(dict(reversed(list(contributions.items()))), MAP) == expected

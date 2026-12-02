@@ -33,6 +33,10 @@
         "description": "Enters applications for walk-in customers; branch-scoped"
       },
       {
+        "name": "senior_underwriter",
+        "description": "May override an automated credit decision with MFA"
+      },
+      {
         "name": "underwriter",
         "description": "Decides manual reviews; never on own submissions"
       },

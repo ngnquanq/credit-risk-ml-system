@@ -13,9 +13,10 @@ from typing import Callable, Optional
 
 STAFF_REALM = "staff"
 CUSTOMER_REALM = "customers"
-STAFF_ROLES = frozenset({"loan_officer", "underwriter", "risk_manager", "auditor", "admin"})
+STAFF_ROLES = frozenset({"loan_officer", "underwriter", "senior_underwriter", "risk_manager", "auditor", "admin"})
 CUSTOMER_ROLES = frozenset({"applicant"})
 MANUAL_REVIEW = "manual_review"
+DECIDED = frozenset({"approved", "rejected"})
 LOOKUP_PURPOSES = frozenset({"co_applicant", "guarantor", "customer_present"})
 
 
@@ -32,6 +33,8 @@ class Action(str, Enum):
     READ_EXPLANATION = "read_explanation"
     CLAIM_REVIEW = "claim_review"
     REVIEW_DECISION = "review_decision"
+    OVERRIDE_DECISION = "override_decision"  # ADR-0025
+    READ_OVERRIDE_POLICY = "read_override_policy"
     PROPOSE_POLICY_CHANGE = "propose_policy_change"
     APPROVE_POLICY_CHANGE = "approve_policy_change"
     READ_AUDIT = "read_audit"
@@ -120,6 +123,14 @@ def _review_not_own_submission(p: Principal, r: Resource) -> bool:
     return _in_manual_review(p, r) and r.created_by_sub != p.sub
 
 
+def _decided(p: Principal, r: Resource) -> bool:
+    return r.status in DECIDED
+
+
+def _decided_not_own_submission(p: Principal, r: Resource) -> bool:
+    return _decided(p, r) and r.created_by_sub != p.sub
+
+
 def _valid_purpose(p: Principal, r: Resource) -> bool:
     return r.purpose in LOOKUP_PURPOSES
 
@@ -138,6 +149,7 @@ _RULES: dict[Action, list[tuple[str, str, Condition]]] = {
         ("applicant", "own", _own),
         ("loan_officer", "same_branch", _same_branch),
         ("underwriter", "in_manual_review", _in_manual_review),
+        ("senior_underwriter", "decided", _decided),
     ],
     Action.READ_CUSTOMER_PROFILE: [
         ("loan_officer", "handling_application", _handling_with_consent),
@@ -168,11 +180,13 @@ _RULES: dict[Action, list[tuple[str, str, Condition]]] = {
         ("applicant", "own", _own),
         ("loan_officer", "same_branch", _same_branch),
         ("underwriter", "any", _any),
+        ("senior_underwriter", "any", _any),
         ("risk_manager", "any", _any),
         ("auditor", "any", _any),
     ],
     Action.READ_EXPLANATION: [
         ("underwriter", "in_manual_review", _in_manual_review),
+        ("senior_underwriter", "decided", _decided),
         ("auditor", "as_recorded", _any),
     ],
     Action.CLAIM_REVIEW: [
@@ -180,6 +194,13 @@ _RULES: dict[Action, list[tuple[str, str, Condition]]] = {
     ],
     Action.REVIEW_DECISION: [
         ("underwriter", "separation_of_duties", _review_not_own_submission),
+    ],
+    # ADR-0025: only a senior underwriter reverses an automated decision, never on their own submission.
+    Action.OVERRIDE_DECISION: [
+        ("senior_underwriter", "separation_of_duties", _decided_not_own_submission),
+    ],
+    Action.READ_OVERRIDE_POLICY: [
+        ("senior_underwriter", "any", _any),
     ],
     Action.PROPOSE_POLICY_CHANGE: [
         ("risk_manager", "any", _any),

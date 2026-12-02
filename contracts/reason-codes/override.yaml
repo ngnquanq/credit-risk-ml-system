@@ -1,0 +1,53 @@
+# Reason codes for a senior underwriter's override of an automated decision (ADR-0025).
+# Categories follow Siddiqi, Intelligent Credit Scoring, ch. 12 p. 315. There is no "other": a reversal that fits none
+# of these is not made. The code goes to reporting; the free-text note never does.
+# direction: high_side = automated approve reversed to reject, low_side = automated reject reversed to approve.
+version: 1
+categories:
+  - policy_rule
+  - local_knowledge
+  - derogatory_information
+  - documentation
+  - existing_relationship
+  - guarantor_or_co_applicant
+codes:
+  OVR_POLICY_RULE:
+    category: policy_rule
+    directions: [high_side, low_side]
+    en: A policy rule applies that the model does not know about
+    vi: Có quy định chính sách mà mô hình không biết đến
+  OVR_LOCAL_KNOWLEDGE:
+    category: local_knowledge
+    directions: [high_side, low_side]
+    en: Local knowledge of the applicant's situation or market
+    vi: Hiểu biết tại địa phương về hoàn cảnh của khách hàng hoặc thị trường
+  OVR_DEROGATORY_INFO:
+    category: derogatory_information
+    directions: [high_side]
+    en: Derogatory information found outside the model's inputs
+    vi: Phát hiện thông tin tiêu cực nằm ngoài dữ liệu đầu vào của mô hình
+  OVR_DOCUMENTS_VERIFIED:
+    category: documentation
+    directions: [low_side]
+    en: Documents verify income or assets the model could not see
+    vi: Hồ sơ chứng minh thu nhập hoặc tài sản mà mô hình không thấy
+  OVR_DOCUMENTS_INCONSISTENT:
+    category: documentation
+    directions: [high_side]
+    en: Documents are inconsistent with the application
+    vi: Hồ sơ không khớp với thông tin khai trong đơn
+  OVR_EXISTING_RELATIONSHIP:
+    category: existing_relationship
+    directions: [high_side, low_side]
+    en: Existing relationship and repayment record with the bank
+    vi: Mối quan hệ và lịch sử trả nợ hiện có với ngân hàng
+  OVR_GUARANTOR:
+    category: guarantor_or_co_applicant
+    directions: [low_side]
+    en: A guarantor covers the exposure
+    vi: Có người bảo lãnh cho khoản vay
+  OVR_CO_APPLICANT:
+    category: guarantor_or_co_applicant
+    directions: [low_side]
+    en: A co-applicant strengthens the application
+    vi: Có đồng vay làm hồ sơ mạnh hơn

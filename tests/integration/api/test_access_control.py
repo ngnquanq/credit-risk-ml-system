@@ -75,7 +75,8 @@ async def test_applicant_sees_reasons_but_not_score(api_client, act_as, apps):
     body = (await api_client.get(f"/api/v1/applications/{apps['S1']}/decision",
                                  headers={"Accept-Language": "en"})).json()
     assert body["status"] == "manual_review"
-    assert body["reasons"] == [{"code": "EXT_SCORE_LOW", "text": "External credit scores are low"}]
+    assert body["reasons"][0]["code"] == "score_band"
+    assert "credit officer" in body["reasons"][0]["text"]
     assert "score" not in body and "contributions" not in body
     assert (await api_client.get(f"/api/v1/applications/{apps['S1']}/explanation")).status_code == 403
 
@@ -351,3 +352,45 @@ async def test_attached_late_score_keeps_the_review_waiting_time_and_reasons(api
     assert after[apps["B1"]]["since"] == before[apps["B1"]]["since"]
     assert after[apps["B1"]]["reasons"] == before[apps["B1"]]["reasons"]
     assert after[apps["B1"]]["score"] == 0.12
+
+
+async def test_override_is_role_scoped_idempotent_and_audited(api_client, act_as, db_session, audit):
+    row = await _application(db_session, "OVR1", channel="self", created_by_sub="cust-b")
+    await _status(db_session, "OVR1", "rejected", score=0.42, score_orientation="higher_is_riskier")
+    path = f"/api/v1/applications/{row.public_id}/override"
+    body = {"direction": "low_side", "reason_code": "OVR_DOCUMENTS_VERIFIED", "event_id": "override-test-id"}
+    act_as("uw", "staff", {"underwriter"})
+    assert (await api_client.post(path, json=body)).status_code == 403
+    act_as("senior", "staff", {"senior_underwriter"})
+    assert (await api_client.post(path, json={**body, "reason_code": "other"})).status_code == 422
+    response = await api_client.post(path, json=body)
+    assert response.status_code == 201
+    assert response.json()["status"] == "approved"
+    event = audit.events[-1]
+    assert event["action"] == "override_recorded"
+    assert event["details"]["reason_code"] == body["reason_code"]
+    replay = await api_client.post(path, json=body)
+    assert replay.status_code == 200 and replay.json()["replayed"]
+    assert (await api_client.post(path, json={**body, "event_id": "another-event"})).status_code == 409
+
+
+@pytest.mark.parametrize("score", [0.46, "NaN"])
+async def test_override_refuses_unusable_or_above_floor(api_client, act_as, db_session, score):
+    row = await _application(db_session, "OVR2", channel="self")
+    await _status(db_session, "OVR2", "rejected", score=score)
+    act_as("senior", "staff", {"senior_underwriter"})
+    response = await api_client.post(f"/api/v1/applications/{row.public_id}/override",
+                                    json={"direction": "low_side", "reason_code": "OVR_DOCUMENTS_VERIFIED"})
+    assert response.status_code == 422
+
+
+async def test_override_requiring_independent_approval_refuses_single_actor(api_client, act_as, db_session, monkeypatch):
+    from core import settings
+
+    row = await _application(db_session, "OVR3", channel="self")
+    await _status(db_session, "OVR3", "approved", score=0.18)
+    act_as("senior", "staff", {"senior_underwriter"})
+    monkeypatch.setattr(settings, "override_four_eyes", True)
+    response = await api_client.post(f"/api/v1/applications/{row.public_id}/override",
+                                    json={"direction": "high_side", "reason_code": "OVR_DOCUMENTS_INCONSISTENT"})
+    assert response.status_code == 503

@@ -23,7 +23,7 @@ from core.loadshed import LoadShedMiddleware
 from core.errors import RETRY_AFTER_SECONDS, is_data_rejected, is_dependency_unavailable, is_unique_violation
 from core.log_setup import setup_logging
 from core.tracing import setup_tracing
-from decisions.reasons import reason_texts
+from decisions.reasons import applicant_reasons
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -68,6 +68,7 @@ from .dependencies import (
     get_submit_loan_workflow,
 )
 from .documents import DocumentUploads
+from .overrides import router as overrides_router
 from .policy_changes import router as policy_changes_router
 from .security import get_principal
 
@@ -479,14 +480,14 @@ async def get_decision(
     rows = await _status_rows(db, row.sk_id_curr)
     history = [{"status": "submitted", "at": row.created_at}] + [{"status": r.status, "at": r.created_at} for r in rows]
     latest = rows[-1] if rows else None
-    codes = list((latest.event_metadata or {}).get("reason_codes") or []) if latest else []
+    status_now = latest.status if latest else "submitted"
     return {
         "application_id": resource.id,
         "status": latest.status if latest else "submitted",
         "amt_credit": float(row.amt_credit),
         "submitted_at": row.created_at,
         "decided_at": latest.created_at if latest else None,
-        "reasons": reason_texts(codes, _locale(request)) if latest and latest.status != "approved" else [],
+        "reasons": applicant_reasons(status_now, [(r.status, r.event_metadata) for r in rows], _locale(request)),
         "history": history,
     }
 
@@ -692,6 +693,7 @@ async def decide_review(
 
 
 app.include_router(policy_changes_router)
+app.include_router(overrides_router)
 
 
 # ---------------------------------------------------------------------------

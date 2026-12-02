@@ -11,6 +11,7 @@ export const dynamic = "force-dynamic";
 const NAV: { href: string; label: string; roles: string[] }[] = [
   { href: "/applications/new", label: "New application", roles: ["loan_officer"] },
   { href: "/reviews", label: "Review queue", roles: ["underwriter"] },
+  { href: "/overrides", label: "Overrides", roles: ["senior_underwriter"] },
   { href: "/policy", label: "Decision policy", roles: ["risk_manager"] },
   { href: "/audit", label: "Decision trace", roles: ["auditor"] },
 ];

@@ -708,6 +708,170 @@
         "title": "MaskedApplicant",
         "type": "object"
       },
+      "OverridePolicy": {
+        "properties": {
+          "four_eyes": {
+            "title": "Four Eyes",
+            "type": "boolean"
+          },
+          "lowside_floor": {
+            "title": "Lowside Floor",
+            "type": "number"
+          },
+          "reason_codes": {
+            "items": {
+              "$ref": "#/components/schemas/OverrideReasonCode"
+            },
+            "title": "Reason Codes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "lowside_floor",
+          "four_eyes",
+          "reason_codes"
+        ],
+        "title": "OverridePolicy",
+        "type": "object"
+      },
+      "OverrideReasonCode": {
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "directions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Directions",
+            "type": "array"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "category",
+          "directions",
+          "text"
+        ],
+        "title": "OverrideReasonCode",
+        "type": "object"
+      },
+      "OverrideRequest": {
+        "properties": {
+          "direction": {
+            "enum": [
+              "high_side",
+              "low_side"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "event_id": {
+            "anyOf": [
+              {
+                "maxLength": 48,
+                "minLength": 8,
+                "pattern": "^[A-Za-z0-9_.:-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Client-chosen id; sending the same one again returns the recorded override instead of a new one",
+            "title": "Event Id"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "reason_code": {
+            "maxLength": 64,
+            "minLength": 3,
+            "pattern": "^[A-Za-z0-9_.:-]+$",
+            "title": "Reason Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "direction",
+          "reason_code"
+        ],
+        "title": "OverrideRequest",
+        "type": "object"
+      },
+      "OverrideResult": {
+        "properties": {
+          "application_id": {
+            "title": "Application Id",
+            "type": "string"
+          },
+          "direction": {
+            "enum": [
+              "high_side",
+              "low_side"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "event_id": {
+            "title": "Event Id",
+            "type": "string"
+          },
+          "from_status": {
+            "enum": [
+              "approved",
+              "rejected"
+            ],
+            "title": "From Status",
+            "type": "string"
+          },
+          "reason_code": {
+            "title": "Reason Code",
+            "type": "string"
+          },
+          "replayed": {
+            "default": false,
+            "title": "Replayed",
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "approved",
+              "rejected"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "application_id",
+          "status",
+          "direction",
+          "from_status",
+          "reason_code",
+          "event_id"
+        ],
+        "title": "OverrideResult",
+        "type": "object"
+      },
       "PolicyChangeRequest": {
         "properties": {
           "approve_below": {
@@ -1466,6 +1630,75 @@
         ]
       }
     },
+    "/api/v1/applications/{application_id}/override": {
+      "post": {
+        "description": "Reverse the automated approve or reject of an application (senior underwriter, reason code required).",
+        "operationId": "override_decision_api_v1_applications__application_id__override_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "application_id",
+            "required": true,
+            "schema": {
+              "title": "Application Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OverrideRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OverrideResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Override Decision",
+        "tags": [
+          "Overrides"
+        ]
+      }
+    },
     "/api/v1/applications/{application_id}/status": {
       "get": {
         "description": "Latest status; ``submitted`` until a decision is recorded (E5).",
@@ -1683,6 +1916,70 @@
         "summary": "My Applications",
         "tags": [
           "Applications"
+        ]
+      }
+    },
+    "/api/v1/overrides/policy": {
+      "get": {
+        "description": "The floor, the four-eyes setting and the reason-code catalog the override form shows.",
+        "operationId": "override_policy_api_v1_overrides_policy_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "locale",
+            "required": false,
+            "schema": {
+              "default": "en",
+              "enum": [
+                "en",
+                "vi"
+              ],
+              "title": "Locale",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OverridePolicy"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Override Policy",
+        "tags": [
+          "Overrides"
         ]
       }
     },

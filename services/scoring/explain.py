@@ -39,6 +39,11 @@ def reason_codes_from_contributions(
 ) -> list[str]:
     """Risk-raising contributions grouped by reason code, largest first.
 
+    Contributions are TreeSHAP values, which are measured against the model's expected output over its
+    development data: a positive value is distance above the population average, so only risk-increasing
+    factors can qualify (Siddiqi ch. 10: principal reasons are the largest shortfalls against the average).
+    Several features sharing one code (for example the three external scores) count once, summed.
+
     Features without a code (or excluded from reasons) never become reasons, even
     when their contribution is the largest.
     """
@@ -48,7 +53,8 @@ def reason_codes_from_contributions(
         if code is None or value <= 0:
             continue
         totals[code] = totals.get(code, 0.0) + float(value)
-    return [code for code, _ in sorted(totals.items(), key=lambda kv: kv[1], reverse=True)[:limit]]
+    # Largest first; equal totals fall back to the code so the order is stable between runs.
+    return [code for code, _ in sorted(totals.items(), key=lambda kv: (-kv[1], kv[0]))[:limit]]
 
 
 @dataclass(frozen=True)

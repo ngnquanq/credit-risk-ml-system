@@ -181,3 +181,5 @@ export function monthlyInstalment(amount: number, months: number, annualRatePct:
   if (r === 0) return amount / months;
   return (amount * r) / (1 - Math.pow(1 + r, -months));
 }
+
+export type { components } from "./schema";

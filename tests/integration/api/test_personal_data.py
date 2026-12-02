@@ -144,7 +144,7 @@ async def test_decision_has_a_timeline_without_internals(api_client, act_as, cas
     body = (await api_client.get(f"/api/v1/applications/{case}/decision")).json()
     assert [h["status"] for h in body["history"]] == ["submitted", "manual_review"]
     assert set(body["history"][0]) == {"status", "at"}
-    assert body["reasons"][0]["code"] == "INCOME_LOW" and body["amt_credit"] == 40_000_000
+    assert body["reasons"][0]["code"] == "score_band" and body["amt_credit"] == 40_000_000
 
 
 # --- documents ------------------------------------------------------------------------------

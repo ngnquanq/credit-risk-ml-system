@@ -2,6 +2,7 @@ import { requireSession } from "@crs/auth/server";
 import { redirect } from "next/navigation";
 
 const HOME: [string, string][] = [
+  ["senior_underwriter", "/overrides"],
   ["loan_officer", "/applications/new"],
   ["underwriter", "/reviews"],
   ["risk_manager", "/policy"],

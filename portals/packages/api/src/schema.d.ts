@@ -164,6 +164,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/applications/{application_id}/override": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Override Decision
+         * @description Reverse the automated approve or reject of an application (senior underwriter, reason code required).
+         */
+        post: operations["override_decision_api_v1_applications__application_id__override_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/applications/{application_id}/status": {
         parameters: {
             query?: never;
@@ -233,6 +253,26 @@ export interface paths {
          * @description The signed-in applicant's own applications, newest first.
          */
         get: operations["my_applications_api_v1_me_applications_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/overrides/policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Override Policy
+         * @description The floor, the four-eyes setting and the reason-code catalog the override form shows.
+         */
+        get: operations["override_policy_api_v1_overrides_policy_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -717,6 +757,72 @@ export interface components {
             /** Phone Masked */
             phone_masked: string;
         };
+        /** OverridePolicy */
+        OverridePolicy: {
+            /** Four Eyes */
+            four_eyes: boolean;
+            /** Lowside Floor */
+            lowside_floor: number;
+            /** Reason Codes */
+            reason_codes: components["schemas"]["OverrideReasonCode"][];
+        };
+        /** OverrideReasonCode */
+        OverrideReasonCode: {
+            /** Category */
+            category: string;
+            /** Code */
+            code: string;
+            /** Directions */
+            directions: string[];
+            /** Text */
+            text: string;
+        };
+        /** OverrideRequest */
+        OverrideRequest: {
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "high_side" | "low_side";
+            /**
+             * Event Id
+             * @description Client-chosen id; sending the same one again returns the recorded override instead of a new one
+             */
+            event_id?: string | null;
+            /** Note */
+            note?: string | null;
+            /** Reason Code */
+            reason_code: string;
+        };
+        /** OverrideResult */
+        OverrideResult: {
+            /** Application Id */
+            application_id: string;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "high_side" | "low_side";
+            /** Event Id */
+            event_id: string;
+            /**
+             * From Status
+             * @enum {string}
+             */
+            from_status: "approved" | "rejected";
+            /** Reason Code */
+            reason_code: string;
+            /**
+             * Replayed
+             * @default false
+             */
+            replayed: boolean;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "approved" | "rejected";
+        };
         /** PolicyChangeRequest */
         PolicyChangeRequest: {
             /** Approve Below */
@@ -1119,6 +1225,43 @@ export interface operations {
             };
         };
     };
+    override_decision_api_v1_applications__application_id__override_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                application_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OverrideRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OverrideResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_application_status_api_v1_applications__application_id__status_get: {
         parameters: {
             query?: never;
@@ -1238,6 +1381,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    override_policy_api_v1_overrides_policy_get: {
+        parameters: {
+            query?: {
+                locale?: "en" | "vi";
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OverridePolicy"];
                 };
             };
             /** @description Validation Error */

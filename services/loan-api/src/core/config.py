@@ -16,6 +16,16 @@ class Settings(BaseSettings):
     # Manual review lease protocol is opt-in, enabled only in lab until rollout is approved.
     review_leases_enabled: bool = Field(default=False, description="Enable exclusive 15-minute review leases")
 
+    # Overrides of an automated decision by a senior underwriter (ADR-0025).
+    override_lowside_floor: float = Field(
+        default=0.45, ge=0, le=1,
+        description="Hard floor for a low-side override: an automated reject may be reversed to approve only at or below "
+        "this probability of default",
+    )
+    override_four_eyes: bool = Field(
+        default=False, description="Require independent approval before recording an override"
+    )
+
     # API Configuration
     api_host: str = Field(default="0.0.0.0", description="API host")
     api_port: int = Field(default=8000, description="API port")

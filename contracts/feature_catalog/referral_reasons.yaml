@@ -1,0 +1,23 @@
+# Applicant-facing texts for why an application goes to a person (manual_review). Plain words: no feature names, no scores.
+# A referral is not a refusal; the text says a person will review and why. Compliance sign-off is tracked in docs/runbooks/adverse-action.md.
+score_band:
+  en: The automated assessment could not settle this application, so a credit officer will review it
+  vi: Đánh giá tự động chưa thể kết luận hồ sơ này nên chuyên viên tín dụng sẽ xem xét
+thin_file:
+  en: We found little or no credit history for you, so a credit officer will review the application
+  vi: Chúng tôi chưa có hoặc có rất ít lịch sử tín dụng của bạn nên chuyên viên tín dụng sẽ xem xét hồ sơ
+features_incomplete:
+  en: Some information needed for the automated assessment was missing, so a credit officer will review the application
+  vi: Một số thông tin cần cho đánh giá tự động còn thiếu nên chuyên viên tín dụng sẽ xem xét hồ sơ
+feature_data_unavailable:
+  en: We could not retrieve all the information needed for the automated assessment, so a credit officer will review the application
+  vi: Chúng tôi chưa lấy được đủ thông tin cho đánh giá tự động nên chuyên viên tín dụng sẽ xem xét hồ sơ
+scoring_unavailable:
+  en: The automated assessment was temporarily unavailable, so a credit officer will review the application
+  vi: Hệ thống đánh giá tự động tạm thời không khả dụng nên chuyên viên tín dụng sẽ xem xét hồ sơ
+model_unavailable:
+  en: The automated assessment was temporarily unavailable, so a credit officer will review the application
+  vi: Hệ thống đánh giá tự động tạm thời không khả dụng nên chuyên viên tín dụng sẽ xem xét hồ sơ
+score_attached:
+  en: A credit officer is reviewing the application
+  vi: Chuyên viên tín dụng đang xem xét hồ sơ
