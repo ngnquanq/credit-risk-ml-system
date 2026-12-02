@@ -60,7 +60,7 @@ def register_dataset(spec, databases):
         dataset = SqlaTable(database=database, table_name=spec.table, schema=spec.schema)
         db.session.add(dataset)
     dataset.uuid = uid
-    dataset.sql = spec.virtual_sql  # ReplacingMergeTree sources are read with FINAL (virtual dataset)
+    dataset.sql = None  # Reflect the physical schema even when the virtual query returns no rows.
     try:
         db.session.flush()
         dataset.fetch_metadata()
@@ -70,6 +70,7 @@ def register_dataset(spec, databases):
             log(f"skip optional dataset {spec.schema}.{spec.table}: {type(exc).__name__}")
             return None
         raise
+    dataset.sql = spec.virtual_sql
     dttm = {c.name for c in spec.columns if c.dttm}
     for column in dataset.columns:
         column.is_dttm = column.column_name in dttm
@@ -157,10 +158,26 @@ def _layout(dash, charts, datasets):
     return positions
 
 
+NAV = (("crs-credit-operations", "Credit operations"), ("crs-risk-policy", "Risk and policy"),
+       ("crs-model-stability", "Model stability"), ("crs-governance", "Governance"))
+LOGO = ('<svg width="26" height="26" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="8" '
+        'fill="#C8102E"></rect><path d="M8 18 L13 10 L16 15 L20 9" stroke="#FFFFFF" stroke-width="2.4" fill="none" '
+        'stroke-linecap="round" stroke-linejoin="round"></path></svg>')
+
+
 class _Header:
+    """The artboards' page header: brand, links between the four dashboards, title and the one-line question."""
+
     def __init__(self, dash):
-        self.key, self.width, self.height = "header", 12, 10
-        self.code = (f'<div class="crs-header"><h1>{dash.title}</h1><p>{dash.question}</p></div>')
+        self.key, self.width, self.height = "header", 12, 16
+        current = " crs-nav-current"  # on a span: the sanitizer drops class names on <a>
+        links = "".join(
+            f'<a href="/superset/dashboard/{slug}/"><span class="crs-nav-link{current if slug == dash.slug else ""}">'
+            f'{title}</span></a>'
+            for slug, title in NAV)
+        self.code = (f'<div class="crs-header"><div class="crs-brand">{LOGO}<span>CRS Lending · Analytics</span>'
+                     f'<div class="crs-nav">{links}</div></div>'
+                     f'<h1>{dash.title}</h1><p>{dash.question}</p></div>')
 
 
 def _header(dash):

@@ -13,14 +13,14 @@ ROLES = ("CRS Risk",)
 def share_tile(title, dataset, column, tone=""):
     return C(f"kpi_{column}", title, dataset, "handlebars", kpi(
         title, value_line("{{pct}}%", "{{formatNumber n}} of {{formatNumber d}} decided", tone),
-        [metric("pct", ratio(S(column), S("decided"))), metric("n", S(column)), metric("d", S("decided"))]), 2, 18)
+        [metric("pct", ratio(S(column), S("decided"))), metric("n", S(column)), metric("d", S("decided"))]), 2, 22)
 
 
 def override_tile(title, column, note):
     return C(f"kpi_{column}", title, "mart_final_score_daily", "handlebars", kpi(
         title, value_line("{{pct}}%", "{{formatNumber n}} of {{formatNumber d}} reviewed" + note),
         [metric("pct", ratio(S(column), S("manual_review"))), metric("n", S(column)), metric("d", S("manual_review"))]),
-        3, 18)
+        3, 22)
 
 
 MIX = timeseries(

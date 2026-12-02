@@ -37,7 +37,15 @@ class Dataset:
 
     @property
     def virtual_sql(self):
-        return f"SELECT * FROM {self.schema}.{self.table} FINAL" if self.final else None
+        if not self.final:
+            return None
+        source = f"{self.schema}.{self.table} FINAL"
+        query = f"SELECT * FROM {source}"
+        if self.key in {"model_stability_bins_daily", "model_feature_stability_daily"}:
+            query += f" WHERE report_date = (SELECT max(report_date) FROM {source})"
+        if self.key == "sign_offs":
+            query += " WHERE model_version IN (SELECT model_version FROM model_monitoring.model_versions FINAL WHERE alias = 'champion')"
+        return query
 
     @property
     def column_names(self):

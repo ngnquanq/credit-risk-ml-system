@@ -5,7 +5,7 @@
 -- Adds reporting.override_log for the governance override log (public_id is allowed there and only there).
 -- low_side = the model recommended reject and a person approved; high_side = the model recommended approve and a
 -- person rejected (Siddiqi). Codes and roles only: no reviewer name or sub, no free text.
-CREATE OR REPLACE VIEW may only append columns.
+-- CREATE OR REPLACE VIEW may only append columns.
 --   reason_code_list  automated rows: the model reason codes; final dispositions: the reviewer's reason code.
 --   primary_reason    automated rows: the first policy reason (score_band, features_incomplete, scoring_unavailable).
 CREATE OR REPLACE VIEW decision_reporting_feed AS

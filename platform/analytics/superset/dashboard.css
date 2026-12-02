@@ -44,7 +44,6 @@
 .dashboard-content .dashboard-component-chart-holder .chart-header,
 .dashboard-content .dashboard-component-chart-holder .header-title { font-size: 15px; font-weight: 600; color: var(--crs-ink); }
 .dashboard-content .dashboard-component-chart-holder .slice_container { background: transparent; }
-.dashboard-content .grid-row { gap: 12px; }
 .dashboard-content .dashboard-component-markdown { background: transparent; border: 0; padding: 0; }
 .dashboard-content .dashboard-markdown, .dashboard-content .markdown { color: var(--crs-ink); }
 
@@ -92,6 +91,26 @@
 .dashboard .filter-bar, .dashboard [data-test="filter-bar"] { background: var(--crs-card); border: 0; border-radius: var(--crs-radius); }
 .dashboard label, .dashboard .ant-form-item-label label { font-size: 12px; font-weight: 600; color: var(--crs-ink); }
 
+/* Superset chrome: the page header below replaces the app menu and the title bar (dashboards are edited as code).
+   Admins reach the rest of Superset at /dashboard/list/. */
+#main-menu, .header-with-actions { display: none !important; }
+.dashboard-content .header-controls { display: none; }          /* filter badges, row-limit warnings, chart menu */
+/* KPI tiles and strips carry their own label: drop the whole chart header so it takes no height */
+.chart-slice[data-test-viz-type="handlebars"] > div:first-child { display: none; }
+.dashboard-content .dashboard-component-chart-holder:has([data-test-viz-type="handlebars"]) { padding: 14px 16px; }
+
+.crs-card-title { margin: 0 0 10px; font-size: 15px; font-weight: 600; color: var(--crs-ink); }
+
+/* Page header (artboard): brand, links between dashboards, title, question */
+.crs-brand { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; font-weight: 700; font-size: 14px; }
+.crs-brand svg { flex: none; }
+.crs-nav a { text-decoration: none !important; }
+.crs-nav { display: flex; flex-wrap: wrap; gap: 4px; margin-left: 8px; }
+.crs-nav-link { font-size: 13px; font-weight: 500; color: var(--crs-label) !important; padding: 6px 12px;
+  border-radius: 999px; text-decoration: none !important; }
+.crs-nav-link:hover { color: var(--crs-ink) !important; background: var(--crs-ground); }
+.crs-nav-current { font-weight: 600; color: var(--crs-ink) !important; background: var(--crs-ground); }
+
 /* Chrome that clashes */
 .dashboard-content .dashboard-component-chart-holder .superset-chart-header-actions,
 .dashboard-content .ant-tag { font-family: inherit; }
@@ -100,3 +119,12 @@
 a { color: var(--crs-rejected); }
 a:hover { color: var(--crs-chip-alert-fg); }
 .dashboard-content :focus-visible { outline: 3px solid var(--crs-rejected); outline-offset: 2px; }
+
+/* Table header sort arrows: the tables are short and ordered by the spec */
+.dashboard-content table thead th .anticon, .dashboard-content table thead th svg { display: none; }
+
+/* Custom tiles (handlebars): the plugin pads its wrapper and the chart box clips; the card already has padding */
+.chart-slice[data-test-viz-type="handlebars"] .dashboard-chart,
+.chart-slice[data-test-viz-type="handlebars"] .chart-container { overflow: visible; }
+.chart-slice[data-test-viz-type="handlebars"] .handlebars > div { padding: 0 !important; overflow: visible !important; }
+.dashboard-component-chart-holder .crs-strip { padding: 0; min-height: 0; }

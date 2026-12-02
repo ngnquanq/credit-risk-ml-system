@@ -100,7 +100,8 @@ def test_013_appends_reason_code_columns_and_keeps_the_feed_columns():
 
 def test_migrations_are_in_the_init_configmap():
     cm = yaml.safe_load((ROOT / "platform/storage/operational-db/03-db-init.yaml").read_text(encoding="utf-8"))["data"]
-    for name in ("012_reporting_views.sql", "013_decision_reporting_reason_codes.sql", "014_reporting_feed_refs.sql"):
+    for name in ("012_reporting_views.sql", "013_decision_reporting_reason_codes.sql", "014_reporting_feed_refs.sql",
+                 "015_reporting_unavailable_reasons.sql"):
         assert f"\\i /schemas/{name}" in cm["init-ops-database.sql"]
         assert cm[name].strip() == (SCHEMA / name).read_text(encoding="utf-8").strip()
 
@@ -144,3 +145,10 @@ def test_clickhouse_user_targets_merge_their_key_and_never_replace_the_configmap
     assert "create configmap clickhouse-extra-users" not in target and "kubectl apply -f -" not in target.split("monitoring.xml")[0]
     reporting = (ROOT / "make/reporting.mk").read_text(encoding="utf-8")
     assert "kubectl patch cm clickhouse-extra-users" in reporting
+
+
+def test_every_no_score_reason_counts_as_scoring_unavailable():
+    v015 = (SCHEMA / "015_reporting_unavailable_reasons.sql").read_text(encoding="utf-8")
+    assert "CREATE OR REPLACE VIEW reporting.decision_outcomes_daily" in v015
+    for reason in ("scoring_unavailable", "model_unavailable", "dead_letter"):
+        assert f"'{reason}'" in v015

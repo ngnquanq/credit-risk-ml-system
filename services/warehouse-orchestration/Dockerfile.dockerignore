@@ -1,0 +1,38 @@
+# Build context for the warehouse-orchestration image: the root .dockerignore, except that ml_data_mart/ is copied into the image.
+# VCS and metadata
+.git
+.gitignore
+.claude/
+.cursor/
+.qodo
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+*.log
+
+# Python envs
+.venv
+venv
+env
+*.egg-info/
+
+# ClickHouse local storage
+.volumes/ch_data/
+.volumes/ch_logs/
+.mcp.json
+
+# Large, unused for service images
+assets/
+catboost_info/
+models/
+notebook/
+tests/
+secrets/
+scripts/
+services/ml/
+services/docker/
+services/data/.volumes/
+
+# Node/JS caches if any
+node_modules/

@@ -8,7 +8,6 @@ KEY = "governance"
 C = partial(Chart, dashboard=KEY)
 ROLES = ("CRS Risk", "CRS Model", "CRS Audit")
 
-CHAMPION = "model_version IN (SELECT model_version FROM model_monitoring.model_versions FINAL WHERE alias = 'champion')"
 OVERRIDE = "override_direction != 'none'"
 NAMED = f"{OVERRIDE} AND top_reason_code IS NOT NULL AND lower(top_reason_code) NOT IN ('', 'other')"
 
@@ -16,17 +15,17 @@ CARDS = [
     C("kpi_champion", "Champion model", "model_versions", "handlebars", kpi(
         "Champion model", value_line("{{version}}", "since {{since}}"),
         [metric("version", "maxIf(model_version, alias = 'champion')"),
-         metric("since", "formatDateTime(maxIf(promoted_at, alias = 'champion'), '%d %b %Y')")]), 3, 18),
+         metric("since", "formatDateTime(maxIf(promoted_at, alias = 'champion'), '%d %b %Y')")]), 3, 22),
     C("kpi_named", "Overrides with a named reason", "mart_override_matrix_daily", "handlebars", kpi(
         "Overrides with a named reason",
         value_line("{{pct}}%", "{{formatNumber n}} of {{formatNumber d}} · none marked other"),
         [metric("pct", ratio(f"SUM(CASE WHEN {NAMED} THEN applications ELSE 0 END)",
                              f"SUM(CASE WHEN {OVERRIDE} THEN applications ELSE 0 END)")),
          metric("n", f"SUM(CASE WHEN {NAMED} THEN applications ELSE 0 END)"),
-         metric("d", f"SUM(CASE WHEN {OVERRIDE} THEN applications ELSE 0 END)")]), 3, 18),
+         metric("d", f"SUM(CASE WHEN {OVERRIDE} THEN applications ELSE 0 END)")]), 3, 22),
     C("kpi_signoffs", "Open sign-offs", "sign_offs", "handlebars", kpi(
         "Open sign-offs", value_line("{{open}}", "stages of the champion not yet signed"),
-        [metric("open", "greatest(0, 4 - countIf(status = 'signed'))")], [CHAMPION]), 2, 18),
+        [metric("open", "greatest(0, 4 - countIf(status = 'signed'))")]), 2, 22),
 
     C("kpi_evidence", "Decisions with full evidence", "mart_decision_reporting_daily", "handlebars", kpi(
         "Decisions with full evidence",
@@ -34,7 +33,7 @@ CARDS = [
         [metric("pct", ratio("SUM(CASE WHEN evidence_status = 'available' THEN decision_record_count ELSE 0 END)",
                              "SUM(decision_record_count)")),
          metric("n", "SUM(CASE WHEN evidence_status = 'available' THEN decision_record_count ELSE 0 END)"),
-         metric("d", "SUM(decision_record_count)")]), 2, 18),
+         metric("d", "SUM(decision_record_count)")]), 2, 22),
 
     C("versions", "Model versions", "model_versions", "table", table(
         [], [], raw_columns=["model_version", "alias", "auc", "gini", "ks", "feature_set_name", "feature_set_sha256",
@@ -46,8 +45,7 @@ CARDS = [
         cond=[fill("agreed_by", "==", "proposed", "#FEF3E2")]), 6, 30),
     C("signoffs", "Sign-offs for the champion", "sign_offs", "table", table(
         [], [], raw_columns=["stage", "status", "signed_at"], order_by='["signed_at", true]',
-        cond=[fill("status", "!=", "signed", "#FEF3E2")]) | {
-        "adhoc_filters": [{"expressionType": "SQL", "clause": "WHERE", "sqlExpression": CHAMPION}]}, 6, 30),
+        cond=[fill("status", "!=", "signed", "#FEF3E2")]), 6, 30),
     C("override_log", "Override log", "override_log", "table", table(
         [], [], raw_columns=["decided_at", "public_id", "override_direction", "recommendation", "final_disposition",
                              "reason_code", "decided_by_role"], order_by='["decided_at", false]', limit=50,
@@ -57,9 +55,9 @@ CARDS = [
 
 PENDING = Markdown(
     "pending", '<div class="crs-kpi"><div class="crs-kpi-label">Audit hash chain</div>'
-               '<div class="crs-kpi-sub">Not published to BI yet. The daily check runs in the api-gateway namespace and alerts '
-               'through the cluster; its result stays in the staff portal audit view, where each lookup is itself recorded.'
-               '</div></div>', 2, 18)
+               '<div class="crs-kpi-value">Staff portal</div>'
+               '<div class="crs-kpi-sub">daily check; result not published to BI</div>'
+               '</div></div>', 2, 22)
 
 DASHBOARD = Dashboard(
     key=KEY, title="Model governance and evidence", slug="crs-governance", roles=ROLES,

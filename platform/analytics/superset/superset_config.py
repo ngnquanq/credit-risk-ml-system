@@ -9,6 +9,7 @@ from crs_bi.access import KEYCLOAK_TO_SUPERSET, NO_ACCESS_ROLE
 
 SECRET_KEY = os.environ["SUPERSET_SECRET_KEY"]
 SQLALCHEMY_DATABASE_URI = "sqlite:////app/superset_home/superset.db"
+RECAPTCHA_PUBLIC_KEY = ""
 WTF_CSRF_ENABLED = True
 PUBLIC_ROLE_LIKE = None
 TALISMAN_ENABLED = False  # the lab listener is loopback behind an SSH tunnel; a shared deployment terminates TLS first
@@ -16,6 +17,14 @@ TALISMAN_ENABLED = False  # the lab listener is loopback behind an SSH tunnel; a
 FEATURE_FLAGS = {"DASHBOARD_RBAC": True, "ENABLE_TEMPLATE_PROCESSING": True, "DASHBOARD_NATIVE_FILTERS": True,
                  "DASHBOARD_CROSS_FILTERS": False}
 HTML_SANITIZATION = True
+# Our markdown and handlebars tiles are code-reviewed templates (crs_bi), not user HTML: keep sanitizing, but let them
+# carry class names (the dashboard CSS styles them), the progress bars of the review queue and the inline logo SVG.
+HTML_SANITIZATION_SCHEMA_EXTENSIONS = {
+    "attributes": {"*": ["className"], "progress": ["max", "value"], "svg": ["width", "height", "viewBox"],
+                   "rect": ["width", "height", "rx", "fill"],
+                   "path": ["d", "stroke", "strokeWidth", "fill", "strokeLinecap", "strokeLinejoin"]},
+    "tagNames": ["progress", "svg", "rect", "path"],
+}
 SQLLAB_BACKEND_PERSISTENCE = False
 
 EXTRA_CATEGORICAL_COLOR_SCHEMES = [

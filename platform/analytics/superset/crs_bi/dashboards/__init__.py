@@ -8,7 +8,7 @@ def _strip(dash, dataset, expr, filters, source):
     """Freshness strip: when the data was last refreshed, where from, and the denominator rule."""
     html = ('<div class="crs-strip"><strong>{{#each data}}Data as of {{as_of}}{{/each}}</strong>'
             f"<span>Source: {source}</span><span>Every rate shows its count and denominator</span></div>")
-    params = {**BASE, "viz_type": "handlebars", "query_mode": "aggregate", "groupby": [], "row_limit": 1,
+    params = {**BASE, "viz_type": "handlebars", "query_mode": "aggregate", "groupby": [], "row_limit": 10,
               "metrics": [metric("as_of", expr)], "adhoc_filters": [where(f) for f in filters],
               "handlebarsTemplate": html, "styleTemplate": ""}
     return Chart("freshness", "Data freshness", dataset, "handlebars", params, 12, 7, dash.key)

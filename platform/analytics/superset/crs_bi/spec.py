@@ -98,15 +98,34 @@ def kpi(label, template_body, metrics, filters=()):
     )
     return {
         **BASE, "viz_type": "handlebars", "query_mode": "aggregate", "groupby": [], "metrics": metrics,
-        "adhoc_filters": [where(f) for f in filters], "row_limit": 1,
+        "adhoc_filters": [where(f) for f in filters], "row_limit": 10,  # 1 would trip the "row limit reached" warning
         "handlebarsTemplate": html, "styleTemplate": "",
     }
 
 
-def value_line(value, line, tone=""):
+def value_line(value, line, tone="", when=None, empty="none in the period"):
+    """Value and denominator line. A rate tile (value `{{pct}}%` over a denominator `d`) shows "None yet" when the
+    denominator is 0 instead of a bare "%"; pass `when` to guard on another field."""
     cls = f" crs-kpi-{tone}" if tone else ""
-    return (f'<div class="crs-kpi-value">{value}</div>'
+    body = (f'<div class="crs-kpi-value">{value}</div>'
             f'<div class="crs-kpi-sub{cls}">{line}</div>')
+    if when is None and value == "{{pct}}%" and "{{formatNumber d}}" in line:
+        when = "d"
+    if not when:
+        return body
+    return (f"{{{{#if {when}}}}}{body}{{{{else}}}}<div class=\"crs-kpi-value\">None yet</div>"
+            f'<div class="crs-kpi-sub">{empty}</div>{{{{/if}}}}')
+
+
+LABELS = {"channel": "Channel", "branch_id": "Branch", "lane": "Lane", "model_version": "Model version",
+          "reason_code": "Reason", "score_range": "Score range", "measure": "Measure", "stage": "Stage",
+          "status": "Status", "alias": "Alias", "feature": "Input", "decision_date": "Date",
+          "recommendation": "Model recommendation", "override_direction": "Override", "top_reason_code": "Top reason",
+          "final_disposition": "Final decision", "auc": "AUC", "gini": "Gini", "ks": "KS",
+          "feature_set_name": "Feature set", "feature_set_sha256": "Feature set hash", "validated_by": "Validated by",
+          "validated_at": "Validated", "promoted_at": "Promoted", "parity_gap": "Parity gap",
+          "investigate": "Investigate at", "act": "Act at", "agreed_by": "Agreed by", "signed_at": "Signed",
+          "public_id": "Application", "reason_code_list": "Reasons", "decided_at": "Decided"}
 
 
 def table(groupby, metrics, sort_metric=None, descending=True, formats=None, hidden=(), cond=(), bars=False,
@@ -115,6 +134,9 @@ def table(groupby, metrics, sort_metric=None, descending=True, formats=None, hid
          "table_timestamp_format": "smart_date", "allow_render_html": False, "row_limit": limit,
          "color_pn": False, "align_pn": False, "show_totals": False}
     config = {m: {"d3NumberFormat": f} for m, f in (formats or {}).items()}
+    for col in list(groupby or []) + list(raw_columns or []):
+        if col in LABELS:
+            config[col] = {**config.get(col, {}), "customColumnName": LABELS[col]}
     for h in hidden:
         config[h] = {**config.get(h, {}), "visible": False}
     p["column_config"] = config
@@ -136,7 +158,7 @@ def fill(column, operator, target, colour):
 def annotation(name, value, colour):
     return {"name": name, "annotationType": "FORMULA", "sourceType": "", "value": value, "show": True,
             "color": colour, "style": "dashed", "width": 1, "opacity": "opacityLow", "showLabel": True,
-            "overrides": {}}
+            "showMarkers": False, "overrides": {}}
 
 
 def timeseries(kind, x, metrics, groupby=(), stack=False, normalize=False, annotations=(), grain="P1D",

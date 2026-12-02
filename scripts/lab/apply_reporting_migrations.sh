@@ -26,7 +26,12 @@ if [ -z "${CRS_OPS_PASSWORD:-}" ] && [ -f "$STATE/credentials.env" ]; then
   CRS_OPS_PASSWORD="$(sed -n 's/^CRS_OPS_PASSWORD=//p' "$STATE/credentials.env" | head -n1)"
 fi
 
-for f in 012_reporting_views.sql 013_decision_reporting_reason_codes.sql 014_reporting_feed_refs.sql; do
+for f in 012_reporting_views.sql 013_decision_reporting_reason_codes.sql 014_reporting_feed_refs.sql 015_reporting_unavailable_reasons.sql; do
+  if [ "$f" = 013_decision_reporting_reason_codes.sql ] &&
+    [ "$(run -c "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'decision_reporting_feed' AND column_name IN ('channel', 'application_ref')" </dev/null)" = 2 ]; then
+    echo "skipped $f: the feed already has migration 014 columns"
+    continue
+  fi
   run < "$SCHEMA/$f"
   echo "applied $f"
 done
