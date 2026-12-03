@@ -13,6 +13,10 @@ ARG APP
 ENV NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0
 WORKDIR /app
 RUN addgroup -S -g 1001 app && adduser -S -u 1001 -G app app
+# The runtime only runs node: drop the npm and corepack that ship in the base image (their bundled
+# cross-spawn carries CVE-2026-137199 and nothing here can use a package manager).
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+    /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 COPY --from=build --chown=app:app /repo/apps/${APP}/.next/standalone ./
 COPY --from=build --chown=app:app /repo/apps/${APP}/.next/static ./apps/${APP}/.next/static
 USER 1001:1001
