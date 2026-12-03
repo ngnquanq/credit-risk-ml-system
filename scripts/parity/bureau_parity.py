@@ -1,25 +1,20 @@
-"""Runs inside the Flink image: bureau features from the dbt mart (training side) against the UDF (serving side).
+"""Compare dbt bureau features with the serving UDF using JSON on stdin.
 
-Input on stdin: {"ids": [...], "bureau": [...], "balance": [...], "mart": [...]} (see bureau_parity.sh).
-Exit status 1 when any feature differs for any customer in the sample.
+Input: ``{"ids": [...], "bureau": [...], "balance": [...], "mart": [...]}``.
+The UDF module is supplied by the Flink image at ``/opt/app/jobs``; tests can
+provide a compatible module through ``BUREAU_UDF_PATH``.
 """
 
 import collections
 import json
 import math
+import os
 import sys
 
-sys.path.insert(0, "/opt/app/jobs")
-import bureau_aggregation_udfs as udfs  # noqa: E402
 
-data = json.load(sys.stdin)
-bureau = collections.defaultdict(list)
-for row in data["bureau"]:
-    bureau[str(row["SK_ID_CURR"])].append({k.lower(): v for k, v in row.items()})
-balance = collections.defaultdict(list)
-for row in data["balance"]:
-    balance[row["SK_ID_BUREAU"]].append({k.lower(): v for k, v in row.items()})
-mart = {str(m["SK_ID_CURR"]): m for m in data["mart"]}
+udf_path = os.environ.get("BUREAU_UDF_PATH", "/opt/app/jobs")
+sys.path.insert(0, udf_path)
+import bureau_aggregation_udfs as udfs  # noqa: E402
 
 
 def same(a, b):
@@ -33,28 +28,100 @@ def same(a, b):
         return a == b
 
 
-compared = customers_with_difference = 0
-differences = collections.Counter()
-kinds = collections.defaultdict(collections.Counter)
-for customer in data["ids"]:
-    row = mart.get(customer)
-    if row is None:
-        continue
-    records = bureau.get(customer, [])
-    rows = [m for r in records for m in balance.get(r["sk_id_bureau"], [])]
-    features = udfs._transform_bureau_data(records, rows)
-    compared += 1
-    differs = False
-    for name, value in row.items():
-        if name == "SK_ID_CURR" or name not in features or same(value, features[name]):
-            continue
-        differs = True
-        differences[name] += 1
-        kinds[name]["dbt NULL" if value is None else ("UDF NULL" if features[name] is None else "different values")] += 1
-    customers_with_difference += differs
+def compare(data):
+    required = {"ids", "bureau", "balance", "mart"}
+    missing = required - data.keys()
+    if missing:
+        raise ValueError(f"input is missing required keys: {', '.join(sorted(missing))}")
 
-columns = len([k for k in next(iter(mart.values())) if k != "SK_ID_CURR"]) if mart else 0
-print(f"customers compared: {compared}; with a difference: {customers_with_difference}; columns that differ: {len(differences)} of {columns}")
-for name, count in differences.most_common():
-    print(f"  {name}: {count}/{compared}  {dict(kinds[name])}")
-sys.exit(1 if differences or not compared else 0)
+    bureau = collections.defaultdict(list)
+    for row in data["bureau"]:
+        bureau[str(row["SK_ID_CURR"])].append({k.lower(): v for k, v in row.items()})
+    balance = collections.defaultdict(list)
+    for row in data["balance"]:
+        balance[str(row["SK_ID_BUREAU"])].append({k.lower(): v for k, v in row.items()})
+    mart = {str(row["SK_ID_CURR"]): row for row in data["mart"]}
+
+    if not data["ids"]:
+        raise ValueError("sample contains no customer ids")
+    duplicate_ids = len(data["ids"]) - len({str(value) for value in data["ids"]})
+    if duplicate_ids:
+        raise ValueError(f"sample contains {duplicate_ids} duplicate customer ids")
+
+    compared = customers_with_difference = 0
+    differences = collections.Counter()
+    kinds = collections.defaultdict(collections.Counter)
+    expected_columns = None
+    missing_customers = []
+    for customer in data["ids"]:
+        customer = str(customer)
+        row = mart.get(customer)
+        if row is None:
+            missing_customers.append(customer)
+            continue
+        columns = set(row) - {"SK_ID_CURR"}
+        if expected_columns is None:
+            expected_columns = columns
+        elif columns != expected_columns:
+            raise ValueError(f"inconsistent mart feature columns for customer {customer}")
+
+        records = bureau.get(customer, [])
+        balance_rows = [
+            month
+            for record in records
+            for month in balance.get(str(record["sk_id_bureau"]), [])
+        ]
+        features = udfs._transform_bureau_data(records, balance_rows)
+        compared += 1
+        differs = False
+        for name in sorted(expected_columns):
+            if name not in features:
+                differences[name] += 1
+                kinds[name]["missing UDF feature"] += 1
+                differs = True
+                continue
+            value = row[name]
+            if same(value, features[name]):
+                continue
+            differs = True
+            differences[name] += 1
+            kinds[name][
+                "dbt NULL" if value is None else ("UDF NULL" if features[name] is None else "different values")
+            ] += 1
+        customers_with_difference += bool(differs)
+
+    columns = len(expected_columns or ())
+    return {
+        "compared": compared,
+        "customers_with_difference": customers_with_difference,
+        "differences": differences,
+        "kinds": kinds,
+        "columns": columns,
+        "missing_customers": missing_customers,
+    }
+
+
+def main():
+    try:
+        result = compare(json.load(sys.stdin))
+    except (json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
+        print(f"invalid parity input: {exc}", file=sys.stderr)
+        return 2
+
+    differences = result["differences"]
+    missing = result["missing_customers"]
+    print(
+        f"customers compared: {result['compared']}; "
+        f"with a difference: {result['customers_with_difference']}; "
+        f"columns that differ: {len(differences)} of {result['columns']}; "
+        f"missing mart rows: {len(missing)}"
+    )
+    for name, count in differences.most_common():
+        print(f"  {name}: {count}/{result['compared']}  {dict(result['kinds'][name])}")
+    if missing:
+        print("  missing customers: " + ", ".join(missing))
+    return int(bool(differences or missing or not result["compared"]))
+
+
+if __name__ == "__main__":
+    sys.exit(main())
