@@ -1,0 +1,49 @@
+# Scales the decision recorder on the lag of its group over its three topics (the largest lag wins).
+# A decision waiting on the scoring topic is an applicant waiting for a result, so the lag is the right signal (ADR-0029).
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: decision-recorder
+  namespace: api-gateway
+spec:
+  scaleTargetRef:
+    name: decision-recorder
+  envSourceContainerName: recorder
+  minReplicaCount: 2     # the PodDisruptionBudget and the failover drill assume two
+  maxReplicaCount: 4
+  pollingInterval: 15
+  cooldownPeriod: 300
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleUp:
+          stabilizationWindowSeconds: 30
+          policies: [{type: Pods, value: 2, periodSeconds: 60}]
+        scaleDown:
+          stabilizationWindowSeconds: 300
+          policies: [{type: Pods, value: 1, periodSeconds: 300}]
+  triggers:
+    - type: kafka
+      metadata:
+        bootstrapServersFromEnv: KAFKA_BOOTSTRAP_SERVERS
+        consumerGroupFromEnv: CONSUMER_GROUP_ID
+        topic: set-by-kustomize
+        lagThreshold: "100"
+        activationLagThreshold: "0"
+        offsetResetPolicy: earliest
+    - type: kafka
+      metadata:
+        bootstrapServersFromEnv: KAFKA_BOOTSTRAP_SERVERS
+        consumerGroupFromEnv: CONSUMER_GROUP_ID
+        topic: set-by-kustomize
+        lagThreshold: "100"
+        activationLagThreshold: "0"
+        offsetResetPolicy: earliest
+    - type: kafka
+      metadata:
+        bootstrapServersFromEnv: KAFKA_BOOTSTRAP_SERVERS
+        consumerGroupFromEnv: CONSUMER_GROUP_ID
+        topic: set-by-kustomize
+        lagThreshold: "100"
+        activationLagThreshold: "0"
+        offsetResetPolicy: earliest

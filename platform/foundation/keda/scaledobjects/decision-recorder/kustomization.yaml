@@ -1,0 +1,15 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: api-gateway
+resources:
+  - decision-recorder.yaml
+components:
+  - ../../../../../contracts/topics
+# The recorder reads three topics with defaults in code, so the names come from the shared-topics ConfigMap.
+replacements:
+  - source: {kind: ConfigMap, name: shared-topics, fieldPath: data.TOPIC_SCORING}
+    targets: [{select: {kind: ScaledObject, name: decision-recorder}, fieldPaths: [spec.triggers.0.metadata.topic]}]
+  - source: {kind: ConfigMap, name: shared-topics, fieldPath: data.TOPIC_FEATURE_TIMEOUT}
+    targets: [{select: {kind: ScaledObject, name: decision-recorder}, fieldPaths: [spec.triggers.1.metadata.topic]}]
+  - source: {kind: ConfigMap, name: shared-topics, fieldPath: data.TOPIC_SCORING_DLQ}
+    targets: [{select: {kind: ScaledObject, name: decision-recorder}, fieldPaths: [spec.triggers.2.metadata.topic]}]

@@ -53,6 +53,7 @@ Sections follow Richards and Ford (*Fundamentals of Software Architecture*, the 
 | [0025](0025-controlled-human-overrides.md) | Senior-underwriter overrides, audit evidence and low-side floor | Proposed |
 | [0026](0026-dual-key-promotion.md) | Dual-key promotion to champion: owner and independent validation, neither the author | Accepted |
 | [0027](0027-applicant-erasure-by-crypto-shredding.md) | Right to erasure by crypto-shredding the applicant identity; decisions and audit stay | Accepted |
+| [0029](0029-scale-kafka-consumers-on-lag.md) | Scale the Kafka consumers on consumer-group lag with KEDA; the API keeps its CPU HPA | Accepted |
 
 ## By epic (pilot)
 

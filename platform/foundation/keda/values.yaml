@@ -1,0 +1,18 @@
+# KEDA operator values for the lab node (chart pinned in make/keda.mk). Only the metrics server and the operator are needed:
+# the Kafka scaler reads consumer-group lag straight from the broker.
+operator:
+  replicaCount: 1
+resources:
+  operator:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {memory: 256Mi}
+  metricServer:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {memory: 256Mi}
+  webhooks:
+    requests: {cpu: 25m, memory: 64Mi}
+    limits: {memory: 128Mi}
+podSecurityContext:
+  operator: {runAsNonRoot: true}
+  metricServer: {runAsNonRoot: true}
+  webhooks: {runAsNonRoot: true}

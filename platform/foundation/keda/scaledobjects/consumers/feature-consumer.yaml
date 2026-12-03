@@ -1,0 +1,34 @@
+# Scales feature-consumer on the lag of its consumer group. Values come from the container's own environment, so they cannot drift.
+# Replaces the HPA feature-consumer-hpa (pinned at 2 replicas, CPU based); see ADR-0029.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: feature-consumer
+  namespace: data-services
+spec:
+  scaleTargetRef:
+    name: feature-consumer
+  envSourceContainerName: consumer
+  minReplicaCount: 2     # two members keep a consumer alive through a pod restart (as the pinned HPA did)
+  maxReplicaCount: 4     # lab node size; never above the 8 partitions of the topic
+  pollingInterval: 15
+  cooldownPeriod: 300
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleUp:
+          stabilizationWindowSeconds: 30
+          policies: [{type: Pods, value: 2, periodSeconds: 60}]
+        scaleDown:
+          # One pod per 5 minutes: every membership change rebalances the group (30 to 50 s first-decision spikes seen on 2026-11-29).
+          stabilizationWindowSeconds: 300
+          policies: [{type: Pods, value: 1, periodSeconds: 300}]
+  triggers:
+    - type: kafka
+      metadata:
+        bootstrapServersFromEnv: KAFKA_BOOTSTRAP_SERVERS
+        consumerGroupFromEnv: CONSUMER_GROUP_ID
+        topicFromEnv: CDC_SOURCE_TOPIC
+        lagThreshold: "200"            # messages behind, per replica
+        activationLagThreshold: "0"
+        offsetResetPolicy: earliest
