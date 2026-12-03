@@ -43,7 +43,8 @@ spec:
         fsGroup: 1000
         fsGroupChangePolicy: OnRootMismatch
       containers:
-        - name: kafka
+        # Reviewed exception (Kafka vendor image writes its config and logs under the root; data is on a PVC; image pinned); recorded in docs/security/ci-security-gate.md.
+        - name: kafka  # nosemgrep: yaml.kubernetes.security.writable-filesystem-container.writable-filesystem-container
           image: confluentinc/cp-kafka:7.7.1
           ports:
             - containerPort: 9092

@@ -45,7 +45,8 @@ spec:
         runAsUser: 1000
         runAsGroup: 1000
       containers:
-        - name: schema-registry
+        # Reviewed exception (Schema Registry vendor image writes its config and logs under the root; state is in Kafka; image pinned); recorded in docs/security/ci-security-gate.md.
+        - name: schema-registry  # nosemgrep: yaml.kubernetes.security.writable-filesystem-container.writable-filesystem-container
           image: confluentinc/cp-schema-registry:7.7.1
           ports:
             - containerPort: 8081

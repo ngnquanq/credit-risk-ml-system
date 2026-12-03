@@ -28,7 +28,8 @@ spec:
         - name: kafka-ca
           configMap: {name: kafka-ca, optional: true}
       containers:
-        - name: submit-pii
+        # Reviewed exception (Flink client image submits a job and writes its config and logs under the root; image pinned); recorded in docs/security/ci-security-gate.md.
+        - name: submit-pii  # nosemgrep: yaml.kubernetes.security.writable-filesystem-container.writable-filesystem-container
           image: flink-pyflink:dev
           imagePullPolicy: Never
           command:

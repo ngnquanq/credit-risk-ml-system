@@ -22,7 +22,8 @@ spec:
         runAsGroup: 70
         fsGroup: 70
       containers:
-        - name: pgbouncer
+        # Reviewed exception (PgBouncer vendor image writes its config, pid and socket files under the root; image pinned); recorded in docs/security/ci-security-gate.md.
+        - name: pgbouncer  # nosemgrep: yaml.kubernetes.security.writable-filesystem-container.writable-filesystem-container
           image: edoburu/pgbouncer:v1.25.1-p0
           ports:
             - containerPort: 6432

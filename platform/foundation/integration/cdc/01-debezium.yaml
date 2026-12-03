@@ -71,7 +71,8 @@ spec:
         runAsUser: 1001
         runAsGroup: 1001
       containers:
-        - name: debezium
+        # Reviewed exception (Debezium Connect vendor image writes connector plugins, logs and tmp under the root; state is in Kafka; image pinned); recorded in docs/security/ci-security-gate.md.
+        - name: debezium  # nosemgrep: yaml.kubernetes.security.writable-filesystem-container.writable-filesystem-container
           image: debezium/connect:2.7.3.Final
           ports:
             - containerPort: 8083

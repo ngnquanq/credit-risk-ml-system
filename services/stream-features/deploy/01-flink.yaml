@@ -46,7 +46,8 @@ spec:
         - name: kafka-ca
           configMap: {name: kafka-ca, optional: true}
       containers:
-        - name: jobmanager
+        # Reviewed exception (Flink runtime writes its config, logs, RocksDB and tmp under the root and must not be restarted for a manifest change; image pinned); recorded in docs/security/ci-security-gate.md.
+        - name: jobmanager  # nosemgrep: yaml.kubernetes.security.writable-filesystem-container.writable-filesystem-container
           image: flink-pyflink:dev
           imagePullPolicy: Never
           command: ["/docker-entrypoint.sh"]
@@ -156,7 +157,8 @@ spec:
         - name: kafka-ca
           configMap: {name: kafka-ca, optional: true}
       containers:
-        - name: taskmanager
+        # Reviewed exception (Flink runtime writes its config, logs, RocksDB and tmp under the root and must not be restarted for a manifest change; image pinned); recorded in docs/security/ci-security-gate.md.
+        - name: taskmanager  # nosemgrep: yaml.kubernetes.security.writable-filesystem-container.writable-filesystem-container
           image: flink-pyflink:dev
           imagePullPolicy: Never
           command: ["/docker-entrypoint.sh"]

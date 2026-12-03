@@ -164,7 +164,8 @@ spec:
         fsGroup: 101
         fsGroupChangePolicy: OnRootMismatch
       containers:
-        - name: clickhouse
+        # Reviewed exception (ClickHouse vendor image writes its config, logs and tmp under the root; data is on a PVC; image pinned); recorded in docs/security/ci-security-gate.md.
+        - name: clickhouse  # nosemgrep: yaml.kubernetes.security.writable-filesystem-container.writable-filesystem-container
           image: clickhouse/clickhouse-server:25.6-alpine
           env:
             # Without this the image writes users.d/default-user.xml, which limits "default" to localhost and

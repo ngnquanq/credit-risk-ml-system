@@ -24,7 +24,8 @@ spec:
         runAsUser: 100   # the kafkaui user of the image
         runAsGroup: 101
       containers:
-        - name: kafka-ui
+        # Reviewed exception (Kafka UI vendor image writes its config and tmp files under the root; image pinned); recorded in docs/security/ci-security-gate.md.
+        - name: kafka-ui  # nosemgrep: yaml.kubernetes.security.writable-filesystem-container.writable-filesystem-container
           image: provectuslabs/kafka-ui:v0.7.2
           ports:
             - containerPort: 8080

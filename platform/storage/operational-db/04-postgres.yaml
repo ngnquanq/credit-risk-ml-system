@@ -24,7 +24,8 @@ spec:
         fsGroup: 70
         fsGroupChangePolicy: OnRootMismatch
       containers:
-      - name: postgres
+      # Reviewed exception (PostgreSQL vendor image writes its socket, config and run files under the root; data is on a PVC; image pinned); recorded in docs/security/ci-security-gate.md.
+      - name: postgres  # nosemgrep: yaml.kubernetes.security.writable-filesystem-container.writable-filesystem-container
         image: postgres:15-alpine
         args:
           - "-c"

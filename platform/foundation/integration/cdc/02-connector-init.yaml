@@ -62,7 +62,8 @@ spec:
         runAsGroup: 101
       restartPolicy: OnFailure
       containers:
-        - name: connector-init
+        # Reviewed exception (vendor image runs a one-shot connector registration script that writes temp files; image pinned); recorded in docs/security/ci-security-gate.md.
+        - name: connector-init  # nosemgrep: yaml.kubernetes.security.writable-filesystem-container.writable-filesystem-container
           image: curlimages/curl:8.11.1
           command: ["sh", "/scripts/create-connectors.sh"]
           envFrom:

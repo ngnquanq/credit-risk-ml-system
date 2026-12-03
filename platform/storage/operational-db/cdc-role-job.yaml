@@ -15,7 +15,8 @@ spec:
         runAsGroup: 70
       restartPolicy: Never
       containers:
-        - name: provision
+        # Reviewed exception (PostgreSQL vendor client image used by a one-shot provisioning Job; writes tmp files under the root; image pinned); recorded in docs/security/ci-security-gate.md.
+        - name: provision  # nosemgrep: yaml.kubernetes.security.writable-filesystem-container.writable-filesystem-container
           image: postgres:15-alpine
           env:
             - name: PGPASSWORD

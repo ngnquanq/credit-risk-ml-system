@@ -19,7 +19,8 @@ spec:
       automountServiceAccountToken: false
       securityContext: {runAsNonRoot: true, runAsUser: 999, runAsGroup: 999}
       containers:
-        - name: redis
+        # Reviewed exception (Redis vendor image writes its working directory under the root; persistence is off (session cache only); image pinned); recorded in docs/security/ci-security-gate.md.
+        - name: redis  # nosemgrep: yaml.kubernetes.security.writable-filesystem-container.writable-filesystem-container
           image: redis:7.4.1-alpine
           args: ["--save", "", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "volatile-ttl"]
           ports: [{containerPort: 6379}]

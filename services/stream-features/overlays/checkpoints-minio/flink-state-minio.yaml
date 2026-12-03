@@ -38,7 +38,8 @@ spec:
         runAsGroup: 1001
         fsGroup: 1001
       containers:
-        - name: minio
+        # Reviewed exception (MinIO vendor image writes its config directory under the root; checkpoint data is on a PVC; image pinned); recorded in docs/security/ci-security-gate.md.
+        - name: minio  # nosemgrep: yaml.kubernetes.security.writable-filesystem-container.writable-filesystem-container
           image: bitnamilegacy/minio:2025.7.23-debian-12-r3
           env:
             - name: MINIO_ROOT_USER

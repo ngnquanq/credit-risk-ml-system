@@ -55,6 +55,36 @@ The remaining object-scoped exceptions are:
 | `Deployment/cert-manager-webhook` | `CKV_K8S_38` | Reads and updates its serving-certificate Secret through the Kubernetes API. | Platform | 2027-02-27 |
 | `Deployment/promoter` | `CKV_K8S_38` | Patches the KServe routing ConfigMap through the Kubernetes API using its narrowly scoped service account. | ML platform | 2027-02-27 |
 
+### Read-only root filesystem (Semgrep `writable-filesystem-container`)
+
+Images built from this repository run with `readOnlyRootFilesystem: true` and
+`allowPrivilegeEscalation: false`; every path a process writes to is an
+`emptyDir`: `/tmp` for the API, the Kafka consumers and decision recorder, the
+audit-verify job, Feast and the status-history jobs, and additionally
+`/dbt/target` and `/dbt/logs` for dbt. These paths come from the code and the
+Dockerfiles (no `PROMETHEUS_MULTIPROC_DIR` or `.next/cache` is used by these
+images). Rolled on the lab on 2026-12-03: api-service, decision-recorder,
+bureau-consumer, feature-consumer, feast-stream, plus a one-off audit-verify
+Job and a `dbt parse` pod, all Ready with no read-only errors.
+
+Vendor and stateful images write to their root (configuration, run and temporary
+files) and are reviewed exceptions, marked in the manifest with
+`# nosemgrep: ...writable-filesystem-container` and a reason on the line above.
+The SAST job counts only unsuppressed Semgrep results. Review date for all:
+2027-02-27, owner Platform.
+
+| Site | Why the root must stay writable |
+| --- | --- |
+| ClickHouse server and init Jobs | Config, logs and client history under the root; data on a PVC. |
+| Keycloak | Quarkus build and data directories under the root. |
+| Debezium Connect, connector-init | Plugins, logs and temporary files; state is in Kafka. |
+| Kafka (single and HA), Schema Registry, Kafka UI, topic-creation Job | Config and logs under the root; data on a PVC or in Kafka. |
+| Triton | Model cache and temporary files; models read from the model store. |
+| MinIO (object storage and Flink state) | Config directory under the root; data on a PVC. |
+| PostgreSQL, PgBouncer, CDC role Job | Socket, config and run files under the root; data on a PVC. |
+| Redis (portals sessions, feature store) | Working directory under the root; persistence off or on its own volume. |
+| Flink jobmanager, taskmanager and submit Jobs | Config, logs, RocksDB and temporary files; Flink is not restarted for manifest changes. |
+
 Before rollout, verify existing stateful volumes are writable by the enforced
 image identities: ClickHouse `101:101`, Confluent Kafka `1000:1000`, and Alpine
 PostgreSQL `70:70`. Their pod security contexts use `fsGroup` with

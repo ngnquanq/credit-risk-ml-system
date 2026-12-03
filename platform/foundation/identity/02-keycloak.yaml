@@ -39,7 +39,8 @@ spec:
         runAsNonRoot: true
         runAsUser: 1000
       containers:
-        - name: keycloak
+        # Reviewed exception (Keycloak (Quarkus) vendor image augments and writes its build, data and tmp directories under the root; image pinned); recorded in docs/security/ci-security-gate.md.
+        - name: keycloak  # nosemgrep: yaml.kubernetes.security.writable-filesystem-container.writable-filesystem-container
           image: quay.io/keycloak/keycloak:26.0.7
           args: ["start", "--import-realm"]
           env:

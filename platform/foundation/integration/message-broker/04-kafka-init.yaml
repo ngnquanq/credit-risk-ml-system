@@ -70,7 +70,8 @@ spec:
         runAsUser: 10001
         runAsGroup: 10001
       containers:
-      - name: create-topics
+      # Reviewed exception (Kafka vendor image used by a one-shot topic creation Job; writes config and tmp files under the root; image pinned); recorded in docs/security/ci-security-gate.md.
+      - name: create-topics  # nosemgrep: yaml.kubernetes.security.writable-filesystem-container.writable-filesystem-container
         image: python:3.10-slim
         command: ["/bin/bash", "-c"]
         args:

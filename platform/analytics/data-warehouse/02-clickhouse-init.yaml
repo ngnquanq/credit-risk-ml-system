@@ -281,7 +281,8 @@ spec:
         runAsGroup: 101
       restartPolicy: OnFailure
       containers:
-        - name: init-schema
+        # Reviewed exception (ClickHouse vendor client image used by a one-shot init Job; writes client history and tmp files under the root; image pinned); recorded in docs/security/ci-security-gate.md.
+        - name: init-schema  # nosemgrep: yaml.kubernetes.security.writable-filesystem-container.writable-filesystem-container
           image: clickhouse/clickhouse-server:25.6-alpine
           env:
             - name: CLICKHOUSE_HOST
@@ -331,7 +332,8 @@ spec:
         runAsGroup: 101
       restartPolicy: OnFailure
       containers:
-        - name: load-data
+        # Reviewed exception (ClickHouse vendor client image used by a one-shot init Job; writes client history and tmp files under the root; image pinned); recorded in docs/security/ci-security-gate.md.
+        - name: load-data  # nosemgrep: yaml.kubernetes.security.writable-filesystem-container.writable-filesystem-container
           image: clickhouse/clickhouse-server:25.6-alpine
           env:
             - name: CLICKHOUSE_HOST

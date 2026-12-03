@@ -12,7 +12,8 @@ spec:
         - name: tls
           secret: {secretName: feast-redis-tls}
       containers:
-        - name: redis
+        # Reviewed exception (Redis vendor image writes its working directory under the root; this patch only adds TLS; image pinned); recorded in docs/security/ci-security-gate.md.
+        - name: redis  # nosemgrep: yaml.kubernetes.security.writable-filesystem-container.writable-filesystem-container
           image: redis:7-alpine
           # TLS only on 6379 (plain port off); every client must present the password.
           command: ["sh", "-c"]

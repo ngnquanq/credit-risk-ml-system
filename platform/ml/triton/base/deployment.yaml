@@ -55,7 +55,8 @@ spec:
           volumeMounts:
             - {name: tmp, mountPath: /tmp}
       containers:
-        - name: triton
+        # Reviewed exception (Triton vendor image writes its model cache and tmp files under the root; models are read from the model store; image pinned); recorded in docs/security/ci-security-gate.md.
+        - name: triton  # nosemgrep: yaml.kubernetes.security.writable-filesystem-container.writable-filesystem-container
           # Composed with only the FIL backend (make build-triton) and built into the Minikube daemon.
           image: crs/tritonserver-fil:26.10   # release overlays may replace this tag with a digest
           imagePullPolicy: Never
