@@ -25,6 +25,11 @@ spec:
       containers:
         - name: dbt
           image: dbt-clickhouse:dev
+          securityContext: {readOnlyRootFilesystem: true, allowPrivilegeEscalation: false}
+          volumeMounts:
+          - {name: tmp, mountPath: /tmp}
+          - {name: dbt-target, mountPath: /dbt/target}
+          - {name: dbt-logs, mountPath: /dbt/logs}
           imagePullPolicy: IfNotPresent
           command: ["dbt"]
           args: ["run", "--project-dir", ".", "--profiles-dir", ".", "--target", "gold"]
@@ -39,3 +44,10 @@ spec:
             limits:
               memory: 512Mi
               cpu: 500m
+      volumes:
+      - name: tmp
+        emptyDir: {}
+      - name: dbt-target
+        emptyDir: {}
+      - name: dbt-logs
+        emptyDir: {}

@@ -25,17 +25,21 @@ spec:
         runAsUser: 10001
         runAsGroup: 10001
       volumes:
+      - name: tmp
+        emptyDir: {}
       - name: kafka-ca
         configMap: {name: kafka-ca, optional: true}
       containers:
       - name: consumer
         image: ngnquanq/credit-risk-consumers:dev
+        securityContext: {readOnlyRootFilesystem: true, allowPrivilegeEscalation: false}
         imagePullPolicy: Never
         command: ["python", "entrypoints/bureau_consumer.py"]
         envFrom:
         - configMapRef: {name: kafka-client-security, optional: true}
         - secretRef: {name: kafka-client-credentials, optional: true}
         volumeMounts:
+        - {name: tmp, mountPath: /tmp}
         - {name: kafka-ca, mountPath: /etc/kafka-ca, readOnly: true}
         env:
         - name: OTEL_SERVICE_NAME
@@ -109,17 +113,21 @@ spec:
         runAsUser: 10001
         runAsGroup: 10001
       volumes:
+      - name: tmp
+        emptyDir: {}
       - name: kafka-ca
         configMap: {name: kafka-ca, optional: true}
       containers:
       - name: consumer
         image: ngnquanq/credit-risk-consumers:dev
+        securityContext: {readOnlyRootFilesystem: true, allowPrivilegeEscalation: false}
         imagePullPolicy: Never
         command: ["python", "entrypoints/feature_consumer.py"]
         envFrom:
         - configMapRef: {name: kafka-client-security, optional: true}
         - secretRef: {name: kafka-client-credentials, optional: true}
         volumeMounts:
+        - {name: tmp, mountPath: /tmp}
         - {name: kafka-ca, mountPath: /etc/kafka-ca, readOnly: true}
         env:
         - name: OTEL_SERVICE_NAME

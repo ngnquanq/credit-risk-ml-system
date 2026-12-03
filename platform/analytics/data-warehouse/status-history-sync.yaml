@@ -32,6 +32,9 @@ spec:
           containers:
             - name: sync
               image: dbt-clickhouse:dev
+              securityContext: {readOnlyRootFilesystem: true, allowPrivilegeEscalation: false}
+              volumeMounts:
+              - {name: tmp, mountPath: /tmp}
               imagePullPolicy: IfNotPresent
               command: ["python", "scripts/status_history_sync.py"]
               env:
@@ -54,6 +57,9 @@ spec:
                 limits:
                   memory: 512Mi
                   cpu: 500m
+          volumes:
+          - name: tmp
+            emptyDir: {}
 ---
 # The short overlap catches ordinary delayed commits; this daily full scan closes
 # the gap for transactions that committed after the overlap had moved past them.
@@ -91,6 +97,9 @@ spec:
           containers:
             - name: reconcile
               image: dbt-clickhouse:dev
+              securityContext: {readOnlyRootFilesystem: true, allowPrivilegeEscalation: false}
+              volumeMounts:
+              - {name: tmp, mountPath: /tmp}
               imagePullPolicy: IfNotPresent
               command: ["python", "scripts/status_history_sync.py", "--full-scan"]
               env:
@@ -111,3 +120,6 @@ spec:
                 limits:
                   memory: 512Mi
                   cpu: 500m
+          volumes:
+          - name: tmp
+            emptyDir: {}

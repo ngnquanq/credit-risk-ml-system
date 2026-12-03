@@ -25,6 +25,7 @@ spec:
       - name: feast-apply
         # Built from application/feast/Dockerfile
         image: ngnquanq/feast-repo:v18
+        securityContext: {readOnlyRootFilesystem: true, allowPrivilegeEscalation: false}
         imagePullPolicy: IfNotPresent
         workingDir: /work
         command:
@@ -65,6 +66,7 @@ spec:
           valueFrom:
             configMapKeyRef: {name: shared-endpoints, key: FEAST_REDIS_HOST}
         volumeMounts:
+        - {name: tmp, mountPath: /tmp}
         - name: feast-store-config
           mountPath: /work/feature_store.yaml
           subPath: feature_store.yaml
@@ -77,6 +79,8 @@ spec:
             memory: "512Mi"
             cpu: "500m"
       volumes:
+      - name: tmp
+        emptyDir: {}
       - name: feast-store-config
         configMap:
           name: feast-store-config

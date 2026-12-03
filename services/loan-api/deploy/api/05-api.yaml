@@ -24,6 +24,8 @@ spec:
         runAsGroup: 10001
         fsGroup: 10001   # lets uid 10001 read the 0400 key files (the kubelet adds group read)
       volumes:
+      - name: tmp
+        emptyDir: {}
       # O2 (docs/security/key-management.md): the KEKs and the HMAC key are files on a read-only volume, not environment
       # variables, so `kubectl describe pod`, /proc/<pid>/environ and crash dumps of the environment do not carry them.
       - name: pii-keys
@@ -36,6 +38,7 @@ spec:
       containers:
       - name: api
         image: ngnquanq/credit-risk-api:dev
+        securityContext: {readOnlyRootFilesystem: true, allowPrivilegeEscalation: false}
         imagePullPolicy: IfNotPresent
         ports:
         - containerPort: 8000
@@ -82,6 +85,7 @@ spec:
           valueFrom:
             secretKeyRef: {name: audit-secrets, key: reader-url, optional: true}
         volumeMounts:
+        - {name: tmp, mountPath: /tmp}
         - {name: pii-keys, mountPath: /var/run/crs-keys, readOnly: true}
         resources:
           limits:
