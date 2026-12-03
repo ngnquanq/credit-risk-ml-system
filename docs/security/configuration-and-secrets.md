@@ -62,7 +62,7 @@ All are created by `make` targets from environment variables (`.env`, not commit
 |---|---|---|---|---|
 | `db-secrets` | data-services | `POSTGRES_PASSWORD` | operational database | `k8s-secrets` |
 | `minio-root-credentials` | data-services | `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD` | data MinIO | `k8s-secrets` |
-| `api-secrets` | api-gateway | `OPS_DB_PASSWORD`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `APP_PII_KEKS`, `APP_PII_HMAC_KEY` | Loan API, decision recorder | `k8s-secrets` |
+| `api-secrets` | api-gateway | `OPS_DB_PASSWORD`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY` (env), `APP_PII_KEKS`, `APP_PII_HMAC_KEY` (read-only files) | Loan API, decision recorder | `k8s-secrets` |
 | `audit-secrets` | api-gateway | `verifier-dsn` | audit verification job | not created by `make`; External Secrets only |
 | `cdc-db-secrets` | data-services | `CDC_DB_PASSWORD` | Debezium | `k8s-cdc` |
 | `model-serving-minio-credentials` | model-serving | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | serving MinIO root | `k8s-model-serving` |
@@ -75,6 +75,17 @@ All are created by `make` targets from environment variables (`.env`, not commit
 | `ops-db-credentials` | data-services | `username`, `password` (basic-auth) | CloudNativePG bootstrap of the operational database | not created by `make`; External Secrets only |
 | `keycloak-admin`, `keycloak-db-credentials`, `keycloak-clients` | identity | admin password, DB password, client secrets | Keycloak | `k8s-identity-secrets` |
 | `portal-secrets` | portals | `staff-portal`, `applicant-portal` | the two portals | `k8s-portals` |
+
+### Secrets as files, and encrypted in etcd
+
+Key material that can end a company (the PII KEKs and the HMAC key) is read from files, not the environment: the API mounts them at
+`/var/run/crs-keys` (Secret volume, mode 0400, read-only) and the settings read `APP_PII_KEKS_FILE` and `APP_PII_HMAC_KEY_FILE`.
+The plain `APP_PII_*` variables still work for `.env` and the local stack and log a warning. Why: an environment variable shows in
+`kubectl describe pod`, `/proc/<pid>/environ`, child processes and crash reports; a 0400 file does not. Passwords and client
+secrets (`OPS_DB_PASSWORD`, `MINIO_*`, the portals' OIDC client secrets) are still `secretKeyRef` environment variables.
+Stored Secrets are encrypted in etcd on the lab (`make k8s-etcd-encryption`, details in
+[key management](key-management.md#etcd-encryption-at-rest-o7)); a test (`tests/unit/ops/test_secrets_at_rest.py`) fails if a manifest
+delivers the key entries as environment variables.
 
 ## Places where a secret passes through something that is not a Secret
 

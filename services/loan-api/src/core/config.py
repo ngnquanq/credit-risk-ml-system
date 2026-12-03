@@ -1,6 +1,25 @@
-from pydantic import AliasChoices, Field, ConfigDict, computed_field, SecretStr
+import os
+from pathlib import Path
+
+from loguru import logger
+from pydantic import AliasChoices, Field, ConfigDict, computed_field, model_validator, SecretStr
 from pydantic_settings import BaseSettings
 from typing import Literal, Optional
+
+# Settings that hold key material. Each can be given as a file (APP_<NAME>_FILE, a read-only Secret volume, mode 0400,
+# never visible in `kubectl describe pod` or /proc/<pid>/environ) or, as a dev fallback, as the environment variable.
+FILE_SECRET_FIELDS = ("pii_keks", "pii_hmac_key", "pii_legacy_keks")
+
+
+def read_secret_file(path: str) -> str:
+    """Read one secret file; a trailing newline is not part of the value. Never logs the content."""
+    try:
+        value = Path(path).read_text().strip("\r\n")
+    except OSError as exc:
+        raise RuntimeError(f"secret file {path} cannot be read ({type(exc).__name__})") from None
+    if not value:
+        raise RuntimeError(f"secret file {path} is empty")
+    return value
 
 
 class Settings(BaseSettings):
@@ -176,6 +195,22 @@ class Settings(BaseSettings):
         default="us-east-1", description="AWS region for KMS",
         validation_alias=AliasChoices("AWS_REGION", "AWS_DEFAULT_REGION", "APP_AWS_REGION"),
     )
+
+    @model_validator(mode="after")
+    def _load_secret_files(self) -> "Settings":
+        """APP_<NAME>_FILE wins over APP_<NAME>; the plain variable is the dev fallback and logs a warning."""
+        for name in FILE_SECRET_FIELDS:
+            env_name = f"APP_{name.upper()}"
+            file_path = os.environ.get(f"{env_name}_FILE", "").strip()
+            if file_path:
+                setattr(self, name, SecretStr(read_secret_file(file_path)))
+            elif getattr(self, name) is not None and os.environ.get(env_name):
+                logger.warning(
+                    "{name} is set as an environment variable (dev fallback); production reads {name}_FILE from a "
+                    "read-only Secret volume", name=env_name,
+                )
+        return self
+
 
 # Global settings instance
 settings = Settings()

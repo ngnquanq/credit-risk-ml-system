@@ -45,17 +45,18 @@ rotations and compromise actions (today the same person; kept separate in the ta
 | Login host certificate (`identity/auth-tls`) | TLS for `AUTH_HOST` at the ingress | ECDSA P-256, signed by the internal CA | Platform | Secret `auth-tls` in `identity` | read by ingress-nginx, not by our pods | 90 days, renewed 30 days before expiry | automated by cert-manager | `platform/foundation/identity/03-certificate.yaml`; lab: re-issued with a new serial after the Secret was deleted, API unaffected |
 | `kserve/serving-cert` | KServe webhook | set by the KServe manifest (not checked here) | Platform | Secret `kserve-webhook-server-cert` | read by the KServe controller | set by the KServe manifest (not checked here) | automated by cert-manager | `kubectl get certificate -A` |
 | Keycloak token signing keys (realms `staff`, `customers`) | sign access and ID tokens | Keycloak default `rsa-generated` (RSA, size set by Keycloak) | Security | Keycloak database (`keycloak-db`) | not delivered; the API reads the public key from the JWKS URL | 6 months. Declared in the realm files (`rsa-generated`, priority 100, 2048 bits, RS256) | script `scripts/ops/rotate_signing_key.py` in four checked steps (add, passivate, disable, delete), dry run by default; `add` is scheduled by the suspended CronJob `signing-key-rotation` (every 6 months, see below); the later steps are started by an operator | `scripts/ops/rotate_signing_key.py`, `tests/unit/infra/test_signing_keys.py`, `tests/unit/api/test_token_verifier_rotation.py`, `security.py` (JWKS cache 300 s, refetch on unknown `kid`); lab run in the section below |
-| PII key-encryption keys (`APP_PII_KEKS`, ids `k2`, `k1`, ...) | wrap each field's data key | AES-256-GCM, 32 random bytes | Security | Secret `api-secrets` in `api-gateway`; operator's `.env` | environment variable of the API and decision recorder | active 1 year, then retired | manual: prepend a new `id:key` to the keyring, restart; **re-wrap job not built** (W3) | `services/loan-api/src/identity/crypto.py`, ADR-0014 |
+| PII key-encryption keys (`APP_PII_KEKS`, ids `k2`, `k1`, ...) | wrap each field's data key | AES-256-GCM, 32 random bytes | Security | Secret `api-secrets` in `api-gateway`; operator's `.env` | read-only file `/var/run/crs-keys/APP_PII_KEKS` (Secret volume, mode 0400, `APP_PII_KEKS_FILE`) in the API; environment variable only as a dev fallback that logs a warning | active 1 year, then retired | manual: prepend a new `id:key` to the keyring, restart; **re-wrap job not built** (W3) | `services/loan-api/src/identity/crypto.py`, ADR-0014 |
 | PII KMS key map (`APP_PII_KEY_PROVIDER=kms`, `APP_PII_KMS_KEYS`, e.g. `kms1:alias/pii-v1`) | with provider `kms`, KMS wraps each field's data key (Encrypt/Decrypt with an encryption context naming the field) instead of the local keyring; the stored key id is the short alias, the map holds the KMS key id, ARN or alias | KMS-managed (key material never leaves KMS) | Security | ConfigMap of the API (aliases are configuration, not secrets); IAM role of the pod (IRSA) for `kms:Encrypt` and `kms:Decrypt` | environment variable | KMS key rotation, or a new alias at the front of the map | add a new alias first in `APP_PII_KMS_KEYS`; existing tokens keep decrypting under their alias; re-wrap job not built | `services/loan-api/src/identity/keywrap.py` |
 | PII data keys (DEK) | encrypt one field value | AES-256-GCM, 32 random bytes, one per value | the API | inside each stored token, wrapped by a KEK | never delivered | used once | re-wrapped when the KEK retires | `crypto.py` (token format `v1.<key_id>.<wrap_nonce>.<wrapped_dek>.<nonce>.<ciphertext>`) |
-| Citizen-ID blind-index key (`APP_PII_HMAC_KEY`) | exact-match lookup by HMAC-SHA256 | HMAC-SHA256, 32 bytes | Security | Secret `api-secrets` | environment variable | target 2 years. Versioned `<id>:<digest>` (legacy bare digest = `h1`), keyring `h2:<b64>,h1:<b64>` | `scripts/ops/rewrap_pii.py --apply --recompute-hmac` (W3) | `crypto.py` |
+| Citizen-ID blind-index key (`APP_PII_HMAC_KEY`) | exact-match lookup by HMAC-SHA256 | HMAC-SHA256, 32 bytes | Security | Secret `api-secrets` | read-only file `/var/run/crs-keys/APP_PII_HMAC_KEY` (`APP_PII_HMAC_KEY_FILE`), environment variable only as a dev fallback | target 2 years. Versioned `<id>:<digest>` (legacy bare digest = `h1`), keyring `h2:<b64>,h1:<b64>` | `scripts/ops/rewrap_pii.py --apply --recompute-hmac` (W3) | `crypto.py` |
 
 ### Passwords, client secrets and access keys
 
 All are created by `make` targets from environment variables, never from files in git (see
 [configuration and secrets](configuration-and-secrets.md)). They are random strings; "algorithm" does not apply. A pod sees a new
-value only after a restart, because they are injected as environment variables (open item O2: move the most sensitive to
-read-only file mounts).
+value only after a restart, because they are injected as environment variables. O2 moved the PII KEKs and the HMAC key to
+read-only files (below); the OIDC client secrets are still environment variables of the two portals (open: they are Next.js
+pods outside the Python loader).
 
 | Secret | Purpose | Owner | Where it lives | Rotation (today) | On compromise |
 |---|---|---|---|---|---|
@@ -147,6 +148,33 @@ on the lab, so `openssl` is used. The script never sees the private key and nobo
 are mode 600; the manifest lists key ids, `created_at`, the sha256 of the ciphertext and the sha256 of the recipient key (no secrets).
 Not covered: KMS keys (`kms1`): their custody is the KMS (emulator on the lab, AWS KMS in the cloud).
 
+## Keys as read-only files (O2)
+
+`core.config.Settings` reads `APP_PII_KEKS_FILE`, `APP_PII_HMAC_KEY_FILE` and `APP_PII_LEGACY_KEKS_FILE` (a path). The file wins
+over the plain variable; a trailing newline is dropped; a missing or empty file stops the start. The plain variable stays as a dev
+fallback (`.env`, local stack) and logs one warning per variable, never the value. The API Deployment mounts Secret `api-secrets`
+(only the two key entries) at `/var/run/crs-keys`, `defaultMode: 0400`, `readOnly`, with `fsGroup: 10001` so the non-root user can
+read it (the kubelet makes the files root:10001, group-readable). `api-secrets` is no longer an `envFrom`: the other keys
+(`OPS_DB_PASSWORD`, `MINIO_*`) are explicit `secretKeyRef` entries, so the key entries are not in `kubectl describe pod` or
+`/proc/<pid>/environ`. A rotated Secret reaches the file within about a minute, but the settings are read once at start, so a
+rotation still ends with a rollout. The decision recorder and the consumers never read the KEKs or the HMAC key.
+
+## Etcd encryption at rest (O7)
+
+`make k8s-etcd-encryption` (`scripts/security/etcd_encryption.sh`, run on the lab host): key ring in
+`~/crs-keys-store/etcd-encryption.keys` (mode 600, directory 700, `name base64` per line, first writes, never printed);
+EncryptionConfiguration (`aescbc` then `identity`) copied into the node at `/var/lib/minikube/certs/encryption-config.yaml`
+(mode 600); `--encryption-provider-config` added to the kube-apiserver manifest and the same entry written to the profile as
+`apiserver.encryption-provider-config` extra-config, so `make k8s-up` (`minikube start`) keeps it. The API server restarts only
+when the config or the flag changed (the target is idempotent); then every Secret is rewritten
+(`kubectl get secrets -A -o json | kubectl replace -f -`) and `etcdctl get` must show the `k8s:enc:aescbc:v1:<key name>` prefix.
+Note: aescbc is not authenticated and the key lives next to the API server; a KMS provider is the cloud answer (W8).
+Backup: the key ring file goes into the offline backup of O1 (`backup_keys.sh --recipient ... --extra etcd-encryption=~/crs-keys-store/etcd-encryption.keys`).
+Without it a restored etcd snapshot cannot be read. Rotation: `make k8s-etcd-encryption-rotate` puts a new key first and keeps
+the old ones for reading, restarts the API server and rewrites all Secrets; then delete the old line from the key file, run
+`make k8s-etcd-encryption` again (rewrites with the new key only) and take a fresh backup. A fresh cluster needs the target
+run once after `make k8s-up`.
+
 ## Audit events for key operations (O4)
 
 `services/loan-api/src/audit/key_events.py` builds the events; the sanitizer allow-list keeps only key ids, step, realm, counts
@@ -203,12 +231,12 @@ REST backend, and the refused steps are in the audit trail (ids 91140, 91141).
 | Id | Item | Workstream |
 |---|---|---|
 | O1 | Offline, encrypted backup of the PII KEKs and the HMAC key; restore drill: **done (lab)**: `scripts/security/backup_keys.sh`, `restore_drill.sh`, report `reports/drills/2026-12-03-key-restore.md`. Left: the user generates the real recipient key pair offline and runs the first real backup; the KMS key (`kms1`) is not in the backup | W3 |
-| O2 | Move KEKs, HMAC key and client secrets from environment variables to read-only file mounts | W4 |
+| O2 | Move KEKs, HMAC key and client secrets from environment variables to read-only file mounts | Done for KEKs and HMAC key (API); client secrets of the portals still env, see "Keys as read-only files" |
 | O3 | Wrap counter per KEK id (done as a log counter; an alert needs a metrics library) | W3, partly done |
 | O4 | Audit events for key operations and the Keycloak master realm: **done**: events `pii_rewrap`, `hmac_key_version_change`, `signing_key_rotation`, `key_backup`, `key_restore_drill`; master realm admin events on (make step). Left: the Keycloak admin events go to the pod log, not to the E13 chain | W7 |
 | O5 | Token signing key rotation script: built (W2). Schedule: **done**: suspended CronJob `signing-key-rotation` (add step, 1 January and 1 July) with a `signing_key_rotation` audit event. Left: the passivate, disable and delete steps are still run by an operator; the job logs in with a copy of the bootstrap admin (replace by a realm-management service account) | W2, W7 |
 | O6 | Re-wrap job, versioned HMAC key (done: `rewrap_pii.py`, migration 008; real KMS not exercised) | W3, done |
-| O7 | Etcd encryption at rest in the lab; FIPS validated KMS in the cloud | W4, W8 |
+| O7 | Etcd encryption at rest in the lab; FIPS validated KMS in the cloud | Lab done (aescbc, `make k8s-etcd-encryption`); FIPS KMS in the cloud still W8 |
 | O8 | Distribute the internal CA bundle automatically (trust-manager or equivalent): today `auth-ca` is copied once by `scripts/lab/api_flow_identity.sh`, so when the root CA renews with a new key (every 2 years, `rotationPolicy: Always`) the API stops trusting the auth host until the copy is repeated | W1 follow-up |
 
 ## Sources

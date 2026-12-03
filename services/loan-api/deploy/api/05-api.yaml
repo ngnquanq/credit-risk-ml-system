@@ -22,6 +22,17 @@ spec:
         runAsNonRoot: true
         runAsUser: 10001
         runAsGroup: 10001
+        fsGroup: 10001   # lets uid 10001 read the 0400 key files (the kubelet adds group read)
+      volumes:
+      # O2 (docs/security/key-management.md): the KEKs and the HMAC key are files on a read-only volume, not environment
+      # variables, so `kubectl describe pod`, /proc/<pid>/environ and crash dumps of the environment do not carry them.
+      - name: pii-keys
+        secret:
+          secretName: api-secrets
+          defaultMode: 0400
+          items:
+          - {key: APP_PII_KEKS, path: APP_PII_KEKS}
+          - {key: APP_PII_HMAC_KEY, path: APP_PII_HMAC_KEY}
       containers:
       - name: api
         image: ngnquanq/credit-risk-api:dev
@@ -34,9 +45,19 @@ spec:
             name: api-config
         - configMapRef:
             name: shared-endpoints
-        - secretRef:
-            name: api-secrets
+        # api-secrets is no longer an envFrom: that would put the two key entries back into the environment.
         env:
+        - name: APP_PII_KEKS_FILE
+          value: /var/run/crs-keys/APP_PII_KEKS
+        - name: APP_PII_HMAC_KEY_FILE
+          value: /var/run/crs-keys/APP_PII_HMAC_KEY
+        - name: OPS_DB_PASSWORD
+          valueFrom: {secretKeyRef: {name: api-secrets, key: OPS_DB_PASSWORD}}
+        # Prod (IRSA) leaves both MINIO keys out of api-secrets, so they are optional.
+        - name: MINIO_ACCESS_KEY
+          valueFrom: {secretKeyRef: {name: api-secrets, key: MINIO_ACCESS_KEY, optional: true}}
+        - name: MINIO_SECRET_KEY
+          valueFrom: {secretKeyRef: {name: api-secrets, key: MINIO_SECRET_KEY, optional: true}}
         - name: OTEL_SERVICE_NAME
           value: api-service
         - name: OTEL_EXPORTER_OTLP_ENDPOINT
@@ -60,6 +81,8 @@ spec:
         - name: APP_AUDIT_READER_DATABASE_URL
           valueFrom:
             secretKeyRef: {name: audit-secrets, key: reader-url, optional: true}
+        volumeMounts:
+        - {name: pii-keys, mountPath: /var/run/crs-keys, readOnly: true}
         resources:
           limits:
             memory: "768Mi"
