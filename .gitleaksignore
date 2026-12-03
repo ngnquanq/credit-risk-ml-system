@@ -1,0 +1,21 @@
+# Reviewed gitleaks findings in git history (2026-12-03). Each line is one finding's exact fingerprint
+# (commit:file:rule:line), so a new secret in the same file or rule is still reported. None is a live credential.
+#
+# Public RFC 6238 TOTP test vectors (base32 of the RFC's "12345678901234567890" keys), not credentials:
+b7df79910e37328c78498ea35924f32b0e42c20f:tests/unit/ops/test_demo_scripts.py:generic-api-key:105
+b7df79910e37328c78498ea35924f32b0e42c20f:tests/unit/ops/test_demo_scripts.py:generic-api-key:115
+# Upstream Kubeflow chart template (a Secret with templated data), not a value:
+17d1f7cbed3a5d7a1be88008001ee13b5d580030:services/ml/k8s/kubeflow/manifests/gcp_marketplace/chart/kubeflow-pipelines/templates/argo.yaml:kubernetes-secret-yaml:880
+# Jenkins plugin version string (kubernetes-credentials-provider), not a key:
+dfd4d0427efd004a3a291f9ae12d24b6f20217fe:services/ops/k8s/automation/jenkins-values.custom.yaml:generic-api-key:39
+fec61962da467178a1a044b13e360786cce3d22c:repomix-output.txt:generic-api-key:273089
+# Upstream Jaeger/Kafka chart help text showing the keystore format, not a key:
+01a9cd17dbf6a12d4ddc34f2b31558a91528e92f:services/ml/k8s/tracing/jaeger/charts/kafka/templates/NOTES.txt:private-key:122
+# Old lab MinIO access key (2025, removed files). Checked by hash on 2026-12-03: used by no env file or Kubernetes
+# Secret on the lab; the lab keys were rotated since. Public in history, so it must never be reused.
+4e4b75122d8897e158668bb6e51057a7f5e0824b:repomix-output.xml:generic-api-key:10998
+fd772dc89bc2c2fb1845ebfe9d553c49b1f947a5:services/ml/k8s/mlflow/README.md:generic-api-key:288
+fec61962da467178a1a044b13e360786cce3d22c:repomix-output.txt:generic-api-key:244428
+# Yatai (BentoML control plane) in-cluster API token from 2025-09; Yatai was removed when serving moved to KServe and
+# then Triton (ADR-0018), so the token has no service to call. Public in history, never to be reused.
+06c45f2e47f4c43631094d7ee0d245fc9059663a:services/ml/k8s/model-serving-plane/values.override.yaml:generic-api-key:39
