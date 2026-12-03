@@ -24,7 +24,7 @@ The platform runs on Minikube with open-source components. The next step is AWS,
 comparison (see [the blog outline](../blog/01-two-ways-to-run-a-credit-risk-platform-on-aws-outline.md)). Two ways to run it:
 
 - **Target A, `eks-oss`:** EKS runs every open-source component with the same manifests as Minikube. AWS supplies the VPC, IAM
-  and IRSA, EBS, NLB, ECR, KMS and S3 (in place of MinIO).
+  and IRSA, EBS, NLB, ECR and KMS; object storage stays in-cluster MinIO (amendment 2026-12-03).
 - **Target B, `aws-managed`:** RDS PostgreSQL, MSK, ElastiCache, S3, Secrets Manager and KMS. ClickHouse, Keycloak and Triton
   stay on EKS because AWS has no managed equivalent.
 
@@ -111,6 +111,10 @@ We will:
 - `terraform fmt -check` and `validate` pass for both targets; `kubectl kustomize` renders both overlays in CI.
 - Contract tests for the S3 and KMS adapters run in unit or integration suites and against the emulator in the test environment.
 - No git branch other than short-lived phase branches exists beyond a few days.
+
+## Amendment 2026-12-03: object storage follows the target
+
+Decided by the project owner. Target A, `eks-oss`, is the self-managed one: every component runs in the cluster, so all object storage (models, bundles, the Triton repository, the Feast registry, documents, MLflow, training data, Flink state and backups) is in-cluster MinIO, on the lab and on EKS. It uses AWS only for what has no in-cluster equivalent here: KMS, Secrets Manager, IAM and ECR. Target B, `aws-managed`, is the cloud-native one and uses S3 (the emulator's in test, with the emulator key pair). The Terraform of target A creates no bucket and the renderer of target A writes no S3 endpoint; the S3 parts are rendered only for target B. Earlier text in this ADR and in ADR-0021 that puts S3 under target A is superseded by this amendment. A test fails if an `eks-oss` overlay names an emulator or S3 endpoint for object storage, or if an `aws-managed` overlay does not.
 
 ## Notes
 

@@ -84,7 +84,7 @@ def _render(env: str):
     for name, text in render_outputs.render(SAMPLE, env).items():
         (RENDERED / name).parent.mkdir(parents=True, exist_ok=True)
         (RENDERED / name).write_text(text)
-    for name, text in render_outputs.eks_oss.render(SAMPLE, env).items():
+    for name, text in render_outputs.eks_oss.render(SAMPLE, env, object_store="s3").items():
         (EKS_RENDERED / name).parent.mkdir(parents=True, exist_ok=True)
         (EKS_RENDERED / name).write_text(text)
     for stale in ("irsa", "ecr-images"):
@@ -149,7 +149,7 @@ def test_shared_endpoints_point_kafka_at_msk_and_prod_also_postgres_and_redis(re
         # emulator RDS and ElastiCache are Terraform-only: the workloads keep the in-cluster ones
         assert cm["data"]["OPS_DB_HOST"].startswith("ops-postgres")
         assert cm["data"]["FEAST_REDIS_HOST"].startswith("feast-redis")
-        assert cm["data"]["SERVING_MINIO_URL"] == "https://192.168.49.50:9297"  # target eks-oss's S3 keys are still applied
+        assert cm["data"]["SERVING_MINIO_URL"] == "https://192.168.49.50:9297"  # target aws-managed points the object stores at S3
     _render("prod")
     for cm in [d for d in _build("shared-config/prod") if d["metadata"]["name"] == "shared-endpoints"]:
         assert cm["data"]["KAFKA_BOOTSTRAP_SERVERS"] == BOOTSTRAP

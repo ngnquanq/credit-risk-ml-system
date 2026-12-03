@@ -93,14 +93,45 @@ def test_every_overlay_builds_and_pins_every_image(rendered, env):
     assert _build("stores-prod") if env == "prod" else True
 
 
-def test_shared_endpoints_point_every_object_store_key_at_s3(rendered):
-    _render("test")
-    maps = [d for d in _build("shared-config") if d["kind"] == "ConfigMap" and d["metadata"]["name"] == "shared-endpoints"]
-    assert len(maps) >= 6
-    for cm in maps:
-        assert cm["data"]["SERVING_MINIO_URL"] == "https://192.168.49.50:9297"
-        assert cm["data"]["DATA_MINIO_ENDPOINT"] == "192.168.49.50:9297"
-        assert cm["data"]["KAFKA_BOOTSTRAP_SERVERS"].startswith("kafka-broker")  # the rest stays
+def test_eks_oss_keeps_every_object_store_key_at_in_cluster_minio(rendered):
+    """Target eks-oss is self-managed: no namespace's shared-endpoints names the emulator or S3 for object storage."""
+    for env in ("test", "prod"):
+        _render(env)
+        maps = [d for d in _build("shared-config") if d["kind"] == "ConfigMap" and d["metadata"]["name"] == "shared-endpoints"]
+        assert len(maps) >= 6
+        for cm in maps:
+            assert cm["data"]["SERVING_MINIO_URL"] == "http://serving-minio.model-serving.svc.cluster.local:9000"
+            assert cm["data"]["DATA_MINIO_ENDPOINT"].startswith("data-minio-server.")
+            assert cm["data"]["MODEL_REGISTRY_MINIO_URL"].startswith("http://minio.model-registry")
+            assert cm["data"]["TRAINING_MINIO_URL"].startswith("http://training-minio.training-data")
+            assert cm["data"]["KAFKA_BOOTSTRAP_SERVERS"].startswith("kafka-broker")  # the rest stays
+
+
+def test_eks_oss_overlays_reference_no_emulator_or_s3_endpoint_for_object_storage(rendered):
+    for env in ("test", "prod"):
+        _render(env)
+        for service in SERVICES:
+            text = yaml.safe_dump(_build(f"{service}/{env}"))
+            # The emulator stays for KMS and Secrets Manager (an AWS_ENDPOINT_URL value is allowed); no object-store key may name it.
+            for forbidden in ("s3.us-east-1.amazonaws.com", "s3.amazonaws.com"):
+                assert forbidden not in text, f"{service}/{env}: {forbidden}"
+            for doc in _build(f"{service}/{env}"):
+                if doc["kind"] == "ConfigMap" and doc["metadata"]["name"] == "shared-endpoints":
+                    assert "192.168.49.50" not in yaml.safe_dump(doc["data"])
+        text = yaml.safe_dump(_build("shared-config"))
+        assert "192.168.49.50" not in text and "s3.us-east-1.amazonaws.com" not in text
+
+
+def test_aws_managed_rendering_points_the_same_overlays_at_s3(rendered):
+    """Object storage is the only thing the target switch changes: the aws-managed render of these components names S3."""
+    files = render_outputs.render(SAMPLE, "test", object_store="s3")
+    assert "https://192.168.49.50:9297" in files["shared-endpoints/kustomization.yaml"]
+    assert "APP_MINIO_PUBLIC_URL" in files["api-config/kustomization.yaml"]
+    prod = render_outputs.render({**SAMPLE, "emulator_endpoint": {"value": ""}}, "prod", object_store="s3")
+    assert "https://s3.us-east-1.amazonaws.com" in prod["shared-endpoints/kustomization.yaml"]
+    minio = render_outputs.render(SAMPLE, "test")
+    assert "9297" not in minio["shared-endpoints/kustomization.yaml"] and "BUCKET_" not in minio["target-config.env"]
+    assert "AWS_ENDPOINT_URL" in minio["api-config/kustomization.yaml"]  # KMS and Secrets Manager stay on the emulator in test
 
 
 def test_s3_users_trust_the_emulator_ca_in_test_only(rendered):
@@ -126,13 +157,13 @@ def test_s3_clients_are_path_style_and_signed_with_v4_by_the_shared_builder():
     assert config.signature_version == "s3v4" and config.s3["addressing_style"] == "path"
 
 
-def test_api_uses_kms_for_personal_data_and_documents_over_tls(rendered):
+def test_api_uses_kms_for_personal_data_and_keeps_documents_in_minio(rendered):
     _render("test")
     docs = _build("api/test")
     config = next(d for d in docs if d["kind"] == "ConfigMap" and d["metadata"]["name"] == "api-config")["data"]
     assert config["APP_PII_KEY_PROVIDER"] == "kms"
     assert config["APP_PII_KMS_KEYS"] == "kms1:alias/crs-pii-kek"
-    assert config["APP_MINIO_SECURE"] == "true" and config["APP_MINIO_PUBLIC_URL"].startswith("https://")
+    assert config["APP_MINIO_SECURE"] != "true" and "APP_MINIO_PUBLIC_URL" not in config or not config["APP_MINIO_PUBLIC_URL"].startswith("https://192.168.49.50")
 
 
 def test_prod_pods_carry_no_static_aws_keys(rendered):
@@ -250,12 +281,3 @@ def test_triton_recreates_its_pod_because_the_gpu_is_single(rendered):
     _render("test")
     deployment = next(d for d in _build("triton/test") if d["kind"] == "Deployment")
     assert deployment["spec"]["strategy"] == {"type": "Recreate"}
-
-
-def test_no_overlay_resets_the_object_store_keys_of_its_namespace(rendered):
-    """Every overlay that regenerates shared-endpoints must carry the S3 keys, or applying it would point the namespace back at MinIO."""
-    _render("test")
-    for service in SERVICES:
-        for d in _build(f"{service}/test"):
-            if d["kind"] == "ConfigMap" and d["metadata"]["name"] == "shared-endpoints":
-                assert d["data"]["SERVING_MINIO_URL"].startswith("https://192.168.49.50"), service

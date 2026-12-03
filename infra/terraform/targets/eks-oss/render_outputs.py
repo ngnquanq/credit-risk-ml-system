@@ -4,7 +4,7 @@
   terraform output -json | render_outputs.py --env test --out-dir platform/targets/eks-oss/rendered
 
 Writes into --out-dir:
-  target-config.env           public values: region, endpoint, bucket names, KMS aliases (read by the Makefile target)
+  target-config.env           public values: region, KMS aliases and, only for object_store s3, the S3 endpoint and bucket names
   shared-endpoints/           Component: object-store keys of the shared-endpoints ConfigMap
   api-config/                 Component: document storage and PII key provider (kms) settings of the API
   irsa/                       prod only, Component: eks.amazonaws.com/role-arn annotation per ServiceAccount
@@ -29,7 +29,15 @@ def _value(outputs: dict, name: str, default=None):
     return item["value"] if isinstance(item, dict) and "value" in item else item
 
 
-def render_config(outputs: dict, env: str) -> str:
+OBJECT_STORES = ("minio", "s3")
+
+
+def render_config(outputs: dict, env: str, object_store: str = "minio") -> str:
+    """Public values of the target. ``object_store`` is where the object storage lives: ``minio`` (target eks-oss: every
+    component self-managed, in-cluster MinIO, nothing rendered for it) or ``s3`` (target aws-managed: S3, the emulator's
+    in test). KMS and Secrets Manager are AWS services in both, so the emulator endpoint is kept for them in test."""
+    if object_store not in OBJECT_STORES:
+        raise ValueError(f"object_store must be one of {OBJECT_STORES}")
     region = _value(outputs, "region", "us-east-1")
     buckets = _value(outputs, "bucket_names", {})
     aliases = _value(outputs, "kms_aliases", {})
@@ -44,25 +52,27 @@ def render_config(outputs: dict, env: str) -> str:
     lines = [
         f"AWS_REGION={region}",
         f"AWS_DEFAULT_REGION={region}",
-        f"S3_ENDPOINT_URL={endpoint}",
-        f"S3_HOST_PORT={host_port}",
-        "S3_SECURE=true",
         f"CLUSTER_NAME={_value(outputs, 'cluster_name', '')}",
     ]
-    for purpose in sorted(buckets):
-        lines.append(f"BUCKET_{purpose.upper().replace('-', '_')}={buckets[purpose]}")
+    if env == "test":
+        lines.append(f"AWS_ENDPOINT_URL={endpoint}")  # KMS and Secrets Manager
+    if object_store == "s3":
+        lines += [f"S3_ENDPOINT_URL={endpoint}", f"S3_HOST_PORT={host_port}", "S3_SECURE=true"]
+        for purpose in sorted(buckets):
+            lines.append(f"BUCKET_{purpose.upper().replace('-', '_')}={buckets[purpose]}")
     pii = aliases.get("pii-kek")
     if not pii:
         raise ValueError("kms_aliases has no pii-kek")
     lines.append(f"KMS_ALIAS_PII={pii}")
     lines.append(f"APP_PII_KMS_KEYS={PII_ALIAS}:{pii}")
-    # Keys of the shared-endpoints ConfigMap that name an object store (platform/config/endpoints/endpoints.env).
-    lines += [
-        f"SERVING_MINIO_URL={endpoint}",
-        f"DATA_MINIO_ENDPOINT={host_port}",
-        f"MODEL_REGISTRY_MINIO_URL={endpoint}",
-        f"TRAINING_MINIO_URL={endpoint}",
-    ]
+    if object_store == "s3":
+        # Keys of the shared-endpoints ConfigMap that name an object store (platform/config/endpoints/endpoints.env).
+        lines += [
+            f"SERVING_MINIO_URL={endpoint}",
+            f"DATA_MINIO_ENDPOINT={host_port}",
+            f"MODEL_REGISTRY_MINIO_URL={endpoint}",
+            f"TRAINING_MINIO_URL={endpoint}",
+        ]
     return "\n".join(lines) + "\n"
 
 
@@ -73,6 +83,8 @@ def _component(patches: list[tuple[str, str]], images: list[tuple[str, str]] | N
         lines.append("images:")
         for name, new_name in images:
             lines.append(f"  - {{name: {name}, newName: {new_name}}}")
+    if not patches and not images:
+        lines.append("patches: []   # nothing to override: the base's in-cluster MinIO addresses stand")
     if patches:
         lines.append("patches:")
         for target, body in patches:
@@ -93,21 +105,25 @@ def _kv(config_text: str) -> dict[str, str]:
 
 
 def render_shared_endpoints(config: dict[str, str]) -> str:
+    """Object-store keys of shared-endpoints. Target eks-oss keeps the in-cluster MinIO addresses of the base
+    (platform/config/endpoints), so there is nothing to patch; target aws-managed points every key at S3."""
     keys = ("SERVING_MINIO_URL", "DATA_MINIO_ENDPOINT", "MODEL_REGISTRY_MINIO_URL", "TRAINING_MINIO_URL")
+    if keys[0] not in config:
+        return _component([])
     return _component([("{kind: ConfigMap, name: shared-endpoints}", _config_map_patch("shared-endpoints", {k: config[k] for k in keys}))])
 
 
 def render_api_config(config: dict[str, str], env: str) -> str:
     data = {
-        "APP_MINIO_SECURE": "true",
-        "APP_MINIO_REGION": config["AWS_REGION"],
-        "APP_MINIO_PUBLIC_URL": config["S3_ENDPOINT_URL"],
         "APP_PII_KEY_PROVIDER": "kms",
         "APP_PII_KMS_KEYS": config["APP_PII_KMS_KEYS"],
         "AWS_REGION": config["AWS_REGION"],
     }
+    if "S3_ENDPOINT_URL" in config:  # documents in S3 (aws-managed); otherwise the base's MinIO settings stand
+        data.update({"APP_MINIO_SECURE": "true", "APP_MINIO_REGION": config["AWS_REGION"],
+                     "APP_MINIO_PUBLIC_URL": config["S3_ENDPOINT_URL"]})
     if env == "test":
-        data["AWS_ENDPOINT_URL"] = config["S3_ENDPOINT_URL"]
+        data["AWS_ENDPOINT_URL"] = config["AWS_ENDPOINT_URL"]
     return _component([("{kind: ConfigMap, name: api-config}", _config_map_patch("api-config", data))])
 
 
@@ -148,10 +164,10 @@ def render_ecr_images(outputs: dict) -> str:
     return _component([], [(src, urls[repo]) for src, repo in mapping.items() if repo in urls])
 
 
-def render(outputs: dict, env: str) -> dict[str, str]:
+def render(outputs: dict, env: str, object_store: str = "minio") -> dict[str, str]:
     if env not in ("test", "prod"):
         raise ValueError("env must be test or prod")
-    config_text = render_config(outputs, env)
+    config_text = render_config(outputs, env, object_store)
     config = _kv(config_text)
     files = {
         "target-config.env": config_text,

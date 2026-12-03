@@ -7,7 +7,10 @@ script fills them, so values never reach Terraform state.
 
   put_secrets.py --env-file ~/crs-lab.env                      # dry run: lists what would be written
   put_secrets.py --env-file ~/crs-lab.env --apply              # writes
-  put_secrets.py --env-file .env --emulator-credentials FILE --apply   # test: S3 key pairs become the emulator's
+  put_secrets.py --env-file .env --emulator-credentials FILE --apply   # target aws-managed in test only: S3 key pairs become the emulator's
+
+Target eks-oss keeps its objects in in-cluster MinIO, so it never passes --emulator-credentials: the S3-style secrets then hold
+the MinIO keys of the env files, one set per bucket owner.
 
 Never prints a value. A secret whose source variables are missing is skipped and the variable names are listed.
 Endpoint and CA: AWS_ENDPOINT_URL and AWS_CA_BUNDLE (boto3 reads both); unset means real AWS.
@@ -148,7 +151,7 @@ def apply_s3_secrets_to_cluster(payloads: dict[str, str]) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--env-file", action="append", default=[], help="KEY=VALUE file; repeatable; the process environment fills the rest")
-    parser.add_argument("--emulator-credentials", help="test only: emulator credentials file; S3 key pairs use it")
+    parser.add_argument("--emulator-credentials", help="target aws-managed, test only: emulator credentials file; S3 key pairs use it (never for eks-oss, whose objects are in MinIO)")
     parser.add_argument("--region", default=os.environ.get("AWS_DEFAULT_REGION", "us-east-1"))
     parser.add_argument("--apply", action="store_true", help="write (default is a dry run)")
     parser.add_argument(

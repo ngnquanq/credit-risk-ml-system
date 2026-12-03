@@ -44,10 +44,13 @@ locals {
     read = ["s3:GetObject", "s3:GetObjectVersion"]
     rw   = ["s3:GetObject", "s3:GetObjectVersion", "s3:PutObject", "s3:DeleteObject", "s3:AbortMultipartUpload", "s3:ListMultipartUploadParts"]
   }
-  roles = merge(
+  all_roles = merge(
     local.s3_access,
     { external-secrets = { namespace = "external-secrets", sa = "external-secrets", buckets = {} } },
   )
+  # Only the buckets that exist: target eks-oss has none (MinIO), so only the roles with a KMS or Secrets Manager statement remain.
+  role_buckets = { for k, v in local.all_roles : k => { for b, a in v.buckets : b => a if contains(keys(var.bucket_arns), b) } }
+  roles        = { for k, v in local.all_roles : k => v if length(local.role_buckets[k]) > 0 || contains(["api-service", "external-secrets"], k) }
 }
 
 check "secrets_path_given" {
@@ -82,7 +85,7 @@ data "aws_iam_policy_document" "access" {
   for_each = local.roles
 
   dynamic "statement" {
-    for_each = each.value.buckets
+    for_each = local.role_buckets[each.key]
     content {
       sid       = "Objects${replace(title(replace(statement.key, "-", " ")), " ", "")}"
       actions   = local.s3_actions[statement.value]
@@ -91,7 +94,7 @@ data "aws_iam_policy_document" "access" {
   }
 
   dynamic "statement" {
-    for_each = each.value.buckets
+    for_each = local.role_buckets[each.key]
     content {
       sid       = "List${replace(title(replace(statement.key, "-", " ")), " ", "")}"
       actions   = ["s3:ListBucket", "s3:GetBucketLocation"]
@@ -101,10 +104,10 @@ data "aws_iam_policy_document" "access" {
 
   # Objects are encrypted with the s3 key: readers need Decrypt, writers also GenerateDataKey.
   dynamic "statement" {
-    for_each = length(each.value.buckets) == 0 ? [] : [1]
+    for_each = length(local.role_buckets[each.key]) == 0 ? [] : [1]
     content {
       sid       = "BucketKey"
-      actions   = contains(values(each.value.buckets), "rw") ? ["kms:Decrypt", "kms:GenerateDataKey"] : ["kms:Decrypt"]
+      actions   = contains(values(local.role_buckets[each.key]), "rw") ? ["kms:Decrypt", "kms:GenerateDataKey"] : ["kms:Decrypt"]
       resources = [var.kms_key_arns["s3"]]
     }
   }

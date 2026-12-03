@@ -12,7 +12,7 @@ Writes into --out-dir (the managed-service parts):
   cdc-config/                 Component: Debezium settings (replication factor; prod also CDC_REPLICATION_MODE=rds and TLS)
   kafka-topics/               Component: replication factor of the topic bootstrap Job
 
---eks-oss-out-dir (optional) also renders the S3, KMS, IRSA and ECR parts with the unchanged renderer of target eks-oss
+--eks-oss-out-dir (optional) also renders the S3 (object storage), KMS, IRSA and ECR parts with the unchanged renderer of target eks-oss
 (shared-endpoints, api-config, irsa, ecr-images): the overlays here reference the eks-oss overlays, which read them.
 No secret is read or written. The directories are generated; they are not committed.
 
@@ -199,7 +199,7 @@ def main(argv: list[str] | None = None) -> int:
     write(files, Path(args.out_dir), ("ops-postgres",))
     print(f"wrote {', '.join(sorted(files))} to {args.out_dir}")
     if args.eks_oss_out_dir:
-        eks_files = eks_oss.render(outputs, args.env)
+        eks_files = eks_oss.render(outputs, args.env, object_store="s3")
         write(eks_files, Path(args.eks_oss_out_dir), ("irsa", "ecr-images"))
         print(f"wrote {', '.join(sorted(eks_files))} to {args.eks_oss_out_dir}")
     return 0

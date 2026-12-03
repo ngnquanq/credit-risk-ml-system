@@ -36,7 +36,8 @@ log "3/9 Terraform (var-file test.tfvars; auto-approve is for this test target o
 # FRESH: the emulator holds no resources before this apply (it was restarted, or never had any), whatever the Terraform
 # state says. Keying it on the state alone missed the case where the state was removed together with the emulator.
 FRESH=0
-if ! aws s3api list-buckets --query 'Buckets[].Name' --output text 2>/dev/null | grep -q .; then
+# KMS keys, not buckets: target eks-oss keeps its objects in MinIO and creates no bucket.
+if ! aws kms list-keys --query 'Keys[].KeyId' --output text 2>/dev/null | grep -q .; then
   FRESH=1
 fi
 ( cd "$TARGET_TF" && terraform init -input=false >/dev/null && terraform apply -input=false -auto-approve -var-file=test.tfvars )
@@ -50,7 +51,10 @@ MSG
 fi
 
 log "4/9 Render the Terraform outputs"
-( cd "$TARGET_TF" && terraform output -json | "$PYTHON" render_outputs.py --env test --out-dir "$TARGET_K8S/rendered" )
+render_extra=()
+# aws-managed also renders the object-storage parts (S3) of the eks-oss overlays it reuses; eks-oss alone renders none (MinIO).
+[ "$TARGET" = aws-managed ] && render_extra=(--eks-oss-out-dir "$ROOT/platform/targets/eks-oss/rendered")
+( cd "$TARGET_TF" && terraform output -json | "$PYTHON" render_outputs.py --env test --out-dir "$TARGET_K8S/rendered" "${render_extra[@]}" )
 
 log "5/9 Emulator CA and credentials into the cluster"
 EMULATOR_STATE_DIR="$EMULATOR_STATE_DIR" EMULATOR_URL="$EMULATOR_URL" bash "$TARGET_K8S/scripts/emulator-prepare.sh"
@@ -59,13 +63,18 @@ log "6/9 Secrets Manager values from the env files (.env, then the lab env files
 env_files=()
 for f in "$ROOT/.env" "$HOME/crs-lab.env" "$HOME/crs-serving.env"; do [ -f "$f" ] && env_files+=(--env-file "$f"); done
 [ "${#env_files[@]}" -gt 0 ] || warn "no .env or ~/crs-lab.env found: secrets from the process environment only"
-"$PYTHON" "$TARGET_TF/put_secrets.py" "${env_files[@]}" --emulator-credentials "$EMULATOR_STATE_DIR/emulator_credentials" --apply
+# Object-storage key pairs: target aws-managed uses the emulator's S3 pair; target eks-oss keeps the MinIO keys from the env files.
+s3_creds=()
+[ "$TARGET" = aws-managed ] && s3_creds=(--emulator-credentials "$EMULATOR_STATE_DIR/emulator_credentials")
+"$PYTHON" "$TARGET_TF/put_secrets.py" "${env_files[@]}" "${s3_creds[@]}" --apply
 
 log "7/9 Overlay (ENV=test)"
 make -s "k8s-target-$TARGET" ENV=test TRITON_DEVICE="$TRITON_DEVICE" ${SKIP_ESO:+SKIP_ESO=1}
 
 log "8/9 Feast registry"
-if aws s3 ls "s3://feast-registry/" 2>/dev/null | grep -q .; then
+if [ "$TARGET" = eks-oss ]; then
+  echo "target eks-oss keeps the Feast registry in MinIO (make k8s-feature-registry); not touched here"
+elif aws s3 ls "s3://feast-registry/" 2>/dev/null | grep -q .; then
   echo "registry is not empty, feast apply skipped"
 else
   echo "registry is empty: running the feast-apply Job again"

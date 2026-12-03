@@ -27,9 +27,8 @@ OUTPUTS = {
 def test_test_render_has_endpoint_buckets_and_kms_keys_but_no_prod_pieces():
     files = render_outputs.render(OUTPUTS, "test")
     config = dict(line.split("=", 1) for line in files["target-config.env"].splitlines())
-    assert config["S3_ENDPOINT_URL"] == "https://192.168.49.50:9297"
-    assert config["S3_HOST_PORT"] == "192.168.49.50:9297"
-    assert config["BUCKET_LOAN_DOCUMENTS"] == "loan-documents"
+    assert config["AWS_ENDPOINT_URL"] == "https://192.168.49.50:9297"  # KMS and Secrets Manager
+    assert not any(k.startswith(("S3_", "BUCKET_")) for k in config)  # object storage is MinIO: nothing rendered for it
     assert config["APP_PII_KMS_KEYS"] == "kms1:alias/crs-pii-kek"
     assert "irsa/kustomization.yaml" not in files and "ecr-images/kustomization.yaml" not in files
     assert "AWS_ENDPOINT_URL" in files["api-config/kustomization.yaml"]
@@ -37,8 +36,9 @@ def test_test_render_has_endpoint_buckets_and_kms_keys_but_no_prod_pieces():
 
 def test_prod_render_uses_the_real_endpoint_and_annotates_service_accounts():
     files = render_outputs.render({**OUTPUTS, "emulator_endpoint": {"value": ""}}, "prod")
-    assert "S3_ENDPOINT_URL=https://s3.us-east-1.amazonaws.com" in files["target-config.env"]
-    assert "S3_HOST_PORT=s3.us-east-1.amazonaws.com:443" in files["target-config.env"]
+    assert "S3_ENDPOINT_URL" not in files["target-config.env"]
+    s3 = render_outputs.render({**OUTPUTS, "emulator_endpoint": {"value": ""}}, "prod", object_store="s3")["target-config.env"]
+    assert "S3_ENDPOINT_URL=https://s3.us-east-1.amazonaws.com" in s3 and "S3_HOST_PORT=s3.us-east-1.amazonaws.com:443" in s3
     assert "eks.amazonaws.com/role-arn: arn:aws:iam::1:role/api" in files["irsa/kustomization.yaml"]
     assert "newName: 1.dkr.ecr.us-east-1.amazonaws.com/crs/promoter" in files["ecr-images/kustomization.yaml"]
     assert "AWS_ENDPOINT_URL" not in files["api-config/kustomization.yaml"]
@@ -74,6 +74,17 @@ def test_emulator_credentials_replace_every_s3_key_pair_only():
     api = json.loads(payloads["api-gateway/api-secrets"])
     assert api["MINIO_ACCESS_KEY"] == "EMU_AK" and api["OPS_DB_PASSWORD"] == "pw"
     assert json.loads(payloads["data-services/minio-root-credentials"])["MINIO_ROOT_USER"] == "ak"
+
+
+def test_eks_oss_s3_style_secrets_carry_the_minio_keys_without_emulator_credentials():
+    env = {"MINIO_ACCESS_KEY": "ak", "MINIO_SECRET_KEY": "sk", "TRITON_READER_ACCESS_KEY": "t1", "TRITON_READER_SECRET_KEY": "t2",
+           "OPS_DB_PASSWORD": "pw", "APP_PII_KEKS": "k", "APP_PII_HMAC_KEY": "h"}
+    payloads, _ = put_secrets.build_payloads(env)
+    assert json.loads(payloads["model-serving/triton-models-reader"]) == {"AWS_ACCESS_KEY_ID": "t1", "AWS_SECRET_ACCESS_KEY": "t2"}
+    assert json.loads(payloads["api-gateway/api-secrets"])["MINIO_ACCESS_KEY"] == "ak"
+    makefile = (TF.parents[3] / "Makefile").read_text()
+    recipe = makefile[makefile.index("target-eks-oss-put-secrets:"):makefile.index("k8s-target-eks-oss-eso:")]
+    assert "--emulator-credentials" not in recipe
 
 
 def test_every_secret_of_the_mappings_has_a_source_entry_and_a_terraform_container():

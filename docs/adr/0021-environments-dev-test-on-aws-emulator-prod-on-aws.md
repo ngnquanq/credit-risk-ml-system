@@ -112,3 +112,5 @@ IAM verification, since the emulator cannot enforce it:
 ## Notes
 
 IAM and KMS policy enforcement is "not tested" in P0 because the emulator documents that it does not execute policies.
+
+Amendment 2026-12-03 (decided by the project owner): the emulator provides AWS APIs only where the target uses them. Target eks-oss (every component self-managed) keeps all object storage in in-cluster MinIO, also in dev and test on the lab; the emulator there serves Secrets Manager and KMS. Target aws-managed (cloud-native) uses S3, the emulator's in test. Where this ADR says the emulator's S3 for target A (`eks-oss`), read MinIO. See [ADR-0020](0020-two-deployment-targets-one-trunk.md) and the [test environment runbook](../03-handoff/test-env-runbook.md#object-storage-on-the-lab).

@@ -56,6 +56,12 @@ It resubmits both jobs with `FLINK_SCAN_STARTUP_MODE=latest-offset`, so nothing 
 - The functional behaviour that the load test checks: one decision per application, one readiness event per decision, dead letters only for real failures.
 - A rerun after a reboot or an emulator restart converges to the same state.
 
+## Object storage on the lab
+
+The lab runs target eks-oss, where every component is self-managed, so every object store is in-cluster MinIO: models, bundles, the Triton repository, the Feast registry, documents, MLflow, training data and backups. The `shared-endpoints` ConfigMaps keep the MinIO addresses of `platform/config/endpoints`, and each bucket owner has one MinIO key pair (made by `make k8s-model-buckets` and the other provisioning targets, held in `~/crs-lab.env` and `~/crs-serving.env`). The emulator holds only Secrets Manager and KMS here; `put_secrets.py` is run without `--emulator-credentials`, so the S3-style secrets carry the MinIO keys. Target aws-managed is the cloud-native one: its overlays point every object-store key at S3 (the emulator's in test) with the emulator key pair.
+
+An endpoint and a key pair must name the same backend. `InvalidAccessKeyId` from scoring, Triton or the promoter means a MinIO endpoint with the emulator pair or the reverse. The promoter republishes bundles and Triton models from MLflow into the `model-bundles` and `triton-models` buckets of the serving MinIO.
+
 ## What it does not prove
 
 - IAM is not enforced by the emulator. IRSA roles, bucket policies and KMS key policies are applied but never evaluated; they are validated on real AWS (P5, Access Analyzer).

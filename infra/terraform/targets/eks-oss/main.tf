@@ -14,16 +14,6 @@ variable "kubernetes_version" {
   type    = string
   default = "1.32"
 }
-variable "bucket_prefix" {
-  type        = string
-  default     = "crs"
-  description = "Prefix of bucket names; ignored when fixed_bucket_names is true"
-}
-variable "fixed_bucket_names" {
-  type        = bool
-  default     = false
-  description = "Use the bare names the manifests ask for (loan-documents, ...). Test only: real S3 names are global."
-}
 variable "enable_flow_logs" {
   type    = bool
   default = true
@@ -79,16 +69,6 @@ locals {
   # Image repositories: one per first-party image built by the Makefile.
   ecr_repositories = ["credit-risk-api", "credit-risk-consumers", "flink-pyflink", "dbt-clickhouse", "feast-repo", "promoter", "scoring", "model-monitoring"]
 
-  buckets = {
-    "loan-documents" = { expire_noncurrent_days = 90 }
-    "mlflow"         = { expire_noncurrent_days = 90 }
-    "training-data"  = {}
-    "feast-registry" = { expire_noncurrent_days = 30 }
-    "triton-models"  = { expire_noncurrent_days = 30 }
-    "model-bundles"  = { expire_noncurrent_days = 30 }
-    "flink-state"    = { expire_days = 14 }
-    "pg-backups"     = { expire_days = 35, expire_noncurrent_days = 7 }
-  }
 
   # crs/<namespace>/<secret>, the entries platform/foundation/external-secrets/secret-mappings reads.
   secret_names = [
@@ -142,14 +122,6 @@ module "ecr" {
   kms_key_arn  = module.kms.key_arns["s3"]
 }
 
-module "storage" {
-  source      = "../../modules/storage"
-  name_prefix = var.bucket_prefix
-  fixed_names = var.fixed_bucket_names
-  kms_key_arn = module.kms.key_arns["s3"]
-  buckets     = local.buckets
-}
-
 module "secrets" {
   source       = "../../modules/secret-store"
   secret_names = local.secret_names
@@ -161,7 +133,8 @@ module "iam" {
   name_prefix       = var.name
   oidc_provider_arn = module.eks.oidc_provider_arn
   oidc_host         = module.eks.oidc_host
-  bucket_arns       = module.storage.bucket_arns
+  # Target eks-oss keeps its objects in in-cluster MinIO: no bucket, so no bucket permission in any role.
+  bucket_arns       = {}
   kms_key_arns      = module.kms.key_arns
   secrets_path_arns = ["arn:aws:secretsmanager:${var.region}:${data.aws_caller_identity.current.account_id}:secret:crs/*"]
 }

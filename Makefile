@@ -652,11 +652,11 @@ EKS_OSS_ENV_FILES ?= $(wildcard $(HOME)/crs-lab.env $(HOME)/crs-serving.env)
 target-eks-oss-render: ## Terraform outputs of target eks-oss -> kustomize inputs in platform/targets/eks-oss/rendered (ENV=test|prod)
 	cd $(EKS_OSS_TF) && terraform output -json | $(PYTHON) render_outputs.py --env $(ENV) --out-dir $(CURDIR)/$(EKS_OSS)/rendered
 
-target-eks-oss-put-secrets: ## Write the Secrets Manager values from the env files (dry run unless APPLY=1; test uses the emulator key pair)
+target-eks-oss-put-secrets: ## Write the Secrets Manager values from the env files (dry run unless APPLY=1; object-storage keys are the MinIO keys from the env files)
 	AWS_ENDPOINT_URL="$${AWS_ENDPOINT_URL:-https://192.168.49.50:9297}" AWS_CA_BUNDLE="$${AWS_CA_BUNDLE:-$(EMULATOR_STATE_DIR)/ca.pem}" \
 	AWS_SHARED_CREDENTIALS_FILE="$${AWS_SHARED_CREDENTIALS_FILE:-$(EMULATOR_STATE_DIR)/emulator_credentials}" \
 	$(PYTHON) $(EKS_OSS_TF)/put_secrets.py $(foreach f,$(EKS_OSS_ENV_FILES),--env-file $(f)) \
-	$(if $(filter test,$(ENV)),--emulator-credentials $(EMULATOR_STATE_DIR)/emulator_credentials) $(if $(APPLY),--apply)
+	$(if $(APPLY),--apply)
 
 k8s-target-eks-oss-eso: ## External Secrets Operator, the store and the ExternalSecrets for target eks-oss (needs Kubernetes 1.30 or newer for the v2.15.0 CRDs)
 	@echo "-- External Secrets Operator, stores, mappings"

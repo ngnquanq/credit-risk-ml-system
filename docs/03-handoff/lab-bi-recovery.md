@@ -34,6 +34,10 @@ For a lab fixture, create synthetic applicants with the normal identity resolver
 
 For ongoing CSI, capture decision-time feature evidence under the model and feature-set version. Use versioned, access-controlled bin counts where possible and keep raw features out of logs and dashboards. Compare against the matching development baseline, include the eligible and covered scored counts, and report insufficient coverage explicitly. Join on the same decision and feature version so updates to current warehouse features cannot alter historical CSI.
 
+## Object storage
+
+On the lab (target eks-oss) all object storage is in-cluster MinIO, with the keys of each bucket owner in the S3-style secrets (see [object storage on the lab](test-env-runbook.md#object-storage-on-the-lab)). If scoring reports `InvalidAccessKeyId` or `bundle_load_failed`, a secret holds the emulator key pair against a MinIO endpoint: re-run `make target-eks-oss-put-secrets ENV=test APPLY=1` (without `--emulator-credentials`), force the External Secrets sync (`kubectl annotate externalsecret ... force-sync=$(date +%s) --overwrite`) and restart the readers (scoring, Triton, promoter, feast-stream, monitoring). An emulator restart empties Secrets Manager and KMS only; re-put the secrets and restart the pods that read them.
+
 ## Staff and Superset sign-in
 
 The lab's existing Keycloak realm needed the Superset client and the `model_owner` role added separately from the realm import. The client uses the definition in `platform/foundation/identity/realms/staff.json` and its credential is in the `superset` key of `identity/keycloak-clients`.
