@@ -1,0 +1,13 @@
+# Lab (one Minikube node): the GPU Triton with a memory request the node can schedule. The base asks for 2Gi, which left the
+# pod Pending next to the rest of the stack; the limit stays 4Gi, so a model that needs more still gets it. The lab runs
+# this overlay, not the base, so re-applying the repo does not undo the live patch. Keep 768Mi in step with make/lab.mk.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+patches:
+  - target: {kind: Deployment, name: triton}
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/requests/memory
+        value: 768Mi

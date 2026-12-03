@@ -1,0 +1,14 @@
+# ingress-nginx controller options the platform depends on. Applied by `make k8s-ingress-config` (lab, Minikube addon: the
+# ConfigMap is ingress-nginx/ingress-nginx-controller; keys not listed here stay as the addon set them). On the prod target the
+# controller comes from its Helm chart: set the same two keys under `controller.config` in the chart values.
+#
+# A tripped rate limit (limit-rps / limit-connections annotations on the portal and API ingresses) answers 429 Too Many Requests.
+# The controller default is 503, which looks like an outage to clients, probes and the alert rules.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ingress-nginx-controller
+  namespace: ingress-nginx
+data:
+  limit-req-status-code: "429"
+  limit-conn-status-code: "429"

@@ -68,3 +68,18 @@ An endpoint and a key pair must name the same backend. `InvalidAccessKeyId` from
 - No load tests. Throughput and latency numbers come from the lab load profile and from AWS, not from here.
 - KMS data is disposable. Emulator keys do not survive a restart, so PII written under them is lost on purpose. Nothing real is ever stored here.
 - Real AWS service limits, networking and costs.
+
+## Lab operations (make/lab.mk)
+
+| Target | What it does |
+|---|---|
+| `make lab-slim` | Scales to 0 what the decision path does not need: Kafka UI, the MinIO consoles (training, registry, serving), Jaeger and Kibana (the ECK custom resource). The previous replicas are written to ConfigMap `kube-system/lab-slim-state` first; a second run keeps the first record. `LAB_SLIM_KEEP="jaeger kibana"` leaves those running (keep Jaeger while tracing). Never touches the API, scoring, Triton, the promoter, Flink, Kafka, the databases, Redis, the MinIO servers or Feast. Superset runs in Docker and is not affected. |
+| `make lab-full` | Reads the ConfigMap, scales each one back to its recorded replicas, deletes the ConfigMap. Nothing recorded means nothing to do. |
+| `make lab-status` | Lists the candidates with their current and recorded replicas. |
+| `make k8s-ingress-config` | Applies `platform/foundation/ingress-nginx`: `limit-req-status-code` and `limit-conn-status-code` set to 429, so a tripped rate limit answers 429 Too Many Requests instead of the controller default 503. `make k8s-up` runs it. On prod, put the same two keys in the chart values (`controller.config`). |
+| `make k8s-triton-lab` | Triton from `platform/ml/triton/overlays/lab` (GPU) or `lab-cpu` (`TRITON_DEVICE=cpu`): memory request 768Mi instead of 2Gi, limit 4Gi, so the pod is schedulable next to the rest of the stack. `make k8s-target-eks-oss ENV=test` applies the same request with a patch after the target overlay, so re-applying the repo no longer leaves Triton Pending. |
+| `make lab-emulator-restore` | After a lab reboot the AWS Emulator is empty and has a new CA. Restores what target eks-oss uses from it (see below). `DRY_RUN=1` prints the steps without touching anything. |
+
+### Emulator restore
+
+`scripts/lab/emulator_restore.sh` runs, in order: check the emulator answers; `terraform apply -target=module.kms -target=module.secrets` (the target's own state when `terraform init` works, otherwise a scratch state in a mode-700 temporary directory); render the Terraform outputs; `put_secrets.py --apply` from `.env`, `~/crs-lab.env` and `~/crs-serving.env` (never `--emulator-credentials`: eks-oss keeps objects in MinIO); `emulator-prepare.sh` (CA ConfigMaps, credentials); force an ExternalSecret sync; restart every Deployment that mounts `emulator-ca` or `extra-ca` plus the ESO controller; print a health summary. It is idempotent and prints no secret. PII wrapped by the old KMS keys stays unreadable (see Recovery after a reboot). It does not start Minikube or the emulator and does not touch Flink: use `make test-env-up` for a full bring-up.

@@ -1,0 +1,12 @@
+# Lab, CPU variant (TRITON_DEVICE=cpu): the cpu overlay plus the lab memory request of 768Mi (the base asks for 2Gi and
+# leaves the pod Pending on the one lab node). The limit stays 4Gi. Keep 768Mi in step with make/lab.mk.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../cpu
+patches:
+  - target: {kind: Deployment, name: triton}
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/requests/memory
+        value: 768Mi

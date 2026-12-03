@@ -137,6 +137,7 @@ k8s-up: ## Start the Minikube profile exactly as the lab runs it (GPUs, Calico, 
 	minikube -p $(MINIKUBE_PROFILE) addons enable storage-provisioner
 	minikube -p $(MINIKUBE_PROFILE) addons enable default-storageclass
 	$(if $(MINIKUBE_GPUS),minikube -p $(MINIKUBE_PROFILE) addons enable nvidia-device-plugin)
+	kubectl apply -k platform/foundation/ingress-nginx
 
 build-api: ## Build the API Docker image for K8s (loads into Minikube if driver=docker)
 	@echo "Building API image for System..."
@@ -679,6 +680,7 @@ k8s-target-eks-oss: ## Apply target eks-oss on top of the running stack (ENV=tes
 	@echo "-- services"
 	kubectl kustomize $(EKS_OSS)/triton/$(ENV) | kubectl apply -f -
 	$(if $(filter cpu,$(TRITON_DEVICE)),kubectl -n model-serving patch deploy triton --type=json -p '$(TRITON_CPU_PATCH)')
+	$(if $(filter test,$(ENV)),kubectl -n model-serving patch deploy triton --type=json -p '$(TRITON_LAB_PATCH)')
 	kubectl kustomize $(EKS_OSS)/promoter/$(ENV) | sed 's#<set-via-TRITON_DEVICE>#$(TRITON_DEVICE)#' | kubectl apply -f -
 	kubectl kustomize $(EKS_OSS)/scoring/$(ENV) | kubectl apply -f -
 	kubectl kustomize $(EKS_OSS)/monitoring/$(ENV) | kubectl apply -f -
