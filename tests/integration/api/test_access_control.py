@@ -114,6 +114,20 @@ async def test_underwriter_review_is_recorded_and_audited(api_client, act_as, ap
     assert review["details"]["to_status"] == "approved"
 
 
+async def test_review_queue_filters_by_reason_before_the_limit(api_client, act_as, apps, db_session):
+    for sk, reasons in (("T1", ["thin_file"]), ("T2", ["thin_file"]), ("Q1", ["score_band"])):
+        await _application(db_session, sk, channel="staff", created_by_sub="off-9", branch_id="HN01")
+        await _status(db_session, sk, "manual_review", reasons=reasons)
+    act_as("uw-1", "staff", {"underwriter"})
+    everything = (await api_client.get("/api/v1/reviews")).json()
+    assert len(everything) == 5
+    scored = (await api_client.get("/api/v1/reviews?reason=score_band&limit=1")).json()
+    assert [(q["reasons"]) for q in scored] == [["score_band"]]  # the newest referral is reachable behind older ones
+    both = (await api_client.get("/api/v1/reviews?reason=score_band&reason=thin_file")).json()
+    assert len(both) == 3 and [q["since"] for q in both] == sorted(q["since"] for q in both)  # oldest first
+    assert (await api_client.get("/api/v1/reviews?reason=unknown_code")).json() == []
+
+
 async def test_review_lease_is_exclusive_renewable_and_required_for_decision(
     api_client, act_as, apps, audit, monkeypatch, db_session
 ):

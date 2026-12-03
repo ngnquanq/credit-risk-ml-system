@@ -2213,7 +2213,7 @@
     },
     "/api/v1/reviews": {
       "get": {
-        "description": "Applications whose latest status is manual_review, oldest first.",
+        "description": "Applications whose latest status is manual_review, oldest first (service order is SLA order).\n\nThe filter is applied before the limit, so a rare reason is reachable behind a long queue of older referrals.",
         "operationId": "list_reviews_api_v1_reviews_get",
         "parameters": [
           {
@@ -2226,6 +2226,27 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "description": "Only referrals opened with one of these reason codes (repeat the parameter for several).",
+            "in": "query",
+            "name": "reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only referrals opened with one of these reason codes (repeat the parameter for several).",
+              "title": "Reason"
             }
           },
           {

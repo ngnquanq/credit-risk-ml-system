@@ -345,7 +345,9 @@ export interface paths {
         };
         /**
          * List Reviews
-         * @description Applications whose latest status is manual_review, oldest first.
+         * @description Applications whose latest status is manual_review, oldest first (service order is SLA order).
+         *
+         *     The filter is applied before the limit, so a rare reason is reachable behind a long queue of older referrals.
          */
         get: operations["list_reviews_api_v1_reviews_get"];
         put?: never;
@@ -1569,6 +1571,8 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
+                /** @description Only referrals opened with one of these reason codes (repeat the parameter for several). */
+                reason?: string[] | null;
             };
             header?: {
                 authorization?: string | null;

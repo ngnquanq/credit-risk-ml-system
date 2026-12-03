@@ -196,3 +196,9 @@ def test_secret_files_must_be_private(tmp_path):
 
 def test_the_script_has_no_hardcoded_acr():
     assert "acr_values" not in (ROOT / "scripts/lab/simulate_reviews.py").read_text()
+
+
+def test_queue_request_filters_by_reason_before_the_limit():
+    assert sim.queue_url(None) == "/api/v1/reviews?limit=200"
+    assert sim.queue_url(["score_band"]) == "/api/v1/reviews?limit=200&reason=score_band"
+    assert sim.queue_url(["score_band", "thin_file"]).endswith("&reason=score_band&reason=thin_file")

@@ -31,6 +31,7 @@ KEYCLOAK_ADMIN_PASSWORD or KC_BOOTSTRAP_ADMIN_PASSWORD and optionally KC_BOOTSTR
 
   python3 scripts/lab/simulate_reviews.py --setup
   python3 scripts/lab/simulate_reviews.py --max 500 --seed 7
+  python3 scripts/lab/simulate_reviews.py --max 500 --reason score_band   # only referrals the model scored
   python3 scripts/lab/simulate_reviews.py --teardown
 """
 from __future__ import annotations
@@ -72,6 +73,11 @@ HIGHER_IS_BETTER = re.compile(r"higher.*(better|safer|good)|(lower|smaller).*(ri
 # ---------------------------------------------------------------------------
 # Pure functions (unit tested)
 # ---------------------------------------------------------------------------
+def queue_url(reasons: list[str] | None) -> str:
+    """The review queue request: the API filters by reason code before its limit, so a scored referral is reachable."""
+    return "/api/v1/reviews?limit=200" + "".join(f"&reason={urllib.parse.quote(r)}" for r in reasons or [])
+
+
 def totp(secret_b32: str, at: float | None = None, digits: int = 6, period: int = 30, algorithm: str = "sha1") -> str:
     """RFC 6238 time-based one-time password (HMAC-SHA1 by default, the realm's otpPolicy)."""
     key = base64.b32decode(secret_b32.replace(" ", "").upper() + "=" * (-len(secret_b32.replace(" ", "")) % 8))
@@ -404,7 +410,8 @@ def decide(kc: Keycloak, a) -> int:
              "rejected_against_lean": 0, "unscored_rule": 0, "refused": 0, "errors": 0}
     skipped: set[str] = set()
     pause = 1.0 / a.rate if a.rate > 0 else 0.0
-    status, queue = api.call("GET", "/api/v1/reviews?limit=200")
+    queue_path = queue_url(a.reason)
+    status, queue = api.call("GET", queue_path)
     if status != 200:
         print(f"queue read failed: HTTP {status}", file=sys.stderr)
         return 1
@@ -448,7 +455,7 @@ def decide(kc: Keycloak, a) -> int:
                 time.sleep(pause)
         if tally["decided"] >= a.max or tally["errors"] > 20:
             break
-        status, queue = api.call("GET", "/api/v1/reviews?limit=200")
+        status, queue = api.call("GET", queue_path)
         if status != 200:
             break
     tally["sign_ins"] = session.logins
@@ -475,6 +482,8 @@ def main(argv: list[str] | None = None) -> int:
                    help="share of cases leaning approve that are rejected anyway")
     p.add_argument("--unscored-credit-limit", type=float, default=500000.0,
                    help="unscored referrals: approve up to this requested credit, reject above")
+    p.add_argument("--reason", action="append", metavar="CODE",
+                   help="only referrals opened with this reason code, e.g. score_band (repeatable); default: the whole queue")
     p.add_argument("--seed", type=int, default=7)
     a = p.parse_args(argv)
     if not (0 <= a.against_lean_approve <= 1 and 0 <= a.against_lean_reject <= 1):

@@ -12,7 +12,7 @@ import asyncio
 import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
-from typing import Literal
+from typing import Literal, Optional
 
 from audit.writer import AuditReader, AuditWriter
 from authz import Action, Principal, Resource, authorize
@@ -600,11 +600,15 @@ async def release_review(
 @app.get("/api/v1/reviews", tags=["Reviews"])
 async def list_reviews(
     limit: int = Query(50, ge=1, le=200),
+    reason: Optional[list[str]] = Query(None, description="Only referrals opened with one of these reason codes (repeat the parameter for several)."),
     principal: Principal = Depends(get_principal),
     db: AsyncSession = Depends(get_db),
     audit: AuditWriter = Depends(get_audit_writer),
 ):
-    """Applications whose latest status is manual_review, oldest first."""
+    """Applications whose latest status is manual_review, oldest first (service order is SLA order).
+
+    The filter is applied before the limit, so a rare reason is reachable behind a long queue of older referrals.
+    """
     if "underwriter" not in principal.roles:
         await require_action(principal, Action.CLAIM_REVIEW, Resource(type="review_queue", id="-"), audit)
     # "since" and "reasons" come from the row that opened the review; a later attached score (reasons
@@ -617,6 +621,10 @@ async def list_reviews(
             opened[row.sk_id_curr] = row
         latest[row.sk_id_curr] = row
     in_review = {ref: opened[ref] for ref, row in latest.items() if row.status == "manual_review" and ref in opened}
+    if reason:
+        wanted = set(reason)
+        in_review = {ref: row for ref, row in in_review.items()
+                     if wanted & set((row.event_metadata or {}).get("reasons") or [])}
     applications = (await db.execute(
         select(DbLoanApplication).where(DbLoanApplication.sk_id_curr.in_(list(in_review)))
     )).scalars().all() if in_review else []
