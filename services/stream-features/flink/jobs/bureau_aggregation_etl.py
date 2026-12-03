@@ -17,6 +17,7 @@ Architecture:
 import os
 from pyflink.table import EnvironmentSettings, TableEnvironment
 from bureau_aggregation_udfs import aggregate_bureau_features
+from checkpointing import apply_checkpointing
 from kafka_security import flink_kafka_properties
 from startup_mode import offset_reset_option, scan_startup_mode
 
@@ -31,6 +32,7 @@ def main():
 
     env_settings = EnvironmentSettings.in_streaming_mode()
     t_env = TableEnvironment.create(env_settings)
+    apply_checkpointing(t_env, "bureau-aggregation-etl")  # no-op unless FLINK_CHECKPOINT_DIR is set
 
     # Configure Kafka connector jars
     cfg = t_env.get_config().get_configuration()

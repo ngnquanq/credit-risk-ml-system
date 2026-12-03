@@ -1,0 +1,76 @@
+# The object store of the Flink checkpoints (bucket flink-state): a small MinIO of its own on a PersistentVolumeClaim, so a
+# reboot does not lose the checkpoints (data-minio-server keeps its data in an emptyDir). Same image as data-minio-server.
+# Credentials: Secret flink-state-credentials (MINIO_ROOT_USER, MINIO_ROOT_PASSWORD), made by `make k8s-flink-state-secret`.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: flink-state-minio
+  namespace: data-services
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: flink-state-minio
+  namespace: data-services
+  labels:
+    app: flink-state-minio
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate    # one ReadWriteOnce volume
+  selector:
+    matchLabels:
+      app: flink-state-minio
+  template:
+    metadata:
+      labels:
+        app: flink-state-minio
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
+      containers:
+        - name: minio
+          image: bitnamilegacy/minio:2025.7.23-debian-12-r3
+          env:
+            - name: MINIO_ROOT_USER
+              valueFrom: {secretKeyRef: {name: flink-state-credentials, key: MINIO_ROOT_USER}}
+            - name: MINIO_ROOT_PASSWORD
+              valueFrom: {secretKeyRef: {name: flink-state-credentials, key: MINIO_ROOT_PASSWORD}}
+            - {name: MINIO_DEFAULT_BUCKETS, value: flink-state}
+            - {name: MINIO_SKIP_CLIENT, value: "yes"}
+          ports:
+            - {containerPort: 9000, name: api}
+          volumeMounts:
+            - {name: data, mountPath: /bitnami/minio/data}
+            - {name: tmp, mountPath: /opt/bitnami/minio/tmp}
+          readinessProbe:
+            httpGet: {path: /minio/health/ready, port: 9000}
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 384Mi}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: flink-state-minio}
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: flink-state-minio
+  namespace: data-services
+spec:
+  selector:
+    app: flink-state-minio
+  ports:
+    - {name: api, port: 9000, targetPort: 9000}

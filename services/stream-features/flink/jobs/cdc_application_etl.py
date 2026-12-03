@@ -10,6 +10,7 @@ distributed Flink streaming job for production scalability.
 
 import os
 from pyflink.table import EnvironmentSettings, TableEnvironment
+from checkpointing import apply_checkpointing
 from kafka_security import flink_kafka_properties
 from startup_mode import offset_reset_option, scan_startup_mode
 
@@ -35,6 +36,7 @@ def main():
 
     env_settings = EnvironmentSettings.in_streaming_mode()
     t_env = TableEnvironment.create(env_settings)
+    apply_checkpointing(t_env, "cdc-application-etl")  # no-op unless FLINK_CHECKPOINT_DIR is set
 
     # Allow running as a standalone Python worker by supplying connector jars
     # via environment variables (local mini-cluster execution).

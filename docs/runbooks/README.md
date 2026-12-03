@@ -19,5 +19,6 @@ One page per failure mode in [E15 §5](../03-handoff/E15-resilience-failover.md#
 | [Override ceiling](override-ceiling.md) | `OverrideCeilingBreach` |
 | [Warehouse publish stale](warehouse-publish-stale.md) | `CreditWarehousePublishStale` |
 | [Monitoring stale](monitoring-stale.md) | `ModelMonitoringReportStale`, `KafkaExporterDown` |
+| [Flink restore after a reboot](flink-restore.md) | Flink jobs gone after a node or JobManager restart |
 
 Drills: `make chaos-drill TARGET=…` and `make restore-drill` write reports to `reports/drills/`, which the [release checklist](../release/checklist.md) links.

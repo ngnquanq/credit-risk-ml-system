@@ -1,0 +1,183 @@
+# Flink with durable checkpoints on in-cluster MinIO (target eks-oss; ADR-0007, runbook docs/runbooks/flink-restore.md).
+# Base: services/stream-features/deploy (this folder is outside it: a kustomization cannot contain its own base). Adds a PVC-backed MinIO (bucket flink-state), the S3 plugin and checkpoint settings on
+# the JobManager and TaskManagers, and submit Jobs that start from the newest retained checkpoint (`flink run -s`) when one exists.
+# FLINK_PROPERTIES repeats the base properties because an environment variable is replaced as a whole; a test keeps them in step.
+# Not applied by the repo work: the running lab jobs are not touched. Apply: make k8s-flink-state-secret k8s-flink-checkpoints.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: data-services
+resources:
+  - ../../deploy
+  - flink-state-minio.yaml
+configMapGenerator:
+  - name: flink-checkpoint-tools
+    files:
+      - latest_checkpoint.py
+generatorOptions:
+  disableNameSuffixHash: true
+patches:
+  - target: {kind: ConfigMap, name: flink-config}
+    patch: |-
+      apiVersion: v1
+      kind: ConfigMap
+      metadata: {name: flink-config}
+      data:
+        FLINK_CHECKPOINT_DIR: s3://flink-state/checkpoints
+  - target: {kind: Deployment, name: flink-jobmanager}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: flink-jobmanager}
+      spec:
+        template:
+          spec:
+            containers:
+              - name: jobmanager
+                env:
+                  - name: ENABLE_BUILT_IN_PLUGINS
+                    value: flink-s3-fs-hadoop-1.17.1.jar
+                  - name: AWS_ACCESS_KEY_ID
+                    valueFrom: {secretKeyRef: {name: flink-state-credentials, key: MINIO_ROOT_USER}}
+                  - name: AWS_SECRET_ACCESS_KEY
+                    valueFrom: {secretKeyRef: {name: flink-state-credentials, key: MINIO_ROOT_PASSWORD}}
+                  - name: FLINK_PROPERTIES
+                    value: |
+                      jobmanager.rpc.address: flink-jobmanager
+                      blob.server.port: 6124
+                      blob.client.socket.timeout: 300000
+                      blob.fetch.retries: 10
+                      blob.fetch.num-concurrent: 50
+                      akka.ask.timeout: 120s
+                      akka.framesize: 104857600
+                      python.client.executable: python3
+                      python.executable: python3
+                      python.files: /opt/app/jobs/
+                      state.backend: hashmap
+                      state.checkpoints.dir: s3://flink-state/checkpoints
+                      state.savepoints.dir: s3://flink-state/savepoints
+                      state.checkpoints.num-retained: 3
+                      execution.checkpointing.interval: 60s
+                      execution.checkpointing.mode: EXACTLY_ONCE
+                      execution.checkpointing.externalized-checkpoint-retention: RETAIN_ON_CANCELLATION
+                      s3.endpoint: http://flink-state-minio.data-services.svc.cluster.local:9000
+                      s3.path.style.access: true
+  - target: {kind: Deployment, name: flink-taskmanager}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: flink-taskmanager}
+      spec:
+        template:
+          spec:
+            containers:
+              - name: taskmanager
+                env:
+                  - name: ENABLE_BUILT_IN_PLUGINS
+                    value: flink-s3-fs-hadoop-1.17.1.jar
+                  - name: AWS_ACCESS_KEY_ID
+                    valueFrom: {secretKeyRef: {name: flink-state-credentials, key: MINIO_ROOT_USER}}
+                  - name: AWS_SECRET_ACCESS_KEY
+                    valueFrom: {secretKeyRef: {name: flink-state-credentials, key: MINIO_ROOT_PASSWORD}}
+                  - name: FLINK_PROPERTIES
+                    value: |
+                      jobmanager.rpc.address: flink-jobmanager
+                      blob.server.port: 6124
+                      blob.client.socket.timeout: 300000
+                      blob.fetch.retries: 10
+                      blob.fetch.num-concurrent: 50
+                      akka.ask.timeout: 120s
+                      akka.framesize: 104857600
+                      python.client.executable: python3
+                      python.executable: python3
+                      python.files: /opt/app/jobs/
+                      taskmanager.memory.process.size: 4096m
+                      taskmanager.numberOfTaskSlots: 8
+                      state.backend: hashmap
+                      state.checkpoints.dir: s3://flink-state/checkpoints
+                      state.savepoints.dir: s3://flink-state/savepoints
+                      state.checkpoints.num-retained: 3
+                      execution.checkpointing.interval: 60s
+                      execution.checkpointing.mode: EXACTLY_ONCE
+                      execution.checkpointing.externalized-checkpoint-retention: RETAIN_ON_CANCELLATION
+                      s3.endpoint: http://flink-state-minio.data-services.svc.cluster.local:9000
+                      s3.path.style.access: true
+  - target: {kind: Job, name: flink-submit-pii}
+    patch: |-
+      apiVersion: batch/v1
+      kind: Job
+      metadata: {name: flink-submit-pii}
+      spec:
+        template:
+          spec:
+            volumes:
+              - name: checkpoint-tools
+                configMap: {name: flink-checkpoint-tools, defaultMode: 0555}
+            containers:
+              - name: submit-pii
+                command:
+                  - bash
+                  - -lc
+                  - |
+                    set -euo pipefail
+                    echo "Waiting for Flink JobManager..."
+                    until curl -sf http://flink-jobmanager:8081/overview > /dev/null 2>&1; do
+                      sleep 5
+                    done
+                    # A listing error stops the job (it is retried): starting fresh by mistake would replay the whole topic.
+                    RESTORE="$(python3 /opt/checkpoint/latest_checkpoint.py cdc-application-etl)"
+                    if [ -n "$RESTORE" ]; then echo "Restoring from $RESTORE"; else echo "No checkpoint found: starting fresh"; fi
+                    flink run -m flink-jobmanager:8081 -d ${RESTORE:+-s "$RESTORE"} \
+                      -p 4 \
+                      -pyexec python3 \
+                      -py /opt/app/jobs/cdc_application_etl.py \
+                      -pyfs /opt/app/jobs
+                    echo "Job submitted: cdc-application-etl"
+                env:
+                  - {name: FLINK_CHECKPOINT_DIR, value: s3://flink-state/checkpoints}
+                  - {name: FLINK_STATE_ENDPOINT, value: "http://flink-state-minio.data-services.svc.cluster.local:9000"}
+                  - name: AWS_ACCESS_KEY_ID
+                    valueFrom: {secretKeyRef: {name: flink-state-credentials, key: MINIO_ROOT_USER}}
+                  - name: AWS_SECRET_ACCESS_KEY
+                    valueFrom: {secretKeyRef: {name: flink-state-credentials, key: MINIO_ROOT_PASSWORD}}
+                volumeMounts:
+                  - {name: checkpoint-tools, mountPath: /opt/checkpoint, readOnly: true}
+  - target: {kind: Job, name: flink-submit-bureau}
+    patch: |-
+      apiVersion: batch/v1
+      kind: Job
+      metadata: {name: flink-submit-bureau}
+      spec:
+        template:
+          spec:
+            volumes:
+              - name: checkpoint-tools
+                configMap: {name: flink-checkpoint-tools, defaultMode: 0555}
+            containers:
+              - name: submit-bureau
+                command:
+                  - bash
+                  - -lc
+                  - |
+                    set -euo pipefail
+                    echo "Waiting for Flink JobManager..."
+                    until curl -sf http://flink-jobmanager:8081/overview > /dev/null 2>&1; do
+                      sleep 5
+                    done
+                    # A listing error stops the job (it is retried): starting fresh by mistake would replay the whole topic.
+                    RESTORE="$(python3 /opt/checkpoint/latest_checkpoint.py bureau-aggregation-etl)"
+                    if [ -n "$RESTORE" ]; then echo "Restoring from $RESTORE"; else echo "No checkpoint found: starting fresh"; fi
+                    flink run -m flink-jobmanager:8081 -d ${RESTORE:+-s "$RESTORE"} \
+                      -p 8 \
+                      -pyexec python3 \
+                      -py /opt/app/jobs/bureau_aggregation_etl.py \
+                      -pyfs /opt/app/jobs
+                    echo "Job submitted: bureau-aggregation-etl"
+                env:
+                  - {name: FLINK_CHECKPOINT_DIR, value: s3://flink-state/checkpoints}
+                  - {name: FLINK_STATE_ENDPOINT, value: "http://flink-state-minio.data-services.svc.cluster.local:9000"}
+                  - name: AWS_ACCESS_KEY_ID
+                    valueFrom: {secretKeyRef: {name: flink-state-credentials, key: MINIO_ROOT_USER}}
+                  - name: AWS_SECRET_ACCESS_KEY
+                    valueFrom: {secretKeyRef: {name: flink-state-credentials, key: MINIO_ROOT_PASSWORD}}
+                volumeMounts:
+                  - {name: checkpoint-tools, mountPath: /opt/checkpoint, readOnly: true}
