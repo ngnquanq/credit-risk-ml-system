@@ -102,7 +102,7 @@ def test_bursts_repeat_with_a_gap_and_a_burst_length():
 
 
 # --- TOTP (RFC 6238 appendix B, secret "12345678901234567890", 8 digits) --------------------------------------
-SHA1_SECRET = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+SHA1_SECRET = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"  # gitleaks:allow (public RFC 6238 test vector)
 
 
 @pytest.mark.parametrize("at,expected", [(59, "94287082"), (1111111109, "07081804"), (1111111111, "14050471"),
@@ -112,7 +112,7 @@ def test_totp_rfc6238_sha1_vectors(at, expected):
 
 
 def test_totp_rfc6238_sha256_vector_and_default_digits():
-    secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZA"  # the RFC 6238 SHA-256 key (32 ASCII bytes)
+    secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZA"  # gitleaks:allow (RFC 6238 SHA-256 test key)
     assert sim.totp(secret, 59, digits=8, algorithm="sha256") == "46119246"
     assert sim.totp(SHA1_SECRET, 59) == "287082" and len(sim.totp(SHA1_SECRET)) == 6
 
