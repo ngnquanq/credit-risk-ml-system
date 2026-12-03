@@ -6,6 +6,9 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends python3 python3-pip curl \
     && ln -sf /usr/bin/python3 /usr/bin/python \
     && pip3 install --no-cache-dir apache-flink==1.17.1 python-dateutil==2.9.0.post0 \
+    # apache-flink 1.17.1 pins pyarrow<9 (CVE-2023-47248, fixed in 14.0.1). The jobs use scalar
+    # UDFs only, so Arrow is never exercised; override the transitive pin without its resolver.
+    && pip3 install --no-cache-dir --no-deps pyarrow==14.0.2 \
     && rm -rf /var/lib/apt/lists/*
 
 # Add Kafka SQL connector and format connectors for Flink Table API
