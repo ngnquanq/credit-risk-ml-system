@@ -1,0 +1,16 @@
+# One per namespace of a scaled consumer (a TriggerAuthentication is namespaced). Same Secret as the consumers' envFrom.
+apiVersion: keda.sh/v1alpha1
+kind: TriggerAuthentication
+metadata: {name: kafka-scram, namespace: data-services}
+spec:
+  secretTargetRef:
+    - {parameter: username, name: kafka-client-credentials, key: KAFKA_SASL_USERNAME}
+    - {parameter: password, name: kafka-client-credentials, key: KAFKA_SASL_PASSWORD}
+---
+apiVersion: keda.sh/v1alpha1
+kind: TriggerAuthentication
+metadata: {name: kafka-scram, namespace: api-gateway}
+spec:
+  secretTargetRef:
+    - {parameter: username, name: kafka-client-credentials, key: KAFKA_SASL_USERNAME}
+    - {parameter: password, name: kafka-client-credentials, key: KAFKA_SASL_PASSWORD}

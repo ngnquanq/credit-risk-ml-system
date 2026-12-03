@@ -686,7 +686,7 @@ k8s-target-eks-oss: ## Apply target eks-oss on top of the running stack (ENV=tes
 	kubectl kustomize $(EKS_OSS)/monitoring/$(ENV) | kubectl apply -f -
 	kubectl kustomize $(EKS_OSS)/feast/$(ENV) | kubectl apply -f -
 	kubectl kustomize $(EKS_OSS)/api/$(ENV) | kubectl apply -f -
-	$(if $(filter prod,$(ENV)),kubectl apply -k $(EKS_OSS)/gp3-default && kubectl apply -k $(EKS_OSS)/ingress-nlb && kubectl kustomize $(EKS_OSS)/flink | kubectl apply -f -)
+	$(if $(filter prod,$(ENV)),kubectl apply -k $(EKS_OSS)/gp3-default && kubectl apply -k $(EKS_OSS)/ingress-nlb && kubectl kustomize $(EKS_OSS)/flink | kubectl apply -f - && kubectl kustomize $(EKS_OSS)/consumers/prod | kubectl apply -f - && kubectl kustomize $(EKS_OSS)/decision-recorder/prod | kubectl apply -f -)
 	@echo "-- restart the pods that read the endpoints at start"
 	kubectl -n model-serving rollout restart deploy/triton deploy/promoter
 	kubectl -n feature-registry rollout restart deploy/feast-stream

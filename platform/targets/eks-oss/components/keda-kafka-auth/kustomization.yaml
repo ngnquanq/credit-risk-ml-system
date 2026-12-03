@@ -1,0 +1,25 @@
+# KEDA against a broker that wants SASL/SCRAM-SHA-512 over TLS (prod targets). The ScaledObjects of platform/foundation/keda
+# reference a TriggerAuthentication per namespace that reads the SCRAM user from the Secret the consumers themselves use
+# (kafka-client-credentials: KAFKA_SASL_USERNAME, KAFKA_SASL_PASSWORD). The lab keeps the unauthenticated ScaledObjects.
+# Add a CA with `ca` (see ../../keda-prod for the internal CA; MSK's certificate is signed by a public CA and needs none).
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - trigger-authentication.yaml
+patches:
+  - target: {kind: ScaledObject, name: "bureau-consumer|feature-consumer"}
+    patch: |-
+      - {op: add, path: /spec/triggers/0/authenticationRef, value: {name: kafka-scram}}
+      - {op: add, path: /spec/triggers/0/metadata/sasl, value: scram_sha512}
+      - {op: add, path: /spec/triggers/0/metadata/tls, value: enable}
+  - target: {kind: ScaledObject, name: decision-recorder}
+    patch: |-
+      - {op: add, path: /spec/triggers/0/authenticationRef, value: {name: kafka-scram}}
+      - {op: add, path: /spec/triggers/0/metadata/sasl, value: scram_sha512}
+      - {op: add, path: /spec/triggers/0/metadata/tls, value: enable}
+      - {op: add, path: /spec/triggers/1/authenticationRef, value: {name: kafka-scram}}
+      - {op: add, path: /spec/triggers/1/metadata/sasl, value: scram_sha512}
+      - {op: add, path: /spec/triggers/1/metadata/tls, value: enable}
+      - {op: add, path: /spec/triggers/2/authenticationRef, value: {name: kafka-scram}}
+      - {op: add, path: /spec/triggers/2/metadata/sasl, value: scram_sha512}
+      - {op: add, path: /spec/triggers/2/metadata/tls, value: enable}

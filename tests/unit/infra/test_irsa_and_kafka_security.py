@@ -102,6 +102,9 @@ def _annotated(docs: list[dict]) -> dict[str, str]:
     }
 
 
+EKS_OSS_NO_AWS_CALLER = {"flink"}
+
+
 def test_every_first_party_iam_role_is_attached_to_its_service_account_in_the_prod_overlays(prod_rendered):
     found: dict[str, str] = {}
     for overlay in ("api/prod", "scoring/prod", "monitoring/prod", "feast/prod", "promoter/prod", "triton/prod", "flink"):
@@ -109,6 +112,11 @@ def test_every_first_party_iam_role_is_attached_to_its_service_account_in_the_pr
     found.update(_annotated(_build(EKS / "external-secrets-prod")))
     for key, ns_sa in ROLES.items():
         sa = ns_sa.split("/")[1]
+        if key in EKS_OSS_NO_AWS_CALLER:
+            # eks-oss keeps object storage on MinIO (ADR-0020 amendment, 2026-12-03): Flink checkpoints there and makes
+            # no AWS call, so it carries no IRSA role; aws-managed Flink keeps its role (next test).
+            assert sa not in found, f"ServiceAccount {sa} should have no IRSA annotation on eks-oss"
+            continue
         assert found.get(sa, "").endswith(f"role/crs-{key}"), f"ServiceAccount {sa} has no IRSA annotation for role {key}"
 
 

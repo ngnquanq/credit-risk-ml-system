@@ -1,4 +1,6 @@
 # Prod: target eks-oss's Feast overlay with Kafka on MSK and Redis on ElastiCache (TLS, AUTH); the in-cluster Redis is removed.
+# The eks-oss overlay brings the Kafka client settings of the in-cluster broker and the credentials ExternalSecret; the MSK component
+# replaces the settings (no CA path: system store).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: feature-registry
@@ -6,6 +8,5 @@ resources:
   - ../../../eks-oss/feast/prod
 components:
   - ../../rendered/managed-endpoints
-  - ../../components/kafka-client-security
-  - ../../../../foundation/external-secrets/components/kafka-credentials-feature-registry
+  - ../../components/kafka-client-security-msk
   - ../../components/redis-tls-feast

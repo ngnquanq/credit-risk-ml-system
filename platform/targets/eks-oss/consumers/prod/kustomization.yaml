@@ -1,0 +1,10 @@
+# Prod: the query-service consumers (bureau and feature) as clients of the secure in-cluster broker: SASL_SSL on 9092, CA from
+# ConfigMap kafka-ca (make k8s-transport-ca), SCRAM user from Secret kafka-client-credentials (made in data-services by
+# ../../components/kafka-secure, which messaging/prod applies). The bootstrap address is shared-endpoints' KAFKA_BOOTSTRAP_SERVERS.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: data-services
+resources:
+  - ../../../../../services/loan-api/deploy/consumers
+components:
+  - ../../components/kafka-client-security

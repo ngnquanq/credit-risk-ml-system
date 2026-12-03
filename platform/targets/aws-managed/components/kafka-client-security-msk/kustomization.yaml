@@ -1,0 +1,13 @@
+# MSK settings for an overlay whose base (target eks-oss prod) already generates kafka-client-security for the in-cluster broker:
+# the same ConfigMap name, replaced by SASL/SCRAM over TLS with the system CA store (MSK's certificate is signed by a public CA, so
+# no KAFKA_SSL_CA_LOCATION). Overlays on other bases use ../kafka-client-security.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+generatorOptions:
+  disableNameSuffixHash: true
+configMapGenerator:
+  - name: kafka-client-security
+    behavior: replace
+    literals:
+      - KAFKA_SECURITY_PROTOCOL=SASL_SSL
+      - KAFKA_SASL_MECHANISM=SCRAM-SHA-512

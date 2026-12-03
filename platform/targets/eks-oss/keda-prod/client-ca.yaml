@@ -1,0 +1,25 @@
+# A client certificate of the internal CA per namespace, only so that cert-manager keeps a Secret with the CA (ca.crt) that
+# the TriggerAuthentication can reference; the broker does not require client certificates.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata: {name: kafka-keda-client, namespace: data-services}
+spec:
+  secretName: kafka-keda-client
+  commonName: keda-kafka-client
+  duration: 2160h
+  renewBefore: 720h
+  privateKey: {algorithm: ECDSA, size: 256}
+  usages: [client auth, digital signature]
+  issuerRef: {name: crs-internal-ca, kind: ClusterIssuer, group: cert-manager.io}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata: {name: kafka-keda-client, namespace: api-gateway}
+spec:
+  secretName: kafka-keda-client
+  commonName: keda-kafka-client
+  duration: 2160h
+  renewBefore: 720h
+  privateKey: {algorithm: ECDSA, size: 256}
+  usages: [client auth, digital signature]
+  issuerRef: {name: crs-internal-ca, kind: ClusterIssuer, group: cert-manager.io}

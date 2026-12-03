@@ -1,0 +1,16 @@
+# Prod: KEDA scales the Kafka consumers on the lag of the secure in-cluster broker (SASL_SSL, SCRAM-SHA-512), ADR-0029.
+# TriggerAuthentication kafka-scram reads the consumers' own Secret kafka-client-credentials; the broker's certificate comes from the
+# internal CA, so `ca` is read from the Secret kafka-keda-client that cert-manager issues from the same ClusterIssuer (its ca.crt key
+# is the CA; the ConfigMap kafka-ca of the consumers cannot be referenced by KEDA, which reads Secrets only).
+# The lab (platform/foundation/keda/scaledobjects, unauthenticated plaintext) is not changed.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../../foundation/keda/scaledobjects
+  - client-ca.yaml
+components:
+  - ../components/keda-kafka-auth
+patches:
+  - target: {kind: TriggerAuthentication, name: kafka-scram}
+    patch: |-
+      - {op: add, path: /spec/secretTargetRef/-, value: {parameter: ca, name: kafka-keda-client, key: ca.crt}}

@@ -1,0 +1,10 @@
+# Prod: the decision recorder as a client of the secure in-cluster broker (SASL_SSL, SCRAM-SHA-512, CA from ConfigMap kafka-ca).
+# Its SCRAM credentials come from the Secret kafka-client-credentials in api-gateway (External Secrets component).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: api-gateway
+resources:
+  - ../../../../../services/loan-api/deploy/decision-recorder
+components:
+  - ../../components/kafka-client-security
+  - ../../../../foundation/external-secrets/components/kafka-credentials-api-gateway

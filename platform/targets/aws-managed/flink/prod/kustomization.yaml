@@ -1,10 +1,11 @@
-# Prod: target eks-oss's Flink overlay (S3 checkpoints, IRSA, start from the group offsets) with Kafka on MSK.
+# Prod: the S3 variant of the Flink state (../s3-irsa: IRSA, start from the group offsets) with Kafka on MSK.
 # The jobs read the group offsets because the topic offsets of the in-cluster Kafka mean nothing on MSK: a first start reads from earliest.
+# target eks-oss keeps the state on in-cluster MinIO (../../../eks-oss/flink); aws-managed is the target that uses S3.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: data-services
 resources:
-  - ../../../eks-oss/flink
+  - ../s3-irsa
 components:
   - ../../rendered/managed-endpoints
   - ../../components/kafka-client-security

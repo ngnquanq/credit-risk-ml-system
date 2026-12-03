@@ -222,10 +222,12 @@ def test_flink_target_repeats_the_base_properties_and_sets_group_offsets(rendere
     assert config["data"]["FLINK_SCAN_STARTUP_MODE"] == "group-offsets"
     base = (ROOT / "services/stream-features/deploy/01-flink.yaml").read_text()
     for name, pod in _pod_specs(docs):
-        if not name.startswith("flink-") or name.startswith("flink-submit"):
+        if name not in ("flink-jobmanager", "flink-taskmanager"):
             continue
         props = next(e["value"] for e in pod["containers"][0]["env"] if e["name"] == "FLINK_PROPERTIES")
         assert "state.checkpoints.dir: s3://flink-state/checkpoints" in props and "execution.checkpointing.interval" in props
+        # eks-oss keeps Flink state on the in-cluster MinIO (2026-12-03), never on AWS S3.
+        assert "s3.endpoint: http://flink-state-minio." in props
         for line in props.splitlines():
             if line.startswith(("jobmanager.rpc", "blob.", "akka.", "python.", "taskmanager.")):
                 assert line.strip() in base, line

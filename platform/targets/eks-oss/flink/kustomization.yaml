@@ -1,16 +1,20 @@
-# Target eks-oss, Flink: checkpoints and savepoints on S3 (bucket flink-state) and the CDC and bureau jobs start from the consumer
-# group's committed offsets (FLINK_SCAN_STARTUP_MODE=group-offsets, with auto.offset.reset=earliest for a group that has none).
-# Authentication is the pod's web identity (IRSA, role from the rendered irsa Component); the built-in S3 plugin ships in the image.
-# Not applied on the lab in P2: the running jobs are not resubmitted. FLINK_PROPERTIES repeats the base properties because an
-# environment variable is replaced as a whole; keep it in step with services/stream-features/deploy/01-flink.yaml (a test checks).
+# Target eks-oss, Flink: durable checkpoints on in-cluster MinIO (bucket flink-state, PVC-backed), exactly-once, retained on cancel,
+# submit Jobs start from the newest checkpoint. Decision of 2026-12-03: eks-oss keeps all object storage on MinIO; aws-managed uses S3
+# with IRSA (platform/targets/aws-managed/flink/s3-irsa). The overlay is services/stream-features/overlays/checkpoints-minio
+# (ADR-0007, runbook docs/runbooks/flink-restore.md); Secret flink-state-credentials comes from `make k8s-flink-state-secret`.
+# The jobs are clients of the secure in-cluster broker (SASL_SSL, SCRAM, CA from ConfigMap kafka-ca; credentials Secret
+# kafka-client-credentials of data-services, made by messaging/prod). No IRSA here: Flink has no AWS caller on this target.
+# Not applied on the lab: the running jobs are not resubmitted.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: data-services
 resources:
-  - ../../../../services/stream-features/deploy
+  - ../../../../services/stream-features/overlays/checkpoints-minio
 components:
-  - ../rendered/irsa
+  - ../components/kafka-client-security
 patches:
+  # The CDC and bureau jobs start from the consumer group's committed offsets (auto.offset.reset=earliest for a group
+  # that has none), as before the move to MinIO; a test checks it.
   - target: {kind: ConfigMap, name: flink-config}
     patch: |-
       apiVersion: v1
@@ -18,71 +22,3 @@ patches:
       metadata: {name: flink-config}
       data:
         FLINK_SCAN_STARTUP_MODE: group-offsets
-  - target: {kind: Deployment, name: flink-jobmanager}
-    patch: |-
-      apiVersion: apps/v1
-      kind: Deployment
-      metadata: {name: flink-jobmanager}
-      spec:
-        template:
-          spec:
-            containers:
-              - name: jobmanager
-                env:
-                  - name: ENABLE_BUILT_IN_PLUGINS
-                    value: flink-s3-fs-hadoop-1.17.1.jar
-                  - name: FLINK_PROPERTIES
-                    value: |
-                      jobmanager.rpc.address: flink-jobmanager
-                      blob.server.port: 6124
-                      blob.client.socket.timeout: 300000
-                      blob.fetch.retries: 10
-                      blob.fetch.num-concurrent: 50
-                      akka.ask.timeout: 120s
-                      akka.framesize: 104857600
-                      python.client.executable: python3
-                      python.executable: python3
-                      python.files: /opt/app/jobs/
-                      state.backend: hashmap
-                      state.checkpoints.dir: s3://flink-state/checkpoints
-                      state.savepoints.dir: s3://flink-state/savepoints
-                      execution.checkpointing.interval: 60s
-                      execution.checkpointing.mode: EXACTLY_ONCE
-                      execution.checkpointing.externalized-checkpoint-retention: RETAIN_ON_CANCELLATION
-                      s3.path.style.access: true
-                      fs.s3a.aws.credentials.provider: com.amazonaws.auth.WebIdentityTokenCredentialsProvider
-  - target: {kind: Deployment, name: flink-taskmanager}
-    patch: |-
-      apiVersion: apps/v1
-      kind: Deployment
-      metadata: {name: flink-taskmanager}
-      spec:
-        template:
-          spec:
-            containers:
-              - name: taskmanager
-                env:
-                  - name: ENABLE_BUILT_IN_PLUGINS
-                    value: flink-s3-fs-hadoop-1.17.1.jar
-                  - name: FLINK_PROPERTIES
-                    value: |
-                      jobmanager.rpc.address: flink-jobmanager
-                      blob.server.port: 6124
-                      blob.client.socket.timeout: 300000
-                      blob.fetch.retries: 10
-                      blob.fetch.num-concurrent: 50
-                      akka.ask.timeout: 120s
-                      akka.framesize: 104857600
-                      python.client.executable: python3
-                      python.executable: python3
-                      python.files: /opt/app/jobs/
-                      taskmanager.memory.process.size: 4096m
-                      taskmanager.numberOfTaskSlots: 8
-                      state.backend: hashmap
-                      state.checkpoints.dir: s3://flink-state/checkpoints
-                      state.savepoints.dir: s3://flink-state/savepoints
-                      execution.checkpointing.interval: 60s
-                      execution.checkpointing.mode: EXACTLY_ONCE
-                      execution.checkpointing.externalized-checkpoint-retention: RETAIN_ON_CANCELLATION
-                      s3.path.style.access: true
-                      fs.s3a.aws.credentials.provider: com.amazonaws.auth.WebIdentityTokenCredentialsProvider

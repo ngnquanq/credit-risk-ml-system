@@ -1,0 +1,10 @@
+# Prod: KEDA scales the Kafka consumers on MSK lag with SASL/SCRAM-SHA-512 over TLS (ADR-0029). MSK's certificate is signed by a
+# public CA, so the TriggerAuthentication carries no `ca`. The credentials are the consumers' own Secret kafka-client-credentials
+# (data-services: kafka-credentials component of messaging/prod; api-gateway: kafka-credentials-api-gateway of decision-recorder/prod).
+# The lab (platform/foundation/keda/scaledobjects, unauthenticated plaintext) is not changed.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../../foundation/keda/scaledobjects
+components:
+  - ../../eks-oss/components/keda-kafka-auth
