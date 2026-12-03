@@ -68,7 +68,7 @@ class SqlStore:
 
         async with self._engine.connect() as conn:
             rows = await conn.execute(
-                text(f"SELECT {self._COLUMNS} FROM applicant_identity WHERE id > :a AND erased_at IS NULL ORDER BY id LIMIT :n"),
+                text(f"SELECT {self._COLUMNS} FROM applicant_identity WHERE id > :a AND erased_at IS NULL ORDER BY id LIMIT :n"),  # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text - interpolated names are code constants (fixed column list), every value is a bound parameter
                 {"a": after_id, "n": limit},
             )
             return [dict(r._mapping) for r in rows]
@@ -81,7 +81,7 @@ class SqlStore:
             for old, new in changes:
                 sets = ", ".join(f"{col} = :n_{col}" for col in new)
                 result = await conn.execute(
-                    text(
+                    text(  # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text - interpolated names are code constants (fixed column list), every value is a bound parameter
                         f"UPDATE applicant_identity SET {sets} WHERE id = :id AND key_id = :o_key_id "
                         "AND citizen_id_hmac = :o_citizen_id_hmac AND full_name_enc = :o_full_name_enc "
                         "AND citizen_id_enc = :o_citizen_id_enc AND phone_enc = :o_phone_enc"

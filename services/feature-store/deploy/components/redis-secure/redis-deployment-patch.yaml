@@ -5,6 +5,8 @@ metadata:
 spec:
   template:
     spec:
+      securityContext:
+        runAsNonRoot: true
       volumes:
         - name: tls
           secret: {secretName: feast-redis-tls}

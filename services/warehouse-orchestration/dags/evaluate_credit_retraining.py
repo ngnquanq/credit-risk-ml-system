@@ -76,7 +76,7 @@ def evaluate_credit_retraining():
         request = {"action": "inspect_model", "model_name": model_name, "model_version": model_version}
         helper = os.getenv("KFP_SUBMIT_HELPER", "/opt/airflow/dags/kfp_submit.py")
         python = os.getenv("KFP_CLIENT_PYTHON", "/opt/kfp-venv/bin/python")
-        result = subprocess.run([python, helper], input=json.dumps(request), text=True,
+        result = subprocess.run([python, helper], input=json.dumps(request), text=True,  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args - argv is operator deploy config (KFP helper), not request data; no shell
                                 capture_output=True, check=False)
         if result.returncode != 0:
             raise AirflowFailException("could not resolve feature contract for alerted MLflow model version")
@@ -184,7 +184,7 @@ def evaluate_credit_retraining():
         helper = os.getenv("KFP_SUBMIT_HELPER", "/opt/airflow/dags/kfp_submit.py")
         python = os.getenv("KFP_CLIENT_PYTHON", "/opt/kfp-venv/bin/python")
         result = subprocess.run(
-            [python, helper],
+            [python, helper],  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args - argv is operator deploy config (KFP helper), not request data; no shell
             input=json.dumps({"run_name": run_name, "params": params}),
             text=True,
             capture_output=True,
