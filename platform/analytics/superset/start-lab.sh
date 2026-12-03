@@ -70,26 +70,41 @@ done
 # Keycloak SSO: the client secret comes from the cluster secret that `make bi-identity-secret` writes; it is never printed.
 # Without CRS_OIDC_ISSUER (for example https://auth.example/realms/staff) or with --break-glass the container runs the
 # local login form for the Admin account only.
+# The issuer defaults to the realm "staff" behind the public host of the identity namespace (the Ingress hostname Keycloak
+# announces); the container maps that name to the Ingress address and trusts the cluster CA, so the back channel needs
+# no sudo, no /etc/hosts edit and no TLS bypass. A browser on the lab host needs the same mapping (see README).
+if [[ -z "${CRS_OIDC_ISSUER:-}" && "${1:-}" != "--break-glass" ]]; then
+  auth_host="$(kubectl --context mlops -n identity get cm public-hosts -o jsonpath='{.data.AUTH_HOST}' 2>/dev/null || true)"
+  [[ -z "$auth_host" ]] || export CRS_OIDC_ISSUER="https://$auth_host/realms/staff"
+fi
 mode=sso
 if [[ "${1:-}" == "--break-glass" || -z "${CRS_OIDC_ISSUER:-}" ]] ||
    { [[ "${1:-}" == "--provision-only" ]] && ! grep -q '^CRS_OIDC_CLIENT_SECRET=' "$state/credentials.env"; }; then
   mode=break-glass
-elif ! grep -q '^CRS_OIDC_CLIENT_SECRET=' "$state/credentials.env"; then
-  secret="$(kubectl --context mlops -n identity get secret keycloak-clients -o jsonpath='{.data.superset}' | base64 -d)"
-  [[ -n "$secret" ]] || { echo "keycloak-clients has no superset key; run make bi-identity-secret" >&2; exit 1; }
-  printf 'CRS_OIDC_CLIENT_SECRET=%s\n' "$secret" >>"$state/credentials.env"
-  unset secret
+elif [[ "${1:-}" != "--provision-only" ]]; then
+  # Stores the secret in credentials.env (from keycloak-clients when it has one, else generated) and makes the live
+  # Keycloak client match it.
+  CRS_SUPERSET_STATE="$state" bash ./ensure-sso-client.sh
 fi
 set -a
 source "$state/credentials.env"
 set +a
 export CRS_AUTH_MODE="$mode"
+sso_args=()
+if [[ "$mode" == sso ]]; then
+  auth_host="${CRS_OIDC_ISSUER#https://}"; auth_host="${auth_host%%/*}"
+  ingress_ip="$(kubectl --context mlops -n identity get ingress keycloak -o jsonpath='{.status.loadBalancer.ingress[0].ip}')"
+  kubectl --context mlops -n identity get secret auth-tls -o jsonpath='{.data.ca\.crt}' | base64 -d >"$state/keycloak-ca.crt"
+  [[ -s "$state/keycloak-ca.crt" && -n "$ingress_ip" ]] || { echo "Keycloak ingress address or CA is missing" >&2; exit 1; }
+  sso_args=(--add-host "$auth_host:$ingress_ip" -v "$state/keycloak-ca.crt:/app/keycloak-ca.crt:ro"
+            -e REQUESTS_CA_BUNDLE=/app/keycloak-ca.crt -e SSL_CERT_FILE=/app/keycloak-ca.crt)
+fi
 
 image=crs/superset:lab-6.0.0
 docker build -t "$image" .
 docker volume create crs-superset-home >/dev/null
 common=(--network host -v crs-superset-home:/app/superset_home -e SUPERSET_SECRET_KEY -e CRS_AUTH_MODE
-        -e CRS_OIDC_ISSUER -e CRS_OIDC_CLIENT_ID -e CRS_OIDC_CLIENT_SECRET -e CRS_REQUIRED_ACR
+        -e CRS_OIDC_ISSUER -e CRS_OIDC_CLIENT_ID -e CRS_OIDC_CLIENT_SECRET -e CRS_REQUIRED_ACR -e CRS_SECURE_COOKIES
         -e SUPERSET_CONFIG_PATH=/app/pythonpath/superset_config.py)
 # Provisioning always runs with the local auth class so it needs no Keycloak.
 docker run --rm "${common[@]}" -e CRS_AUTH_MODE=break-glass -e SUPERSET_ADMIN_PASSWORD -e CRS_CLICKHOUSE_URI -e CRS_OPS_URI \
@@ -109,7 +124,7 @@ if [[ "${1:-}" == "--provision-only" ]]; then
 fi
 
 docker rm -f crs-superset >/dev/null 2>&1 || true   # settings (auth mode, image) are baked at start
-docker run -d --name crs-superset --restart unless-stopped "${common[@]}" \
+docker run -d --name crs-superset --restart unless-stopped "${common[@]}" "${sso_args[@]}" \
   --health-cmd "curl -fsS http://127.0.0.1:18088/health" \
   --entrypoint /app/.venv/bin/gunicorn "$image" -b 127.0.0.1:18088 -w 2 \
   --timeout 90 'superset.app:create_app()'

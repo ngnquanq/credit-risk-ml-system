@@ -12,7 +12,34 @@ SQLALCHEMY_DATABASE_URI = "sqlite:////app/superset_home/superset.db"
 RECAPTCHA_PUBLIC_KEY = ""
 WTF_CSRF_ENABLED = True
 PUBLIC_ROLE_LIKE = None
-TALISMAN_ENABLED = False  # the lab listener is loopback behind an SSH tunnel; a shared deployment terminates TLS first
+# Security headers. The lab listener is plain HTTP on loopback behind an SSH tunnel, so Talisman must not force HTTPS or
+# mark cookies secure here; CRS_SECURE_COOKIES=1 turns both on once TLS terminates in front of Superset. The CSP keeps
+# everything same-origin (fonts and the logo are bundled in the image) plus the inline styles ECharts and the dashboard
+# CSS need and data/blob images; scripts run with a per-response nonce.
+SECURE_DEPLOYMENT = os.environ.get("CRS_SECURE_COOKIES") == "1"
+TALISMAN_ENABLED = True
+TALISMAN_CONFIG = {
+    "content_security_policy": {
+        "base-uri": ["'self'"],
+        "default-src": ["'self'"],
+        "img-src": ["'self'", "blob:", "data:"],
+        "worker-src": ["'self'", "blob:"],
+        "connect-src": ["'self'"],
+        "object-src": "'none'",
+        "style-src": ["'self'", "'unsafe-inline'"],
+        "script-src": ["'self'", "'strict-dynamic'"],
+        "frame-ancestors": ["'none'"],
+        "form-action": ["'self'"] + ([os.environ["CRS_OIDC_ISSUER"].split("/realms/")[0]] if os.environ.get("CRS_OIDC_ISSUER") else []),
+    },
+    "content_security_policy_nonce_in": ["script-src"],
+    "force_https": SECURE_DEPLOYMENT,
+    "session_cookie_secure": SECURE_DEPLOYMENT,
+}
+# Lax, not Strict: the OIDC redirect back from Keycloak is a cross-site navigation that must carry the session cookie.
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_SECURE = SECURE_DEPLOYMENT
+PERMANENT_SESSION_LIFETIME = 60 * 60 * 8  # one working day, then sign in again
 
 FEATURE_FLAGS = {"DASHBOARD_RBAC": True, "ENABLE_TEMPLATE_PROCESSING": True, "DASHBOARD_NATIVE_FILTERS": True,
                  "DASHBOARD_CROSS_FILTERS": False}
@@ -49,7 +76,9 @@ if not BREAK_GLASS:
             "client_id": os.environ.get("CRS_OIDC_CLIENT_ID", "superset"),
             "client_secret": os.environ["CRS_OIDC_CLIENT_SECRET"],
             "server_metadata_url": f"{KEYCLOAK_ISSUER}/.well-known/openid-configuration",
-            "api_base_url": f"{KEYCLOAK_ISSUER}/protocol/openid-connect",
+            # Trailing slash: authlib joins relative paths ("userinfo") with urljoin, which drops a last segment
+            # without one and asks .../protocol/userinfo (404), so every SSO sign-in fell back to the login page.
+            "api_base_url": f"{KEYCLOAK_ISSUER}/protocol/openid-connect/",
             "client_kwargs": {"scope": "openid profile email", "code_challenge_method": "S256"},
         },
     }]

@@ -34,7 +34,12 @@ def test_oidc_discovery_pkce_mfa_and_role_sync():
 def test_break_glass_password_stays_in_a_private_file():
     script = (SUPERSET / "start-lab.sh").read_text()
     assert "umask 077" in script and "install -d -m 700" in script and "--break-glass" in script
-    assert "CRS_OIDC_CLIENT_SECRET=%s" in script and "echo \"$secret\"" not in script
+    # The OIDC client secret comes from the synced cluster Secret and is copied into the same private file by
+    # ensure-sso-client.sh (never generated, never echoed).
+    ensure = (SUPERSET / "ensure-sso-client.sh").read_text()
+    assert "umask 077" in ensure and "install -m 600" in ensure and "CRS_OIDC_CLIENT_SECRET=%s" in ensure
+    assert "echo \"$secret\"" not in ensure and "openssl rand" not in ensure
+    assert "ensure-sso-client.sh" in script
 
 
 def test_start_lab_no_longer_defines_the_reporting_views():
@@ -72,3 +77,13 @@ def test_make_targets_exist():
     mk = (ROOT / "make/bi.mk").read_text()
     for target in ("bi-up", "bi-provision", "bi-down", "bi-status"):
         assert re.search(rf"^{target}:", mk, re.M)
+
+
+def test_userinfo_resolves_under_the_openid_connect_path():
+    # authlib resolves "userinfo" with urljoin: without the trailing slash it would ask .../protocol/userinfo (404)
+    from urllib.parse import urljoin
+
+    line = next(l for l in CONFIG.splitlines() if '"api_base_url"' in l)
+    assert line.rstrip().endswith('/protocol/openid-connect/",')
+    assert urljoin("https://auth.example/realms/staff/protocol/openid-connect/", "userinfo").endswith(
+        "/protocol/openid-connect/userinfo")
