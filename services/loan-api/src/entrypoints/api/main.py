@@ -20,6 +20,7 @@ from authz.policy import CUSTOMER_REALM
 from core import close_db, get_db, init_db, settings
 from core import metrics
 from core.loadshed import LoadShedMiddleware
+from core.security_headers import SecurityHeadersMiddleware
 from core.errors import RETRY_AFTER_SECONDS, is_data_rejected, is_dependency_unavailable, is_unique_violation
 from core.log_setup import setup_logging
 from core.tracing import setup_tracing
@@ -125,6 +126,9 @@ app.add_middleware(LoadShedMiddleware, max_in_flight=settings.max_in_flight)
 # Prometheus: crs_api_http_requests_total{route,code} for the SLOs. Added last, so it is the outermost middleware
 # and counts the status the client really gets (CORS preflights and error responses included).
 app.add_middleware(metrics.MetricsMiddleware)
+
+# Hardening headers on every response, including 429s and errors. Outermost so nothing downstream skips them.
+app.add_middleware(SecurityHeadersMiddleware)
 
 
 def _unavailable(detail: str = "A dependency is temporarily unavailable, please retry") -> JSONResponse:
