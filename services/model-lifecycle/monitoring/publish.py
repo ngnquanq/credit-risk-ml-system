@@ -74,9 +74,12 @@ def summary_row(report: Mapping[str, Any]) -> dict:
         "shadow_psi": _finite(shadow.get("psi")),
         "band_agreement": _finite(shadow.get("band_agreement_rate")),
         "input_missing_rate": _finite(csi.get("mean_missing_rate")),
-        # Reviews of referred cases, by direction: approved after referral adds risk (low side), rejected removes it (high side).
-        "low_side_overrides": int(direction.get("toward_approval", 0)),
-        "high_side_overrides": int(direction.get("toward_rejection", 0)),
+        # Real overrides (ADR-0025): a human final disposition opposite to an automated reject (low side) or approve (high side).
+        "low_side_overrides": int(overrides.get("overrides", {}).get("low_side", 0)),
+        "high_side_overrides": int(overrides.get("overrides", {}).get("high_side", 0)),
+        # Reviewed referrals (no automated approve or reject existed, so these are not overrides), by human outcome.
+        "referrals_approved": int(direction.get("toward_approval", 0)),
+        "referrals_rejected": int(direction.get("toward_rejection", 0)),
         "reviewed": int(overrides.get("attributed", 0)),
         # File rules (ADR-0024): score PSI and CSI cover only eligible events (full coverage or a thick bureau file).
         "eligible_share": _finite(coverage.get("eligible_share")),

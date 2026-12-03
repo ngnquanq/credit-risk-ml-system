@@ -36,6 +36,8 @@ class DecisionEvent:
     # File rules (ADR-0024). None when the event predates them: such an event counts as eligible for PSI and CSI.
     bureau_segment: Optional[str] = None
     feature_coverage: Optional[float] = None
+    # Decision-time bin of each model input (feature -> bin index), written by scoring from the bundle's feature_bins.
+    feature_bin_codes: Optional[Mapping[str, int]] = None
 
 
 def _probability(value: Any) -> Optional[float]:
@@ -54,6 +56,12 @@ def _text(value: Any) -> Optional[str]:
 
 def _segment(value: Any) -> Optional[str]:
     return value if value in ("no_hit", "thin", "thick") else None
+
+
+def _codes(value: Any) -> Optional[dict]:
+    if not isinstance(value, Mapping):
+        return None
+    return {str(k): int(v) for k, v in value.items() if isinstance(v, int) and not isinstance(v, bool) and v >= 0}
 
 
 def parse_event(raw: Mapping[str, Any]) -> DecisionEvent:
@@ -82,6 +90,7 @@ def parse_event(raw: Mapping[str, Any]) -> DecisionEvent:
         decided_at=_text(raw.get("decided_at")),
         bureau_segment=_segment(raw.get("bureau_segment")),
         feature_coverage=_probability(raw.get("feature_coverage")),
+        feature_bin_codes=_codes(raw.get("feature_bin_codes")),
     )
 
 

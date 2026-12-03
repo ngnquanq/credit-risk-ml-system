@@ -5,7 +5,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from monitoring import bundles, events, inputs, main as job, prometheus, report as rep
+from monitoring import bundles, events, inputs, main as job, prometheus, publish, report as rep
 from validation import bins
 
 rng = np.random.default_rng(7)
@@ -140,7 +140,7 @@ def test_override_report_is_version_scoped_and_separates_unscored_reviews():
 
 def test_postgres_override_reader_uses_original_automated_row_and_no_ids():
     class FakeCursor:
-        description = [("outcome",), ("model_version",), ("score",)]
+        description = [("outcome",), ("model_version",), ("score",), ("kind",)]
 
         def __init__(self):
             self.sql = ""
@@ -156,7 +156,7 @@ def test_postgres_override_reader_uses_original_automated_row_and_no_ids():
             self.sql, self.params = sql, params
 
         def fetchall(self):
-            return [("approved", "7", 0.22)]
+            return [("approved", "7", 0.22, "referral")]
 
     class FakeConnection:
         def __init__(self):
@@ -170,12 +170,64 @@ def test_postgres_override_reader_uses_original_automated_row_and_no_ids():
     conn = FakeConnection()
     rows = inputs.PostgresOverrideReader(conn).read(datetime(2025, 1, 1, tzinfo=timezone.utc),
                                                      datetime(2025, 1, 2, tzinfo=timezone.utc))
-    assert rows == [{"outcome": "approved", "model_version": "7", "score": 0.22}]
+    assert rows == [{"outcome": "approved", "model_version": "7", "score": 0.22, "kind": "referral"}]
     assert "automated_decision IS TRUE" in conn.cursor_value.sql
     assert "ORDER BY sk_id_curr, id ASC" in conn.cursor_value.sql
+    assert "kind' = 'override'" in conn.cursor_value.sql  # real overrides are read apart from referral reviews
     assert "from_status" in conn.cursor_value.sql and "LIMIT" not in conn.cursor_value.sql
     assert "sk_id_curr" not in rows[0] and "reviewer" not in rows[0]
     assert len(conn.cursor_value.params) == 2
+
+
+def test_real_overrides_are_counted_against_automated_decisions_not_referrals():
+    scores = np.concatenate([np.full(40, 0.1), np.full(30, 0.5), np.full(10, 0.3)])  # 40 approved, 30 rejected, 10 referred
+    rows = [{"model_version": "7", "score": 0.3, "outcome": "approved"}] * 4 + [  # reviews of referrals
+        {"model_version": "7", "score": 0.5, "outcome": "approved", "kind": "override"},  # automated rejection reversed
+        {"model_version": "7", "score": 0.1, "outcome": "rejected", "kind": "override"}] * 1
+    rows += [{"model_version": "7", "score": 0.5, "outcome": "approved", "kind": "override"}]
+    result = run_report(make_events(scores), override_rows=rows)["overrides"]
+    assert result["attributed"] == 4 and result["by_direction"]["toward_approval"] == 4  # referrals only
+    assert result["overrides"]["low_side"] == 2 and result["overrides"]["high_side"] == 1
+    assert (result["automated_rejected"], result["automated_approved"]) == (30, 40)
+    assert result["overrides"]["low_side_rate"] == pytest.approx(2 / 30)
+    assert result["overrides"]["high_side_rate"] == pytest.approx(1 / 40)
+    text = prometheus.render(run_report(make_events(scores), override_rows=rows))
+    assert 'model_monitoring_override_direction{model_version="7",direction="low_side"} 2' in text
+    assert 'model_monitoring_automated_decisions{model_version="7",outcome="rejected"} 30' in text
+    nothing = run_report(make_events(scores), override_rows=[{"model_version": "7", "score": 0.3, "outcome": "approved"}] * 5)
+    assert nothing["overrides"]["overrides"]["low_side"] == 0  # referral reviews alone are never overrides
+
+
+def test_shadow_agreement_and_psi_use_only_events_both_models_scored():
+    scores = rng.beta(2, 20, 600)
+    raw = make_events(scores, shadow_scores=scores)
+    for i in range(400):  # referrals the champion did not score: a rule band against a shadow score band
+        raw.append({"event_id": f"r{i}", "sk_id_curr": f"r{i}", "band": "UNDER_REVIEW", "status": "manual_review",
+                    "reasons": ["thin_file"], "model_version": "7",
+                    "shadow": {"version": "8", "probability": 0.1, "band": "APPROVE"}})
+    for i in range(50):  # shadow failed
+        raw.append({"event_id": f"x{i}", "sk_id_curr": f"x{i}", "band": "APPROVE", "status": "approved", "probability": 0.1,
+                    "model_version": "7", "shadow": {"version": "8", "error": "shadow_error", "band": "REJECT"}})
+    shadow = run_report(raw)["shadow"]
+    assert shadow["band_agreement_rate"] == 1.0 and shadow["compared"] == 600
+    assert shadow["psi"] == 0.0
+
+
+def test_csi_comes_from_decision_time_bin_codes_when_the_warehouse_holds_nobody():
+    n = 400
+    size = {name: len(spec["expected_share"]) for name, spec in FEATURE_SPEC["features"].items()}
+    raw = make_events(rng.beta(2, 20, n))
+    for i, e in enumerate(raw):  # every applicant in the first bin of every input: a clear shift
+        e["feature_bin_codes"] = {name: 0 for name in size}
+    empty_warehouse = inputs.InMemoryInputReader(pd.DataFrame({"SK_ID_CURR": []}))
+    r = run_report(raw, reader=empty_warehouse)
+    assert r["csi"]["source"] == "decision_bin_codes" and r["csi"]["rows"] == n
+    assert len(r["csi"]["ranked"]) == len(size) and r["csi"]["status"] == "shift"
+    rows = publish.feature_rows(r)
+    assert len(rows) == len(size) and "sk_id_curr" not in json.dumps(rows)
+    few = run_report(raw[:10], reader=empty_warehouse, min_events=100)
+    assert few["csi"]["status"] != "shift" and few["csi"].get("source") != "decision_bin_codes"
+    assert events.parse_event({"feature_bin_codes": {"A": 2, "B": "x", "C": True, "D": -1}}).feature_bin_codes == {"A": 2}
 
 
 def test_csi_lists_inputs_the_reader_cannot_supply():
@@ -218,10 +270,10 @@ def test_prometheus_exposes_review_direction_only_when_reader_is_available():
         {"model_version": "7", "score": 0.4, "outcome": "rejected"},
     ])
     text = prometheus.render(report)
-    assert 'model_monitoring_override_direction{model_version="7",direction="toward_approval"} 1' in text
-    assert 'model_monitoring_override_direction{model_version="7",direction="toward_rejection"} 1' in text
-    assert text.count("# TYPE model_monitoring_override_direction gauge") == 1
-    assert "model_monitoring_override_unscored" in text
+    assert 'model_monitoring_referral_outcome{model_version="7",outcome="approved"} 1' in text
+    assert 'model_monitoring_referral_outcome{model_version="7",outcome="rejected"} 1' in text
+    assert text.count("# TYPE model_monitoring_referral_outcome gauge") == 1
+    assert "model_monitoring_referral_review_unscored" in text
 
 
 class FakeClickHouse:

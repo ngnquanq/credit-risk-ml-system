@@ -102,11 +102,13 @@ def _score_section(score_spec: Mapping[str, Any], champion: Sequence[DecisionEve
 
 def _shadow_section(score_spec: Mapping[str, Any], champion: Sequence[DecisionEvent], min_events: int) -> dict:
     with_shadow = [e for e in champion if e.shadow is not None]
-    pairs = [
-        (e.probability, e.shadow.probability)
-        for e in with_shadow
-        if e.probability is not None and e.shadow.probability is not None
-    ]
+    # Shadow PSI and band agreement use one population, the same as mart_challenger_agreement_daily: events where the
+    # champion actually scored and the shadow scored without error. A referral the champion did not score (thin_file,
+    # features_incomplete; ADR-0024) carries a rule band, not a score band, so comparing it with the shadow's band would
+    # read as disagreement that is not one.
+    scored = [e for e in with_shadow
+              if e.probability is not None and e.shadow.probability is not None and e.shadow.error is None]
+    pairs = [(e.probability, e.shadow.probability) for e in scored]
     section: dict = {
         "events": len(with_shadow),
         "compared": len(pairs),
@@ -120,7 +122,7 @@ def _shadow_section(score_spec: Mapping[str, Any], champion: Sequence[DecisionEv
     expected = bins.score_shares(score_spec, [p[0] for p in pairs])
     actual = bins.score_shares(score_spec, [p[1] for p in pairs])
     value = stability.psi(expected, actual)
-    both_band = [(e.band, e.shadow.band) for e in with_shadow if e.shadow.band is not None]
+    both_band = [(e.band, e.shadow.band) for e in scored if e.shadow.band is not None]
     return {
         **section,
         "psi": value,
@@ -173,6 +175,43 @@ def _csi_section(
         "rows": int(len(frame)),
         "ranked": ranked,
         "unavailable_features": sorted(set(features) - set(frame.columns)),
+        "mean_missing_rate": (sum(r["missing_rate"] for r in ranked) / len(ranked)) if ranked else None,
+    }
+
+
+def _csi_from_codes(feature_spec: Mapping[str, Any], coded: Sequence[DecisionEvent], min_events: int) -> dict:
+    """CSI from the bin each input fell in at decision time (written by scoring), counted per bin.
+
+    Not read from the warehouse, so applicants the warehouse does not hold are covered, and a restated feature cannot
+    change a past decision's bin. Counts are over eligible scored decisions of this model version.
+    """
+    features: Mapping[str, Any] = feature_spec["features"]
+    if len(coded) < min_events:
+        return {"status": INSUFFICIENT, "rows": len(coded), "min_events": min_events, "source": "decision_bin_codes",
+                "unavailable_features": []}
+    ranked = []
+    for name, spec in features.items():
+        size = len(spec["expected_share"])
+        counts = [0] * size
+        for event in coded:
+            code = event.feature_bin_codes.get(name)
+            if code is not None and code < size:
+                counts[code] += 1
+        total = sum(counts)
+        if not total:
+            continue
+        value = stability.psi(spec["expected_share"], [c / total for c in counts])
+        ranked.append({
+            "feature": name, "csi": value, "status": stability.status(value),
+            "missing_rate": counts[-1] / total if spec["type"] == "numeric"
+            else (counts[spec["categories"].index(bins.MISSING)] / total if bins.MISSING in spec["categories"] else 0.0),
+            "expected_missing_rate": _expected_missing(spec),
+        })
+    ranked.sort(key=lambda row: row["csi"], reverse=True)
+    return {
+        "status": _worst([r["status"] for r in ranked]) if ranked else INSUFFICIENT,
+        "rows": len(coded), "source": "decision_bin_codes", "ranked": ranked,
+        "unavailable_features": sorted(set(features) - {r["feature"] for r in ranked}),
         "mean_missing_rate": (sum(r["missing_rate"] for r in ranked) / len(ranked)) if ranked else None,
     }
 
@@ -236,7 +275,8 @@ def _input_quality_section(feature_spec: Mapping[str, Any], frame: Optional[pd.D
     return {"status": status, "rows": rows, "features": results}
 
 
-def _override_section(rows: Optional[Sequence[Mapping[str, Any]]], model_version: str) -> dict:
+def _override_section(rows: Optional[Sequence[Mapping[str, Any]]], model_version: str,
+                      auto_rejected: int = 0, auto_approved: int = 0) -> dict:
     """Aggregate review outcomes against the immutable first automated score row.
 
     The reader returns only review outcome and original automated-model fields; no
@@ -244,7 +284,13 @@ def _override_section(rows: Optional[Sequence[Mapping[str, Any]]], model_version
     """
     if rows is None:
         return {"status": "no_reader", "events": 0, "attributed": 0, "unscored": 0, "unattributable": 0,
-                "other_versions": {}, "by_direction": {"toward_approval": 0, "toward_rejection": 0}}
+                "other_versions": {}, "by_direction": {"toward_approval": 0, "toward_rejection": 0},
+                "overrides": {"low_side": 0, "high_side": 0, "low_side_rate": None, "high_side_rate": None}}
+    # "by_direction", "attributed" and the other referral keys describe reviews of REFERRALS (no automated approve or
+    # reject existed, so nothing was overridden); "overrides" counts the real ones (ADR-0025) against the automated
+    # rejections and approvals of this version, so the rates are Siddiqi's override rates.
+    real = [row for row in rows if row.get("kind") == "override"]
+    rows = [row for row in rows if row.get("kind") != "override"]
     version_rows = [row for row in rows if row.get("model_version") == model_version]
     attributable = [row for row in version_rows if row.get("score") is not None]
     directions = {
@@ -257,9 +303,15 @@ def _override_section(rows: Optional[Sequence[Mapping[str, Any]]], model_version
     unattributable = sum(not row.get("model_version") for row in rows)
     other_versions = Counter(str(row["model_version"]) for row in rows
                              if row.get("model_version") and row.get("model_version") != model_version)
+    mine = [row for row in real if row.get("model_version") == model_version]
+    low = sum(row.get("outcome") == "approved" for row in mine)  # approved after an automated rejection
+    high = sum(row.get("outcome") == "rejected" for row in mine)  # rejected after an automated approval
     return {"status": "available", "events": len(version_rows), "attributed": len(attributable),
             "unscored": unscored, "unattributable": unattributable, "other_versions": dict(other_versions),
             "by_direction": directions,
+            "automated_rejected": auto_rejected, "automated_approved": auto_approved,
+            "overrides": {"low_side": low, "high_side": high,
+                          "low_side_rate": _rate(low, auto_rejected), "high_side_rate": _rate(high, auto_approved)},
             "direction_rate": {key: _rate(value, len(attributable)) for key, value in directions.items()}}
 
 
@@ -296,9 +348,14 @@ def build_report(
         features = feature_spec["features"]
         ids = sorted({e.sk_id_curr for e in in_scope if e.probability is not None and e.sk_id_curr})
         frame = reader.read(ids, list(features)) if ids else pd.DataFrame()
-    csi = _csi_section(feature_spec, frame, min_events) if feature_spec else {"status": "no_baseline"}
+    coded = [e for e in in_scope if e.probability is not None and e.feature_bin_codes]
+    if feature_spec and len(coded) >= min_events:
+        csi = _csi_from_codes(feature_spec, coded, min_events)  # decision-time evidence beats a later warehouse lookup
+    else:
+        csi = _csi_section(feature_spec, frame, min_events) if feature_spec else {"status": "no_baseline"}
     input_quality = _input_quality_section(feature_spec, frame) if feature_spec else {"status": "no_baseline", "features": {}}
-    overrides = _override_section(override_rows, model_version)
+    overrides = _override_section(override_rows, model_version,
+                                  sum(e.status == "rejected" for e in champion), sum(e.status == "approved" for e in champion))
     return _json_safe(
         {
             "schema_version": SCHEMA_VERSION,

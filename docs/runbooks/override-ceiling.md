@@ -1,6 +1,6 @@
 # Override ceiling breach
 
-**Notice.** `OverrideCeilingBreach`: low-side overrides (underwriter approves what the model leaned to reject) exceed 5 percent of reviewed applications for a model version, with at least 20 reviews. The 5 percent ceiling is the Siddiqi policy value used by the reporting thresholds.
+**Notice.** `OverrideCeilingBreach`: low-side overrides (underwriter approves what the model leaned to reject) exceed 5 percent of automated rejections for a model version, with at least 20 rejections. The 5 percent ceiling is the Siddiqi policy value used by the reporting thresholds.
 
 **What already happens.** Overrides are recorded with a reason code and audited; the decision itself is a legitimate human act.
 

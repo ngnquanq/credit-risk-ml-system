@@ -40,9 +40,11 @@ class PostgresOverrideReader:
     excludes application and reviewer identifiers from its result.
     """
 
+    # Two kinds of human outcome, never mixed: a review of a referral (the model gave no approve or reject, so nothing was
+    # overridden) and a real override (ADR-0025: a human final disposition opposite to an automated approved/rejected).
     _QUERY = """
         WITH original AS (
-            SELECT DISTINCT ON (sk_id_curr) sk_id_curr, metadata
+            SELECT DISTINCT ON (sk_id_curr) sk_id_curr, status, metadata
             FROM application_status_log
             WHERE automated_decision IS TRUE
             ORDER BY sk_id_curr, id ASC
@@ -50,12 +52,16 @@ class PostgresOverrideReader:
         SELECT r.status AS outcome,
                original.metadata->>'model_version' AS model_version,
                CASE WHEN original.metadata->>'score' ~ '^[+-]?[0-9]+([.][0-9]+)?([eE][+-]?[0-9]+)?$'
-                    THEN (original.metadata->>'score')::double precision ELSE NULL END AS score
+                    THEN (original.metadata->>'score')::double precision ELSE NULL END AS score,
+               CASE WHEN r.metadata->>'kind' = 'override'
+                         AND original.status IN ('approved', 'rejected') AND original.status <> r.status
+                    THEN 'override' ELSE 'referral' END AS kind
         FROM application_status_log AS r
         LEFT JOIN original USING (sk_id_curr)
         WHERE r.created_at >= %s AND r.created_at < %s
           AND r.status IN ('approved', 'rejected')
-          AND r.metadata->>'from_status' = 'manual_review'
+          AND (r.metadata->>'from_status' = 'manual_review'
+               OR (r.metadata->>'kind' = 'override' AND original.status IN ('approved', 'rejected')))
     """
 
     def __init__(self, connection):

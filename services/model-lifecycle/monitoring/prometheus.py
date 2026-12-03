@@ -49,14 +49,22 @@ def render(report: Mapping[str, Any]) -> str:
                if metric != "out_of_range_rate" or result.get("range_check_available")])
     overrides = report.get("overrides", {})
     if overrides.get("status") == "available":
-        gauge("model_monitoring_overrides", "Reviewed applications attributable to the monitored model version.",
+        real = overrides.get("overrides", {})
+        gauge("model_monitoring_override_direction", "Real overrides (a human final disposition opposite to an automated approve or reject) for the monitored model version.",
+              [({"direction": "low_side"}, real.get("low_side")), ({"direction": "high_side"}, real.get("high_side"))])
+        gauge("model_monitoring_override_rate", "Real overrides over the automated rejections (low_side) or approvals (high_side) of the monitored model version.",
+              [({"direction": "low_side"}, real.get("low_side_rate")), ({"direction": "high_side"}, real.get("high_side_rate"))])
+        gauge("model_monitoring_automated_decisions", "Automated approvals and rejections of the monitored model version; the base of the override rates.",
+              [({"outcome": "rejected"}, overrides.get("automated_rejected")), ({"outcome": "approved"}, overrides.get("automated_approved"))])
+        gauge("model_monitoring_referral_reviews", "Reviewed referrals attributable to the monitored model version (not overrides).",
               [({}, overrides.get("attributed"))])
-        gauge("model_monitoring_override_unscored", "Reviews for this model version with no valid original score.",
+        gauge("model_monitoring_referral_outcome", "Reviewed referrals by human outcome for the monitored model version (not overrides).",
+              [({"outcome": "approved"}, overrides.get("by_direction", {}).get("toward_approval")),
+               ({"outcome": "rejected"}, overrides.get("by_direction", {}).get("toward_rejection"))])
+        gauge("model_monitoring_referral_review_unscored", "Referral reviews for this model version with no valid original score.",
               [({}, overrides.get("unscored"))])
-        gauge("model_monitoring_override_unattributable", "Reviews without an original model version.",
+        gauge("model_monitoring_referral_review_unattributable", "Referral reviews without an original model version.",
               [({}, overrides.get("unattributable"))])
-        gauge("model_monitoring_override_direction", "Reviewed outcomes by direction for the monitored model version.",
-              [({"direction": direction}, count) for direction, count in overrides.get("by_direction", {}).items()])
     gauge(
         "model_monitoring_status",
         "0 stable, 1 investigate, 2 shift. Absent when there was too little data.",

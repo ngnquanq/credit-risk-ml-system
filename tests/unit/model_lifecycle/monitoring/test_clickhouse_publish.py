@@ -20,7 +20,8 @@ def build(scores, shadow=False):
     parsed, dups = events.dedupe(events.parse_event(r) for r in raw)
     return rep.build_report(parsed, model_version="7", score_spec=SCORE_SPEC, feature_spec=None, duplicates_dropped=dups,
                             override_rows=[{"outcome": "approved", "model_version": "7", "score": 0.2},
-                                           {"outcome": "rejected", "model_version": "7", "score": 0.4}])
+                                           {"outcome": "rejected", "model_version": "7", "score": 0.4},
+                                           {"outcome": "approved", "model_version": "7", "score": 0.5, "kind": "override"}])
 
 
 class FakeWriter:
@@ -40,9 +41,11 @@ def test_rows_follow_the_table_contract_and_hold_no_identifiers():
     assert set(summary) == {"report_date", "model_version", "events", "score_psi", "shadow_version", "shadow_psi",
                             "band_agreement", "input_missing_rate", "low_side_overrides", "high_side_overrides", "reviewed",
                             "eligible_share", "mean_feature_coverage", "segment_thick_share", "segment_thin_share",
-                            "segment_no_hit_share"}
+                            "segment_no_hit_share", "referrals_approved", "referrals_rejected"}
     assert summary["events"] == 3000 and summary["shadow_version"] == "8" and summary["reviewed"] == 2
-    assert summary["low_side_overrides"] == 1 and summary["high_side_overrides"] == 1
+    # The two referral reviews are not overrides; the one real override reversed an automated rejection (low side).
+    assert summary["referrals_approved"] == 1 and summary["referrals_rejected"] == 1
+    assert summary["low_side_overrides"] == 1 and summary["high_side_overrides"] == 0
     bins_rows = writer.tables["model_stability_bins_daily"]
     assert len(bins_rows) == SCORE_SPEC["n_bins"] and written["model_stability_bins_daily"] == len(bins_rows)
     assert sum(r["actual_pct"] for r in bins_rows) == pytest.approx(100.0)
