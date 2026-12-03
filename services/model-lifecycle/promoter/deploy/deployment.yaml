@@ -4,7 +4,7 @@ metadata:
   name: promoter
   labels: {app: promoter}
   annotations:
-    checkov.io/skip1: "CKV_K8S_38=Promoter patches the KServe routing ConfigMap through the Kubernetes API; owner=ml-platform; review=2027-02-27; tracking=docs/security/ci-security-gate.md"
+    checkov.io/skip1: "CKV_K8S_38=Promoter patches the KServe routing ConfigMap through the Kubernetes API; owner: ml-platform; review: 2027-02-27; tracking: docs/security/ci-security-gate.md"
 spec:
   replicas: 1          # one writer of the routing; a second replica would only race the first
   strategy: {type: Recreate}
