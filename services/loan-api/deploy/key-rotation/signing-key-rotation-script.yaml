@@ -175,9 +175,11 @@ data:
 
         @staticmethod
         def _urllib(method: str, url: str, headers: dict, body: Optional[bytes]) -> tuple[int, bytes]:
+            if not url.startswith(("http://", "https://")):
+                raise RotationError("refusing a non-HTTP Keycloak URL")
             req = urllib.request.Request(url, data=body, method=method, headers=headers)
             try:
-                with urllib.request.urlopen(req, timeout=30) as resp:  # noqa: S310 (in-cluster http, fixed base url)
+                with urllib.request.urlopen(req, timeout=30) as resp:  # nosec B310 - scheme checked above
                     return resp.status, resp.read()
             except urllib.error.HTTPError as exc:
                 return exc.code, exc.read()
