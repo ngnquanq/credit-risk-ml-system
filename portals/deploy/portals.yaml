@@ -44,7 +44,14 @@ spec:
     metadata: {labels: {app: applicant-portal, tier: portal}}
     spec:
       automountServiceAccountToken: false
-      securityContext: {runAsNonRoot: true}
+      securityContext: {runAsNonRoot: true, fsGroup: 1001}
+      volumes:
+        - name: oidc-client
+          secret:
+            secretName: portal-secrets
+            defaultMode: 0440   # fsGroup lets the non-root user read it; nobody else
+            items:
+              - {key: applicant-portal, path: OIDC_CLIENT_SECRET}
       containers:
         - name: portal
           image: crs-applicant-portal:dev
@@ -56,11 +63,13 @@ spec:
               valueFrom: {configMapKeyRef: {name: public-hosts, key: APPLY_HOST}}
             - {name: OIDC_ISSUER, value: "https://$(AUTH_HOST)/realms/customers"}
             - {name: OIDC_CLIENT_ID, value: applicant-portal}
-            - name: OIDC_CLIENT_SECRET
-              valueFrom: {secretKeyRef: {name: portal-secrets, key: applicant-portal}}
+            # The client secret is a file on a read-only volume, not an environment variable (docs/security/key-management.md O2).
+            - {name: OIDC_CLIENT_SECRET_FILE, value: /var/run/crs-portal/OIDC_CLIENT_SECRET}
             - {name: PORTAL_BASE_URL, value: "https://$(APPLY_HOST)"}
             - {name: SESSION_REDIS_URL, value: "redis://session-redis.portals.svc:6379/0"}
             - {name: API_BASE_URL, value: "http://api-service.api-gateway.svc"}
+          volumeMounts:
+            - {name: oidc-client, mountPath: /var/run/crs-portal, readOnly: true}
           readinessProbe: {httpGet: {path: /, port: 3000}, periodSeconds: 10}
           securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true}
           resources: {requests: {cpu: 100m, memory: 192Mi}, limits: {memory: 384Mi}}
@@ -77,7 +86,14 @@ spec:
     metadata: {labels: {app: staff-portal, tier: portal}}
     spec:
       automountServiceAccountToken: false
-      securityContext: {runAsNonRoot: true}
+      securityContext: {runAsNonRoot: true, fsGroup: 1001}
+      volumes:
+        - name: oidc-client
+          secret:
+            secretName: portal-secrets
+            defaultMode: 0440   # fsGroup lets the non-root user read it; nobody else
+            items:
+              - {key: staff-portal, path: OIDC_CLIENT_SECRET}
       containers:
         - name: portal
           image: crs-staff-portal:dev
@@ -89,12 +105,14 @@ spec:
               valueFrom: {configMapKeyRef: {name: public-hosts, key: STAFF_HOST}}
             - {name: OIDC_ISSUER, value: "https://$(AUTH_HOST)/realms/staff"}
             - {name: OIDC_CLIENT_ID, value: staff-portal}
-            - name: OIDC_CLIENT_SECRET
-              valueFrom: {secretKeyRef: {name: portal-secrets, key: staff-portal}}
+            # The client secret is a file on a read-only volume, not an environment variable (docs/security/key-management.md O2).
+            - {name: OIDC_CLIENT_SECRET_FILE, value: /var/run/crs-portal/OIDC_CLIENT_SECRET}
             - {name: PORTAL_BASE_URL, value: "https://$(STAFF_HOST)"}
             - {name: SESSION_REDIS_URL, value: "redis://session-redis.portals.svc:6379/1"}
             - {name: API_BASE_URL, value: "http://api-service.api-gateway.svc"}
             - {name: REVIEW_LEASES_ENABLED, value: "false"}
+          volumeMounts:
+            - {name: oidc-client, mountPath: /var/run/crs-portal, readOnly: true}
           readinessProbe: {httpGet: {path: /forbidden, port: 3000}, periodSeconds: 10}
           securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true}
           resources: {requests: {cpu: 100m, memory: 192Mi}, limits: {memory: 384Mi}}
