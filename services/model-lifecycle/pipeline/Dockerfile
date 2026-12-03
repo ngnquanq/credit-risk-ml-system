@@ -1,4 +1,5 @@
 ARG BASE_IMAGE=python:3.11-slim
+#checkov:skip=CKV_DOCKER_7:BASE_IMAGE defaults to a pinned tag; checkov does not resolve ARG defaults
 FROM ${BASE_IMAGE}
 COPY services/model-lifecycle/training/feature_preprocessing.py /opt/credit-risk/feature_preprocessing.py
 COPY services/model-lifecycle/training/lineage.py /opt/credit-risk/lineage.py

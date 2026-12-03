@@ -1,6 +1,7 @@
 # Builds one portal: docker build --build-arg APP=staff-portal -t crs-staff-portal:<git-sha> portals/
 ARG NODE_IMAGE=node:22.23.5-alpine
 
+#checkov:skip=CKV_DOCKER_7:NODE_IMAGE defaults to a pinned tag; checkov does not resolve ARG defaults
 FROM ${NODE_IMAGE} AS build
 ARG APP
 WORKDIR /repo
@@ -8,6 +9,7 @@ RUN npm install --global pnpm@9.12.3
 COPY . .
 RUN pnpm install --frozen-lockfile && pnpm --filter ${APP} build
 
+#checkov:skip=CKV_DOCKER_7:NODE_IMAGE defaults to a pinned tag; checkov does not resolve ARG defaults
 FROM ${NODE_IMAGE} AS runtime
 ARG APP
 ENV NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0
