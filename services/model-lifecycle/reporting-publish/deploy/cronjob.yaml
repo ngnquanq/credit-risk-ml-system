@@ -29,7 +29,7 @@ spec:
             seccompProfile: {type: RuntimeDefault}
           containers:
             - name: publish
-              image: crs/reporting-publish   # tag from platform/config/images
+              image: crs/reporting-publish:dev   # tag from platform/config/images
               imagePullPolicy: IfNotPresent
               command: [python, -m, reporting_publish.main]
               env:
