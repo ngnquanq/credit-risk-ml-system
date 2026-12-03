@@ -2,44 +2,22 @@
 Trace context utilities for distributed tracing across services
 """
 
-import hashlib
 from typing import Optional, Dict
 from opentelemetry import trace
-from opentelemetry.trace import SpanContext, TraceFlags
 from opentelemetry.propagate import extract, inject
 from opentelemetry.context import Context
+
+from observability.tracing import application_context
 
 
 def create_deterministic_trace_context(sk_id_curr: str) -> Context:
     """
     Create a deterministic trace context based on SK_ID_CURR.
 
-    This ensures all services processing the same loan application
-    use the same trace ID, even if Debezium CDC doesn't inject context.
-
-    Args:
-        sk_id_curr: Loan application ID (SK_ID_CURR)
-
-    Returns:
-        OpenTelemetry Context with deterministic trace ID
+    All services processing the same loan application use the same trace ID, even though Debezium CDC and Flink
+    carry no trace headers. The derivation is shared with scoring and the decision recorder: libs/observability/tracing.py.
     """
-    # Generate deterministic trace_id from SK_ID_CURR (128-bit)
-    hash_bytes = hashlib.sha256(f"loan_application:{sk_id_curr}".encode()).digest()
-    trace_id = int.from_bytes(hash_bytes[:16], byteorder='big')
-
-    # Generate span_id (use first 8 bytes, different from trace_id)
-    span_id = int.from_bytes(hash_bytes[16:24], byteorder='big')
-
-    # Create SpanContext
-    span_context = SpanContext(
-        trace_id=trace_id,
-        span_id=span_id,
-        is_remote=True,
-        trace_flags=TraceFlags(0x01),  # Sampled
-    )
-
-    # Create and return Context
-    return trace.set_span_in_context(trace.NonRecordingSpan(span_context))
+    return application_context(sk_id_curr)
 
 
 def extract_or_create_trace_context(

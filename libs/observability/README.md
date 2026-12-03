@@ -41,3 +41,21 @@ with log_context(application_id="A-123", sk_id_curr=100001):
 
 Trace-context propagation helpers and metric helpers are not here yet. Services still configure logging their own way.
 They move to this library one at a time, and each image must install it (copy `libs/observability` and add it to the Python path).
+
+## One trace per application (`observability.tracing`)
+
+Debezium and Flink carry no trace headers, so a `traceparent` cannot follow an application from the API to its decision. Every service
+derives the same trace id from the application key and parents its span on it:
+
+```python
+from observability.tracing import application_context, join_application_trace
+
+with tracer.start_as_current_span("application.submit", context=application_context(sk_id_curr)): ...
+context, links = join_application_trace(sk_id_curr, message_headers)   # a foreign traceparent becomes a span link
+```
+
+Spans on the path: `application.submit` (API workflow), `external_bureau_process` and `dwh_features_process` (consumers),
+`scoring.inference` (scoring, Knative request), `decision-recorder.process`. They join the trace of `sha256("loan_application:" + sk_id_curr)`.
+The id reveals nothing about the key. Set one `OTEL_TRACES_SAMPLER_ARG` for every service: the sampler decides from the trace id, so the same
+ratio keeps or drops a whole application. Not on the path yet: the Feast stream processor (feature ready and timeout events) and the review
+endpoints of the API (`main.py`).

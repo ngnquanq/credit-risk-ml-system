@@ -26,6 +26,7 @@ from fastapi.responses import JSONResponse
 from loguru import logger
 from opentelemetry import trace
 from opentelemetry.propagate import extract
+from observability.tracing import join_application_trace
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 from scoring import metrics
@@ -56,10 +57,13 @@ def _cloudevent_response(data: dict, sk_id_curr: str) -> JSONResponse:
     )
 
 
+def _trace_headers(request: Request) -> dict:
+    """Only W3C trace identifiers; baggage can carry user supplied data."""
+    return {key: request.headers[key] for key in ("traceparent", "tracestate") if key in request.headers}
+
+
 def _trace_context(request: Request):
-    """Extract only W3C trace identifiers; baggage can carry user supplied data."""
-    headers = {key: request.headers[key] for key in ("traceparent", "tracestate") if key in request.headers}
-    return extract(headers)
+    return extract(_trace_headers(request))
 
 
 def create_app(
@@ -176,8 +180,10 @@ def create_app(
             metrics.REQUESTS.labels(outcome="invalid").inc()
             return JSONResponse(status_code=422, content={"detail": f"Validation error: {exc}"})
         sk_id_curr = str(req.sk_id_curr)
+        # The Knative path keeps no trace of the feature consumers: join the application's trace by its key.
+        context, links = join_application_trace(sk_id_curr, _trace_headers(request))
         with tracer.start_as_current_span(
-            "scoring.inference", context=_trace_context(request), record_exception=False, set_status_on_exception=False
+            "scoring.inference", context=context, links=links, record_exception=False, set_status_on_exception=False
         ) as span:
             span.set_attribute("scoring.operation", "by_id")
             try:

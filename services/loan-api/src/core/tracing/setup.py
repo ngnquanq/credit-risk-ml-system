@@ -23,6 +23,9 @@ def setup_tracing(service_name: str, sampling_rate: float = 0.1):
     Returns:
         Tracer instance
     """
+    # One trace per application means one sampling ratio for every service (the sampler decides from the trace id):
+    # OTEL_TRACES_SAMPLER_ARG sets it for all of them; the argument is the fallback.
+    sampling_rate = float(os.getenv("OTEL_TRACES_SAMPLER_ARG", sampling_rate))
     # Use standard OpenTelemetry environment overrides, with the local endpoint as a dev fallback.
     endpoint = os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT", "localhost:30317")
     service_name = os.getenv("OTEL_SERVICE_NAME", service_name)

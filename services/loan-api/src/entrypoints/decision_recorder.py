@@ -27,6 +27,7 @@ from core.log_setup import setup_logging
 from core.tracing import setup_tracing
 from opentelemetry import trace
 from opentelemetry.propagate import extract
+from observability.tracing import join_application_trace
 
 from decisions.dlq import dlq_headers
 from decisions.recorder import DecisionRecorder
@@ -75,6 +76,32 @@ def record_event_id(msg, fallback_id: str) -> str:
     source = _ce_header(msg, "source") or msg.topic()
     base = _ce_header(msg, "id") or fallback_id
     return "ev:" + hashlib.sha256(f"{source}\x00{base}".encode()).hexdigest()[:40]
+
+
+def application_key(msg) -> str | None:
+    """sk_id_curr of the event, or None when the value is not an event that names one (it is then handled as malformed)."""
+    try:
+        key = json.loads(msg.value()).get("sk_id_curr")
+    except (ValueError, AttributeError, TypeError):
+        return None
+    return None if key is None else str(key)
+
+
+def recorder_trace_context(msg):
+    """(context, links) of the record's span: the application's trace, with a foreign traceparent kept as a link.
+
+    Scoring answers through Knative and Kafka, which do not keep the trace of the feature consumers, so the application key
+    is what joins the decision to the intake span (libs/observability/tracing.py). Without a key the headers decide.
+    """
+    carrier = {
+        key: value.decode("ascii", errors="replace") if isinstance(value, bytes) else str(value)
+        for key, value in (msg.headers() or [])
+        if key in {"traceparent", "tracestate"} and value is not None
+    }
+    key = application_key(msg)
+    if key is None:
+        return extract(carrier), []
+    return join_application_trace(key, carrier)
 
 
 def dispatch(recorder: DecisionRecorder, msg) -> str:
@@ -131,14 +158,10 @@ def main() -> None:
             if msg.error():
                 logger.error(f"Kafka error: {msg.error()}")
                 continue
-            propagation_headers = {
-                key: value.decode("ascii", errors="replace") if isinstance(value, bytes) else str(value)
-                for key, value in (msg.headers() or [])
-                if key in {"traceparent", "tracestate"} and value is not None
-            }
-            parent_context = extract(propagation_headers)
+            parent_context, links = recorder_trace_context(msg)
             with tracer.start_as_current_span(
-                "decision-recorder.process", context=parent_context, record_exception=False, set_status_on_exception=False
+                "decision-recorder.process", context=parent_context, links=links,
+                record_exception=False, set_status_on_exception=False,
             ) as span:
                 span.set_attribute("messaging.system", "kafka")
                 span.set_attribute("messaging.destination.name", msg.topic())
