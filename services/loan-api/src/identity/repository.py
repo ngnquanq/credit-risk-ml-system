@@ -76,9 +76,13 @@ class IdentityRepository:
         await self._db.flush()
         return row.customer_ref
 
+    async def is_erased(self, customer_ref: str) -> bool:
+        row = await self._by_ref(customer_ref)
+        return row is not None and row.erased_at is not None
+
     async def masked(self, customer_ref: str) -> MaskedIdentity | None:
         row = await self._by_ref(customer_ref)
-        if row is None:
+        if row is None or row.erased_at is not None:
             return None
         return MaskedIdentity(
             full_name=await self._crypt(self._cipher.decrypt, "full_name", row.full_name_enc),
@@ -88,7 +92,7 @@ class IdentityRepository:
 
     async def reveal(self, customer_ref: str) -> dict | None:
         row = await self._by_ref(customer_ref)
-        if row is None:
+        if row is None or row.erased_at is not None:
             return None
         return {
             "full_name": await self._crypt(self._cipher.decrypt, "full_name", row.full_name_enc),

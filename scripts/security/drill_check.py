@@ -14,7 +14,7 @@ async def main():
     engine = create_async_engine(settings.database_url)
     out = {}
     async with engine.connect() as conn:
-        for kid, in (await conn.execute(text("SELECT DISTINCT key_id FROM applicant_identity ORDER BY 1"))).all():
+        for kid, in (await conn.execute(text("SELECT DISTINCT key_id FROM applicant_identity WHERE key_id IS NOT NULL ORDER BY 1"))).all():
             o = out[kid] = {"rows": 0, "fields_decrypted": 0, "fields_failed": 0, "hmac_match": 0, "hmac_mismatch": 0}
             rows = await conn.execute(text("SELECT citizen_id_hmac, full_name_enc, citizen_id_enc, phone_enc FROM applicant_identity WHERE key_id = :k ORDER BY id DESC LIMIT :n"), {"k": kid, "n": cfg["sample"]})
             for r in rows:

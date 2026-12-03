@@ -44,11 +44,12 @@ applied() {
     016_*) feed_has approve_below reject_above ;;
     017_*) feed_has bureau_segment feature_coverage missing_groups ;;
     018_*) [ "$(run -c "SELECT to_regclass('public.uq_application_status_override') IS NOT NULL" </dev/null)" = t ] ;;
+    019_*) [ "$(run -c "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'applicant_identity' AND column_name = 'erased_at'" </dev/null)" = 1 ] ;;
     *) return 1 ;;
   esac
 }
 
-for f in 012_reporting_views.sql 013_decision_reporting_reason_codes.sql 014_reporting_feed_refs.sql 015_reporting_unavailable_reasons.sql 016_review_outcomes.sql 017_file_coverage.sql 018_override_uniqueness.sql; do
+for f in 012_reporting_views.sql 013_decision_reporting_reason_codes.sql 014_reporting_feed_refs.sql 015_reporting_unavailable_reasons.sql 016_review_outcomes.sql 017_file_coverage.sql 018_override_uniqueness.sql 019_applicant_erasure.sql; do
   if applied "$f"; then
     echo "skipped $f: already applied"
     continue

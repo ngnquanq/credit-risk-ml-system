@@ -38,6 +38,7 @@ class Action(str, Enum):
     PROPOSE_POLICY_CHANGE = "propose_policy_change"
     APPROVE_POLICY_CHANGE = "approve_policy_change"
     READ_AUDIT = "read_audit"
+    ERASE_APPLICANT = "erase_applicant"  # ADR-0027
 
 
 @dataclass(frozen=True)
@@ -210,6 +211,11 @@ _RULES: dict[Action, list[tuple[str, str, Condition]]] = {
     ],
     Action.READ_AUDIT: [
         ("auditor", "any", _any),
+    ],
+    # ADR-0027: crypto-shredding is irreversible, so only an administrator may do it (never the auditor, who
+    # must stay independent of what the trail records). Whether the file is still open is checked by the service.
+    Action.ERASE_APPLICANT: [
+        ("admin", "data_protection", _any),
     ],
 }
 

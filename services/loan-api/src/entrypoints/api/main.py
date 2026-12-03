@@ -68,6 +68,7 @@ from .dependencies import (
     get_submit_loan_workflow,
 )
 from .documents import DocumentUploads
+from .erasure import router as erasure_router
 from .overrides import router as overrides_router
 from .policy_changes import router as policy_changes_router
 from .security import get_principal
@@ -387,9 +388,10 @@ async def get_loan_application(
     row, _ = await _require_application(db, application_id, principal, Action.READ_APPLICATION, audit)
     response.headers.update(NO_STORE)
     masked = await identities.masked(row.sk_id_curr)
+    erased = await identities.is_erased(row.sk_id_curr)
     data = {c.key: getattr(row, c.key) for c in DbLoanApplication.__table__.columns}
-    data.update(id=str(row.public_id), applicant=masked.as_dict() if masked else None,
-                documents=sorted(k for k, v in data.items() if k.startswith("document_id_") and v))
+    data.update(id=str(row.public_id), applicant=masked.as_dict() if masked else None, erased=erased,
+                documents=[] if erased else sorted(k for k, v in data.items() if k.startswith("document_id_") and v))
     return LoanApplicationResponse.model_validate(data)
 
 
@@ -702,6 +704,7 @@ async def decide_review(
 
 app.include_router(policy_changes_router)
 app.include_router(overrides_router)
+app.include_router(erasure_router)
 
 
 # ---------------------------------------------------------------------------

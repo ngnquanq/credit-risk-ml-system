@@ -52,6 +52,7 @@ Sections follow Richards and Ford (*Fundamentals of Software Architecture*, the 
 | [0024](0024-bureau-segment-and-input-coverage-rules.md) | Bureau segment and input coverage rules: thin and no-hit files go to review, no thin-file model yet, a lab-only bureau simulator | Proposed |
 | [0025](0025-controlled-human-overrides.md) | Senior-underwriter overrides, audit evidence and low-side floor | Proposed |
 | [0026](0026-dual-key-promotion.md) | Dual-key promotion to champion: owner and independent validation, neither the author | Accepted |
+| [0027](0027-applicant-erasure-by-crypto-shredding.md) | Right to erasure by crypto-shredding the applicant identity; decisions and audit stay | Accepted |
 
 ## By epic (pilot)
 

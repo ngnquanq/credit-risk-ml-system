@@ -216,6 +216,7 @@ class LoanApplicationResponse(BaseModel):
     """Response schema for loan applications. ``id`` is the opaque public id (ADR-0014)."""
     id: str
     applicant: Optional[MaskedApplicant] = None
+    erased: bool = Field(default=False, description="The applicant's personal data was erased (ADR-0027)")
     channel: Optional[str] = None
     branch_id: Optional[str] = None
     documents: list[str] = Field(default_factory=list, description="Document slots that hold a file")

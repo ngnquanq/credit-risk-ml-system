@@ -187,10 +187,10 @@ def test_sql_store_on_sqlite_round_trip():
         async with engine.begin() as conn:
             await conn.execute(text(
                 "CREATE TABLE applicant_identity (id INTEGER PRIMARY KEY, key_id TEXT, citizen_id_hmac TEXT, "
-                "full_name_enc TEXT, citizen_id_enc TEXT, phone_enc TEXT)"))
+                "full_name_enc TEXT, citizen_id_enc TEXT, phone_enc TEXT, erased_at TEXT)"))
             for r in env.rows:
                 await conn.execute(text(
-                    "INSERT INTO applicant_identity VALUES (:id, :key_id, :citizen_id_hmac, :full_name_enc, :citizen_id_enc, :phone_enc)"), r)
+                    "INSERT INTO applicant_identity (id, key_id, citizen_id_hmac, full_name_enc, citizen_id_enc, phone_enc) VALUES (:id, :key_id, :citizen_id_hmac, :full_name_enc, :citizen_id_enc, :phone_enc)"), r)
         store = rewrap.SqlStore(engine)
         dry = await rewrap.run(env.cipher, store, batch_size=3)
         mid = [dict(r) for r in await store.fetch(0, 10)]

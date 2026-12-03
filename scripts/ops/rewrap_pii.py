@@ -68,7 +68,7 @@ class SqlStore:
 
         async with self._engine.connect() as conn:
             rows = await conn.execute(
-                text(f"SELECT {self._COLUMNS} FROM applicant_identity WHERE id > :a ORDER BY id LIMIT :n"),
+                text(f"SELECT {self._COLUMNS} FROM applicant_identity WHERE id > :a AND erased_at IS NULL ORDER BY id LIMIT :n"),
                 {"a": after_id, "n": limit},
             )
             return [dict(r._mapping) for r in rows]

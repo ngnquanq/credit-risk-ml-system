@@ -152,11 +152,14 @@ class ApplicantIdentity(Base):
 
     id = Column(BIGINT().with_variant(Integer(), "sqlite"), primary_key=True, autoincrement=True)
     customer_ref = Column(String(255), nullable=False, unique=True)
-    citizen_id_hmac = Column(String(80), nullable=False, unique=True)  # versioned form <id>:<hex>, migration 008
-    full_name_enc = Column(Text, nullable=False)
-    citizen_id_enc = Column(Text, nullable=False)
-    phone_enc = Column(Text, nullable=False)
-    citizen_id_last3 = Column(String(3), nullable=False)
-    phone_last3 = Column(String(3), nullable=False)
-    key_id = Column(String(16), nullable=False)
+    # Personal fields are NULL only on an erased tombstone (ADR-0027, migration 019).
+    citizen_id_hmac = Column(String(80), unique=True)  # versioned form <id>:<hex>, migration 008
+    full_name_enc = Column(Text)
+    citizen_id_enc = Column(Text)
+    phone_enc = Column(Text)
+    citizen_id_last3 = Column(String(3))
+    phone_last3 = Column(String(3))
+    key_id = Column(String(16))
+    erased_at = Column(DateTime(timezone=True))
+    erased_by = Column(String(64))
     created_at = Column(DateTime, server_default=func.current_timestamp(), nullable=False)

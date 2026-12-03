@@ -119,3 +119,13 @@ def test_every_action_has_at_least_one_rule():
     from authz import Action as A
 
     assert set(rules_table()) == {a.value for a in A}
+
+
+def test_only_admin_may_erase_an_applicant():
+    from authz.policy import authorize
+
+    res = Resource(type="application", id="x", status="approved")
+    assert authorize(ADMIN, Action.ERASE_APPLICANT, res).allowed
+    for who in (Principal("au-1", "staff", frozenset({"auditor"})), Principal("rm", "staff", frozenset({"risk_manager"})),
+                Principal("u", "customers", frozenset({"applicant"}))):
+        assert not authorize(who, Action.ERASE_APPLICANT, res).allowed

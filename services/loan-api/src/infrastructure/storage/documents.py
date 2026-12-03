@@ -96,6 +96,13 @@ class DocumentStore:
                 return False
             raise
 
+    async def delete(self, key: str) -> None:
+        """Remove one object (right to erasure, ADR-0027); a missing object is not an error."""
+        loop = asyncio.get_running_loop()
+        await asyncio.wait_for(
+            loop.run_in_executor(_EXECUTOR, self._client.remove_object, self._bucket, key), STAT_TIMEOUT_S
+        )
+
     def ensure_bucket(self) -> None:
         try:
             if not self._client.bucket_exists(self._bucket):
