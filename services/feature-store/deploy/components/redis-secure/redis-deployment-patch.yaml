@@ -5,6 +5,7 @@ metadata:
 spec:
   template:
     spec:
+      automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
       volumes:
@@ -12,6 +13,7 @@ spec:
           secret: {secretName: feast-redis-tls}
       containers:
         - name: redis
+          image: redis:7-alpine
           # TLS only on 6379 (plain port off); every client must present the password.
           command: ["sh", "-c"]
           args:

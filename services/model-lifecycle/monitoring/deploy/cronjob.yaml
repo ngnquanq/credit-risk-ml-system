@@ -31,7 +31,7 @@ spec:
             seccompProfile: {type: RuntimeDefault}
           containers:
             - name: monitoring
-              image: crs/model-monitoring   # tag from platform/config/images
+              image: crs/model-monitoring:dev   # tag from platform/config/images
               imagePullPolicy: IfNotPresent
               command: [python, -m, monitoring.main]
               # Optional Kafka client security (monitoring/events.py reads KAFKA_* through transport_security).
