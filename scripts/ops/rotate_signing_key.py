@@ -18,14 +18,25 @@ credentials are never printed: only provider names, kids, priorities and states.
 
   scripts/ops/rotate_signing_key.py status --realm customers
   scripts/ops/rotate_signing_key.py add --realm customers [--apply]
+
+Two backends: ``kubectl`` (default, kcadm inside the pod) and ``rest`` (Keycloak admin REST API; used by the CronJob
+``signing-key-rotation``, which has no kubectl). With APP_AUDIT_DATABASE_URL or --audit-url-file every applied or refused
+step is also appended to the hash-chained audit trail (action ``signing_key_rotation``: actor, realm, step, key ids,
+never key material); if that write fails the exit status is 4.
 """
 from __future__ import annotations
 
 import argparse
+import asyncio
+import getpass
 import json
+import os
 import re
 import subprocess
 import sys
+import urllib.error
+import urllib.parse
+import urllib.request
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Callable, Optional
@@ -145,6 +156,86 @@ class Realm:
         self.run(f"$K delete components/{provider.id} -r {self.realm}")
 
 
+class RestRealm(Realm):
+    """Same operations as Realm, through the Keycloak admin REST API (no kubectl, no kcadm)."""
+
+    def __init__(self, base_url: str, realm: str, username: str, password: str, http=None):
+        self.base, self.realm = base_url.rstrip("/"), realm
+        self._user, self._password = username, password
+        self._http = http or self._urllib
+        self._token: Optional[str] = None
+
+    @staticmethod
+    def _urllib(method: str, url: str, headers: dict, body: Optional[bytes]) -> tuple[int, bytes]:
+        req = urllib.request.Request(url, data=body, method=method, headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:  # noqa: S310 (in-cluster http, fixed base url)
+                return resp.status, resp.read()
+        except urllib.error.HTTPError as exc:
+            return exc.code, exc.read()
+
+    def _login(self) -> str:
+        body = urllib.parse.urlencode({"grant_type": "password", "client_id": "admin-cli",
+                                       "username": self._user, "password": self._password}).encode()
+        status, data = self._http("POST", f"{self.base}/realms/master/protocol/openid-connect/token",
+                                  {"Content-Type": "application/x-www-form-urlencoded"}, body)
+        if status != 200:
+            raise RotationError(f"admin login failed (HTTP {status})")
+        return json.loads(data)["access_token"]
+
+    def _call(self, method: str, path: str, payload=None):
+        if self._token is None:
+            self._token = self._login()
+        headers = {"Authorization": f"Bearer {self._token}"}
+        body = None
+        if payload is not None:
+            body, headers["Content-Type"] = json.dumps(payload).encode(), "application/json"
+        status, data = self._http(method, f"{self.base}/admin/realms{path}", headers, body)
+        if status >= 300:
+            raise RotationError(f"Keycloak admin API {method} {path.split('?')[0]} failed (HTTP {status})")
+        return json.loads(data) if data else None
+
+    def settings(self) -> dict:
+        r = self._call("GET", f"/{self.realm}")
+        return {k: r[k] for k in ("id", "accessTokenLifespan", "ssoSessionMaxLifespan")}
+
+    def providers(self) -> list[Provider]:
+        comps = self._call("GET", f"/{self.realm}/components?type={urllib.parse.quote(PROVIDER_TYPE)}")
+        kids = {k["providerId"]: k["kid"] for k in self._call("GET", f"/{self.realm}/keys").get("keys", [])
+                if k.get("type") == "RSA" and k.get("use", "SIG") == "SIG"}
+        out = []
+        for c in comps:
+            if c.get("providerId") != "rsa-generated":
+                continue
+            cfg = c.get("config", {})
+            def first(key, default):
+                return (cfg.get(key) or [default])[0]
+            out.append(Provider(id=c["id"], name=c["name"], priority=int(first("priority", "0")),
+                                enabled=first("enabled", "true") == "true", active=first("active", "true") == "true",
+                                kid=kids.get(c["id"], "")))
+        return sorted(out, key=lambda p: -p.priority)
+
+    def create(self, realm_id: str, name: str, priority: int) -> None:
+        self._call("POST", f"/{self.realm}/components", {
+            "name": name, "providerId": "rsa-generated", "providerType": PROVIDER_TYPE, "parentId": realm_id,
+            "config": {"priority": [str(priority)], "enabled": ["true"], "active": ["true"],
+                       "keySize": ["2048"], "algorithm": ["RS256"]}})
+
+    def update(self, provider: Provider, name: str, enabled: bool, active: bool) -> None:
+        comp = self._call("GET", f"/{self.realm}/components/{provider.id}")
+        comp["name"] = name
+        comp.setdefault("config", {}).update({"enabled": [str(enabled).lower()], "active": [str(active).lower()]})
+        self._call("PUT", f"/{self.realm}/components/{provider.id}", comp)
+
+    def delete(self, provider: Provider) -> None:
+        self._call("DELETE", f"/{self.realm}/components/{provider.id}")
+
+
+def _read_file(path: str) -> str:
+    with open(path, encoding="utf-8") as fh:
+        return fh.read().strip()
+
+
 def _base(provider: Provider) -> str:
     if not _NAME.match(provider.name):
         raise RotationError(f"provider {provider.name} does not follow the naming scheme; rename it in the admin console first")
@@ -212,10 +303,38 @@ def describe(p: Provider) -> str:
     return f"{p.name:<58} {p.state:<8} priority={p.priority:<4} kid={p.kid or '-'}"
 
 
+AUDIT_SINK: Optional[Callable[[str, str, str, list], None]] = None  # set by main(): writes to the E13 trail
+AUDIT_FAILED = False
+
+
 def audit(realm: str, step: str, outcome: str, kids: list[str]) -> None:
-    """One structured line for the audit trail: who is the cluster operator, so only what, when and the result."""
+    """One structured line on stderr, and the E13 audit trail when a sink is configured."""
+    global AUDIT_FAILED
     print(json.dumps({"event": "key.rotation", "realm": realm, "step": step, "kids": kids, "result": outcome,
                       "at": _fmt(datetime.now(timezone.utc))}), file=sys.stderr)
+    if AUDIT_SINK is not None:
+        try:
+            AUDIT_SINK(realm, step, outcome, kids)
+        except Exception as exc:  # the rotation happened; say loudly that the record did not
+            AUDIT_FAILED = True
+            print(f"audit record not written: {type(exc).__name__}", file=sys.stderr)
+
+
+def _audit_to_trail(audit_url: str, actor: str) -> Callable[[str, str, str, list], None]:
+    """Sink writing one ``signing_key_rotation`` event. Imports the audit package lazily (repo or /app)."""
+    def sink(realm: str, step: str, outcome: str, kids: list) -> None:
+        here = os.path.dirname(os.path.abspath(__file__))
+        for cand in (os.path.join(here, "..", "..", "services", "loan-api", "src"), "/app"):
+            if os.path.isdir(os.path.join(cand, "audit")) and cand not in sys.path:
+                sys.path.insert(0, cand)
+        from audit.key_events import key_operation_event, record_key_operation
+
+        event = key_operation_event(
+            "signing_key_rotation", actor=actor, key_ids=kids, resource_id=f"{realm}/{step}",
+            outcome="allowed" if outcome == "ok" else ("denied" if outcome == "refused" else "error"),
+            realm=realm, step=step)
+        asyncio.run(record_key_operation(audit_url, event))
+    return sink
 
 
 def execute(step: str, realm: Realm, apply: bool, wait: Optional[int], grace: Optional[int], now: Optional[datetime] = None,
@@ -274,14 +393,34 @@ def main(argv: Optional[list[str]] = None) -> int:
     ap.add_argument("--grace-seconds", type=int, help="override GRACE (lab tests only)")
     ap.add_argument("--namespace", default="identity")
     ap.add_argument("--pod", default="keycloak-0")
+    ap.add_argument("--backend", choices=["kubectl", "rest"], default="kubectl")
+    ap.add_argument("--keycloak-url", default="http://keycloak.identity.svc:8080", help="rest backend: Keycloak base URL")
+    ap.add_argument("--admin-user-file", default=os.environ.get("KEYCLOAK_ADMIN_USER_FILE"),
+                    help="rest backend: file holding the admin user name (read-only Secret volume)")
+    ap.add_argument("--admin-password-file", default=os.environ.get("KEYCLOAK_ADMIN_PASSWORD_FILE"),
+                    help="rest backend: file holding the admin password")
+    ap.add_argument("--audit-url-file", default=os.environ.get("APP_AUDIT_DATABASE_URL_FILE"),
+                    help="file holding the audit writer URL (else APP_AUDIT_DATABASE_URL); both unset: stderr only")
+    ap.add_argument("--actor", default=None, help="audit actor, default ops:<os user>")
     a = ap.parse_args(argv)
     if not re.fullmatch(r"[a-z0-9-]+", a.realm):
         ap.error("realm name must be lowercase letters, digits, dashes")
+    global AUDIT_SINK
+    audit_url = _read_file(a.audit_url_file) if a.audit_url_file else os.environ.get("APP_AUDIT_DATABASE_URL")
+    if audit_url:
+        AUDIT_SINK = _audit_to_trail(audit_url, a.actor or f"ops:{getpass.getuser()}")
     try:
-        return execute(a.step, Realm(kubectl_runner(a.namespace, a.pod), a.realm), a.apply, a.wait_seconds, a.grace_seconds)
+        if a.backend == "rest":
+            if not (a.admin_user_file and a.admin_password_file):
+                ap.error("--backend rest needs --admin-user-file and --admin-password-file")
+            realm = RestRealm(a.keycloak_url, a.realm, _read_file(a.admin_user_file), _read_file(a.admin_password_file))
+        else:
+            realm = Realm(kubectl_runner(a.namespace, a.pod), a.realm)
+        code = execute(a.step, realm, a.apply, a.wait_seconds, a.grace_seconds)
     except RotationError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
+    return code or (4 if AUDIT_FAILED else 0)
 
 
 if __name__ == "__main__":

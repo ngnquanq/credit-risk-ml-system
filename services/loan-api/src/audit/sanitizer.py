@@ -22,6 +22,12 @@ _ALLOWED: dict[str, frozenset[str]] = {
     "add_case_note": frozenset({"note_length"}),
     "flag_concern": frozenset({"concern_type"}),
     "model_promoted": frozenset({"model", "model_version", "git_commit", "approved_by"}),
+    # Key operations: ids, counts and digests of ciphertext only, never key material (see audit/key_events.py).
+    "pii_rewrap": frozenset({"key_ids", "key_action", "counts"}),
+    "hmac_key_version_change": frozenset({"key_ids", "key_action", "counts"}),
+    "signing_key_rotation": frozenset({"key_ids", "key_action", "realm", "step"}),
+    "key_backup": frozenset({"key_ids", "key_action", "ciphertext_sha256"}),
+    "key_restore_drill": frozenset({"key_ids", "key_action", "ciphertext_sha256", "counts"}),
 }
 _MAX_TEXT = 500
 

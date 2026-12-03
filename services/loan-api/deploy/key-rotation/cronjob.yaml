@@ -1,0 +1,84 @@
+# Token signing key rotation, step "add" only (O5, SP 800-57: 6 month cryptoperiod). Every run, for each realm:
+#   add --apply  -> new rsa-<time> provider, higher priority; Keycloak signs with it at once, the old key stays in the JWKS.
+# The remaining steps (passivate after WAIT, disable, delete after GRACE) stay manual on purpose: they remove the old
+# key from the JWKS and an operator should see the tokens settle first (docs/security/key-management.md, W2).
+# Each run writes one `signing_key_rotation` event per step to the audit trail (actor service:signing-key-rotation).
+#
+# SUSPENDED by default. Why: the lab Keycloak is a 2-pod test deployment whose admin login is the bootstrap admin
+# (Secret keycloak-rotation-admin is a copy of identity/keycloak-admin, made by the make target). Rotating unattended
+# there only adds a key that an operator must then finish by hand. Un-suspend where an operator watches the follow-up:
+#   kubectl -n api-gateway patch cronjob signing-key-rotation -p '{"spec":{"suspend":false}}'
+# ROTATION_STEP / ROTATION_APPLY exist so a one-off Job can run `status` (ROTATION_APPLY set empty) without adding a key.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: signing-key-rotation
+  namespace: api-gateway
+  labels: {app: signing-key-rotation}
+spec:
+  schedule: "0 3 1 1,7 *"   # 03:00 UTC on 1 January and 1 July: every 6 months
+  suspend: true
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 86400
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 600
+      template:
+        metadata:
+          labels: {app: signing-key-rotation}
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          serviceAccountName: signing-key-rotation
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            fsGroup: 10001
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: rotate
+              image: ngnquanq/credit-risk-api:dev   # has the audit package; the script comes from the ConfigMap
+              imagePullPolicy: IfNotPresent
+              command:
+                - sh
+                - -c
+                - |
+                  rc=0
+                  for realm in staff customers; do
+                    python /scripts/rotate_signing_key.py ${ROTATION_STEP:-add} --realm "$realm" ${ROTATION_APPLY---apply} \
+                      --backend rest --actor service:signing-key-rotation || rc=1
+                  done
+                  exit $rc
+              env:
+                - {name: KEYCLOAK_ADMIN_USER_FILE, value: /etc/rotation/admin/username}
+                - {name: KEYCLOAK_ADMIN_PASSWORD_FILE, value: /etc/rotation/admin/password}
+                - {name: APP_AUDIT_DATABASE_URL_FILE, value: /etc/rotation/audit/writer-url}
+              resources:
+                requests: {cpu: 50m, memory: 96Mi}
+                limits: {memory: 256Mi}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: [ALL]}
+              volumeMounts:
+                - {name: tmp, mountPath: /tmp}
+                - {name: script, mountPath: /scripts, readOnly: true}
+                - {name: admin, mountPath: /etc/rotation/admin, readOnly: true}
+                - {name: audit, mountPath: /etc/rotation/audit, readOnly: true}
+          volumes:
+            - name: tmp
+              emptyDir: {sizeLimit: 64Mi}
+            - name: script
+              configMap: {name: signing-key-rotation-script}
+            # Read-only files, group-readable only (fsGroup 10001): a 0400 file owned by root would be unreadable here.
+            - name: admin
+              secret: {secretName: keycloak-rotation-admin, defaultMode: 0440}
+            - name: audit
+              secret:
+                secretName: audit-secrets
+                items: [{key: writer-url, path: writer-url}]
+                defaultMode: 0440

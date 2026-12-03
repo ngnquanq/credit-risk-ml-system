@@ -1,0 +1,9 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: api-gateway
+# Token signing key rotation schedule (O5). Not part of the default API kustomization: apply it with
+# `make k8s-signing-key-rotation` (creates the admin Secret copy, then applies this directory).
+resources:
+  - serviceaccount.yaml
+  - signing-key-rotation-script.yaml
+  - cronjob.yaml

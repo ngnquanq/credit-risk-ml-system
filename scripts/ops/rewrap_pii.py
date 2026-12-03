@@ -238,22 +238,28 @@ def _known_ids(cipher) -> set[str]:
 
 
 async def record_in_audit(report: Report, audit_url: str) -> None:
-    """Append the run to the hash-chained audit trail (counts and key ids only)."""
-    from audit.writer import AuditEvent, PostgresAuditWriter
-    from sqlalchemy.ext.asyncio import create_async_engine
+    """Append the run to the hash-chained audit trail: key ids and counts only (O4).
+
+    ``pii_rewrap`` records the KEK run; when the run moved blind indexes to another HMAC key, a second event
+    ``hmac_key_version_change`` records the key ids involved (never a key).
+    """
+    from audit.key_events import key_operation_event, record_key_operation
 
     summary = {k: v for k, v in report.as_dict().items() if k not in {"operator"}}
-    engine = create_async_engine(audit_url)
-    try:
-        await PostgresAuditWriter(engine).record(AuditEvent(
-            actor_sub=f"ops:{report.operator}"[:64], actor_realm="service", actor_roles=("ops",),
-            action="pii_rewrap", resource_type="applicant_identity", resource_id=report.run_id,
-            outcome="error" if report.failed_rows else "allowed",
-            # The sanitizer keeps only allow-listed detail keys; 'reason' and 'status' are common to all actions.
-            details={"status": report.mode, "reason": json.dumps(summary, sort_keys=True, separators=(",", ":"))},
-        ))
-    finally:
-        await engine.dispose()
+    actor = f"ops:{report.operator}"
+    outcome = "error" if report.failed_rows else "allowed"
+    events = [key_operation_event(
+        "pii_rewrap", actor=actor, key_ids={report.active_key_id, *report.tokens_before, *report.tokens_after},
+        outcome=outcome, resource_id=report.run_id, status=report.mode,
+        # 'reason' and 'status' are common detail keys; the JSON holds counts and ids only.
+        reason=json.dumps(summary, sort_keys=True, separators=(",", ":")))]
+    if report.recompute_hmac and report.hmac_recomputed:
+        events.append(key_operation_event(
+            "hmac_key_version_change", actor=actor, resource_id=report.run_id, outcome=outcome, status=report.mode,
+            key_ids={report.active_hmac_id, *report.hmac_before, *report.hmac_after},
+            counts={"recomputed": report.hmac_recomputed}))
+    for event in events:
+        await record_key_operation(audit_url, event)
 
 
 def _parser() -> argparse.ArgumentParser:
