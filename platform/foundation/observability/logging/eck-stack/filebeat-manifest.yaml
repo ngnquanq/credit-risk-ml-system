@@ -11,7 +11,7 @@ spec:
   config:
     output.elasticsearch:
       # Keep lab batches below Elasticsearch's indexing-pressure limit.
-      bulk_max_size: 20
+      bulk_max_size: 2
     filebeat:
       autodiscover:
         providers:
@@ -24,6 +24,10 @@ spec:
               paths:
               - /var/log/containers/*${data.kubernetes.container.id}.log
     processors:
+    - drop_event:
+        when:
+          equals:
+            kubernetes.container.name: filebeat
     - add_cloud_metadata: {}
     - add_host_metadata: {}
     # Application logs are one-line JSON from libs/observability. Decode them into
