@@ -103,7 +103,8 @@ def test_results_are_logged_and_drive_the_gate():
     assert ("tags", {"validation.model_checks": "passed"}) in fake.calls
 
     good = {"val_auc": 0.76, "val_mean_pred": 0.081, "val_observed_rate": 0.080}
-    approved = {"validation.approved": "true"}
+    approved = {"validation.approved": "true", "signoff.development": "approved@2026-12-01T00:00:00Z", "signoff.development.by": "owner",
+        "signoff.model_validation": "approved@2026-12-01T00:00:00Z", "signoff.model_validation.by": "validator"}
     assert gate.champion_ready({**approved, "validation.model_checks": "passed"}, good, gate.Thresholds(require_model_checks=True))[0]
     ok, reasons = gate.champion_ready({**approved, "validation.model_checks": "failed"}, good)
     assert not ok and reasons[0].startswith("model_checks_failed")

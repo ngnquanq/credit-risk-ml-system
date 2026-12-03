@@ -596,7 +596,7 @@ def test_default_gate_turns_configured_thresholds_into_the_gate_type():
     # VALIDATION_THRESHOLDS is a JSON mapping; the real gate needs a Thresholds object.
     gate = default_gate()
     assert gate is not missing_gate
-    tags = {"validation.approved": "true"}
+    tags = {"validation.approved": "true", "registry.version": "1"}  # version 1 is grandfathered from the dual key
     metrics = {"val_auc": 0.72, "val_mean_pred": 0.08, "val_observed_rate": 0.08}
     assert gate(tags, metrics, {})[0] is True
     ok, reasons = gate(tags, metrics, {"min_auc": 0.75})

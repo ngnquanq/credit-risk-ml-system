@@ -13,6 +13,8 @@ VALIDATION_ENV = (
     "VALIDATION_MIN_AUC",
     "VALIDATION_MAX_CALIBRATION_GAP",
     "VALIDATION_REQUIRE_APPROVAL",
+    "VALIDATION_REQUIRE_DUAL_KEY",
+    "VALIDATION_GRANDFATHERED_VERSIONS",
     "LINEAGE_ENFORCEMENT",
 )
 
@@ -37,6 +39,8 @@ def test_direct_validation_environment_overrides_json_mapping(monkeypatch):
         "require_approval": False,
         "approved_tag": "validation.approved",
         "require_model_checks": False,
+        "require_dual_key": True,
+        "grandfathered_versions": ("1",),
     }
 
 

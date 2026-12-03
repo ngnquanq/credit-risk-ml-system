@@ -16,6 +16,14 @@ Rules (all must hold):
      refuses (a run trained before the checks existed has no evidence). The run's metrics carry ``val_checks_*`` and
      the artifact ``validation/model_checks.json`` lists every feature and slice.
 
+  6. dual key (ADR-0026, SR 11-7): the model version tags ``signoff.development`` (model owner) and
+     ``signoff.model_validation`` (independent validation) are both ``approved``, each has a signer in
+     ``signoff.<stage>.by``, the signers differ, and neither is the run's own author (run tags ``mlflow.user`` and
+     ``trained_by``, carried here as ``run.mlflow.user`` / ``run.trained_by``). ``signoff.risk_management`` is also
+     required, from a third distinct signer, when the version tag ``policy.change`` is ``true``. Versions listed in
+     ``grandfathered_versions`` (the champion that predates the rule) are exempt; the promoter only gates a version
+     that is about to become champion, so a routed champion is never demoted by this rule.
+
 Challenger promotion does not call this gate (shadow scoring never decides anything, and a challenger needs to run
 to produce the evidence a reviewer looks at).
 
@@ -33,6 +41,12 @@ from typing import Any, Mapping, Optional
 
 APPROVED_TAG = "validation.approved"
 MODEL_CHECKS_TAG = "validation.model_checks"
+DEV_STAGE = "development"
+VALIDATION_STAGE = "model_validation"
+RISK_STAGE = "risk_management"
+POLICY_CHANGE_TAG = "policy.change"
+VERSION_TAG = "registry.version"  # injected by the caller: the version being gated
+AUTHOR_TAGS = ("run.mlflow.user", "run.trained_by")  # injected by the promoter from the run's tags
 REQUIRED_METRICS = ("val_auc", "val_mean_pred", "val_observed_rate")
 
 
@@ -43,6 +57,8 @@ class Thresholds:
     require_approval: bool = True
     approved_tag: str = APPROVED_TAG
     require_model_checks: bool = False
+    require_dual_key: bool = True
+    grandfathered_versions: tuple = ("1",)
 
     def __post_init__(self) -> None:
         for name, value in (("min_auc", self.min_auc), ("max_calibration_gap", self.max_calibration_gap)):
@@ -54,12 +70,19 @@ class Thresholds:
             raise ValueError("require_approval must be a boolean")
         if not isinstance(self.require_model_checks, bool):
             raise ValueError("require_model_checks must be a boolean")
+        if not isinstance(self.require_dual_key, bool):
+            raise ValueError("require_dual_key must be a boolean")
+        if isinstance(self.grandfathered_versions, (list, set, frozenset)):
+            object.__setattr__(self, "grandfathered_versions", tuple(self.grandfathered_versions))
+        if not isinstance(self.grandfathered_versions, tuple) or not all(isinstance(v, str) for v in self.grandfathered_versions):
+            raise ValueError("grandfathered_versions must be a list of version strings")
         if not isinstance(self.approved_tag, str) or not self.approved_tag.strip():
             raise ValueError("approved_tag must be a non-empty string")
 
     @classmethod
     def from_mapping(cls, values: Mapping[str, Any]) -> "Thresholds":
-        known = {"min_auc", "max_calibration_gap", "require_approval", "approved_tag", "require_model_checks"}
+        known = {"min_auc", "max_calibration_gap", "require_approval", "approved_tag", "require_model_checks",
+                 "require_dual_key", "grandfathered_versions"}
         unknown = set(values) - known
         if unknown:
             raise ValueError(f"Unknown threshold keys: {sorted(unknown)}")
@@ -74,7 +97,14 @@ class Thresholds:
         checks = environ.get("VALIDATION_REQUIRE_MODEL_CHECKS")
         if checks is not None and checks.strip().lower() not in ("true", "false"):
             raise ValueError("VALIDATION_REQUIRE_MODEL_CHECKS must be 'true' or 'false'")
+        dual = environ.get("VALIDATION_REQUIRE_DUAL_KEY")
+        if dual is not None and dual.strip().lower() not in ("true", "false"):
+            raise ValueError("VALIDATION_REQUIRE_DUAL_KEY must be 'true' or 'false'")
+        grand = environ.get("VALIDATION_GRANDFATHERED_VERSIONS")
         return cls(
+            require_dual_key=base.require_dual_key if dual is None else dual.strip().lower() == "true",
+            grandfathered_versions=base.grandfathered_versions if grand is None
+            else tuple(v.strip() for v in grand.split(",") if v.strip()),
             require_model_checks=base.require_model_checks if checks is None else checks.strip().lower() == "true",
             min_auc=float(environ.get("VALIDATION_MIN_AUC", base.min_auc)),
             max_calibration_gap=float(environ.get("VALIDATION_MAX_CALIBRATION_GAP", base.max_calibration_gap)),
@@ -91,6 +121,38 @@ def _number(metrics: Mapping[str, Any], name: str) -> Optional[float]:
     except (TypeError, ValueError):
         return None
     return None if math.isnan(number) else number
+
+
+def _signer(tags: Mapping[str, str], stage: str) -> "tuple[bool, str]":
+    """``(approved, signer)`` for one stage; the signer is lower-cased and stripped, empty when absent."""
+    status = str(tags.get(f"signoff.{stage}", "")).partition("@")[0].strip().lower()
+    return status == "approved", str(tags.get(f"signoff.{stage}.by", "")).strip().lower()
+
+
+def _dual_key_reasons(tags: Mapping[str, str], t: Thresholds) -> "list[str]":
+    if str(tags.get(VERSION_TAG, "")).strip() in t.grandfathered_versions:
+        return []
+    stages = [DEV_STAGE, VALIDATION_STAGE]
+    if str(tags.get(POLICY_CHANGE_TAG, "")).strip().lower() == "true":
+        stages.append(RISK_STAGE)
+    reasons: "list[str]" = []
+    signers: "dict[str, str]" = {}
+    for stage in stages:
+        approved, who = _signer(tags, stage)
+        if not approved:
+            reasons.append(f"signoff_missing: tag signoff.{stage} must be 'approved' (dual key)")
+        elif not who:
+            reasons.append(f"signoff_unsigned: tag signoff.{stage}.by must name the signer")
+        else:
+            signers[stage] = who
+    names = list(signers.values())
+    if len(set(names)) < len(names):
+        reasons.append("signers_not_distinct: each sign-off needs a different person")
+    authors = {str(tags.get(k, "")).strip().lower() for k in AUTHOR_TAGS} - {""}
+    for stage, who in signers.items():
+        if who in authors:
+            reasons.append(f"author_signed: signoff.{stage} is signed by the run's own author")
+    return reasons
 
 
 def champion_ready(
@@ -125,4 +187,6 @@ def champion_ready(
         reasons.append(f"model_checks_failed: tag {MODEL_CHECKS_TAG} is 'failed' (see validation/model_checks.json on the run)")
     elif checks != "passed" and t.require_model_checks:
         reasons.append(f"model_checks_missing: tag {MODEL_CHECKS_TAG} is not 'passed' (no model-behaviour checks for this run)")
+    if t.require_dual_key:
+        reasons.extend(_dual_key_reasons(tags, t))
     return (not reasons, reasons)

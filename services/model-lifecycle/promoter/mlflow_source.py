@@ -59,14 +59,16 @@ class MlflowSource:
             if "RESOURCE_DOES_NOT_EXIST" in str(exc) or "not found" in str(exc).lower():
                 return None
             raise
-        commit, metrics = None, {}
+        commit, metrics, author = None, {}, {}
         try:
             data = self._client.get_run(mv.run_id).data
             commit, metrics = data.tags.get(GIT_COMMIT_TAG), dict(data.metrics)
+            # The run's author, so the dual-key gate can refuse an author who signs their own model.
+            author = {f"run.{k}": data.tags[k] for k in ("mlflow.user", "trained_by") if data.tags.get(k)}
         except Exception:
             pass  # a run that cannot be read has no metrics, and the validation gate then refuses it
-        return ModelVersion(version=str(mv.version), run_id=mv.run_id, git_commit=commit,
-                            tags=dict(getattr(mv, "tags", None) or {}), metrics=metrics)
+        tags = {**dict(getattr(mv, "tags", None) or {}), **author}
+        return ModelVersion(version=str(mv.version), run_id=mv.run_id, git_commit=commit, tags=tags, metrics=metrics)
 
     def desired(self) -> Desired:
         champion = self._alias(CHAMPION)

@@ -58,11 +58,15 @@ class Settings:
             "max_calibration_gap": "VALIDATION_MAX_CALIBRATION_GAP",
             "require_approval": "VALIDATION_REQUIRE_APPROVAL",
             "require_model_checks": "VALIDATION_REQUIRE_MODEL_CHECKS",
+            "require_dual_key": "VALIDATION_REQUIRE_DUAL_KEY",
+            "grandfathered_versions": "VALIDATION_GRANDFATHERED_VERSIONS",
         }
         for key, env_name in direct_overrides.items():
             if env_name in os.environ:
                 raw = os.environ[env_name]
-                if key in ("require_approval", "require_model_checks"):
+                if key == "grandfathered_versions":
+                    validation_thresholds[key] = [v.strip() for v in raw.split(",") if v.strip()]
+                elif key in ("require_approval", "require_model_checks", "require_dual_key"):
                     if raw.strip().lower() not in ("true", "false"):
                         raise ValueError(f"{env_name} must be 'true' or 'false'")
                     validation_thresholds[key] = raw.strip().lower() == "true"

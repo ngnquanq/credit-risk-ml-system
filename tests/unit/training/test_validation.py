@@ -100,7 +100,8 @@ def test_report_marks_oot_unavailable_and_derives_metrics_and_tags():
 
 
 GOOD = {"val_auc": 0.76, "val_mean_pred": 0.081, "val_observed_rate": 0.080}
-APPROVED = {"validation.approved": "true"}
+APPROVED = {"validation.approved": "true", "signoff.development": "approved@2026-12-01T00:00:00Z", "signoff.development.by": "owner",
+            "signoff.model_validation": "approved@2026-12-01T00:00:00Z", "signoff.model_validation.by": "validator"}
 
 
 def test_gate_passes_with_approval_and_metrics_in_range():
@@ -121,14 +122,14 @@ def test_gate_requires_the_validation_metrics():
 
 @pytest.mark.parametrize("tag", ["false", "TRUE ", "yes", ""])
 def test_gate_approval_tag_values(tag):
-    ok, _ = gate.champion_ready({"validation.approved": tag}, GOOD)
+    ok, _ = gate.champion_ready({**APPROVED, "validation.approved": tag}, GOOD)
     assert ok is (tag.strip().lower() == "true")
 
 
 def test_gate_thresholds_are_configurable_and_nan_is_missing():
     strict = gate.Thresholds(min_auc=0.80)
     assert not gate.champion_ready(APPROVED, GOOD, strict)[0]
-    assert gate.champion_ready({}, GOOD, gate.Thresholds(require_approval=False))[0]
+    assert gate.champion_ready({}, GOOD, gate.Thresholds(require_approval=False, require_dual_key=False))[0]
     assert not gate.champion_ready(APPROVED, {**GOOD, "val_auc": float("nan")})[0]
     env = gate.Thresholds.from_env({"VALIDATION_MIN_AUC": "0.9", "VALIDATION_REQUIRE_APPROVAL": "false"})
     assert env.min_auc == 0.9 and env.require_approval is False and env.max_calibration_gap == 0.02

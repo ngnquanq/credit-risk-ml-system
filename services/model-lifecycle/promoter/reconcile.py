@@ -108,7 +108,7 @@ class Reconciler:
         # 0. A new champion decides credit for people, so it must be validated and approved first. Nothing is stored
         #    or loaded for a version that fails. (A challenger is shadow-scored only and is not held to this.)
         if current is None or current.champion != champion.version:
-            ok, reasons = self.gate(dict(champion.tags), dict(champion.metrics), dict(self.s.validation_thresholds))
+            ok, reasons = self.gate({**champion.tags, "registry.version": champion.version}, dict(champion.metrics), dict(self.s.validation_thresholds))
             if not ok:
                 return self._reject(
                 key, current, [champion.version], "validation_failed", "; ".join(reasons) or "refused", desired, reasons=reasons
