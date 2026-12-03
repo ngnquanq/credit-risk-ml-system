@@ -44,7 +44,8 @@ def sign(method: str, host: str, path: str, query: str, headers: dict, payload_h
 
 def parse_listing(xml_text: str) -> tuple:
     """(entries, next token) of a ListObjectsV2 answer; entries are (key, last_modified)."""
-    root = ET.fromstring(xml_text)
+    # The text is the answer of our own signed request to the in-cluster MinIO, never user input.
+    root = ET.fromstring(xml_text)  # nosec B314
     entries = []
     for item in root.iter(f"{S3_NS}Contents"):
         entries.append((item.findtext(f"{S3_NS}Key"), item.findtext(f"{S3_NS}LastModified") or ""))
@@ -66,6 +67,8 @@ def newest(entries) -> str:
 
 def _list(endpoint: str, bucket: str, prefix: str, region: str, access_key: str, secret_key: str):
     parsed = urllib.parse.urlparse(endpoint)
+    if parsed.scheme not in ("http", "https"):
+        raise ValueError("FLINK_STATE_ENDPOINT must be an http(s) URL")
     token = None
     while True:
         params = {"list-type": "2", "prefix": prefix}
@@ -78,7 +81,7 @@ def _list(endpoint: str, bucket: str, prefix: str, region: str, access_key: str,
         auth = sign("GET", parsed.netloc, f"/{bucket}", query, headers, payload, region, access_key, secret_key, now)
         request = urllib.request.Request(f"{endpoint.rstrip('/')}/{bucket}?{query}",
                                          headers={"x-amz-content-sha256": payload, "x-amz-date": now, "Authorization": auth})
-        with urllib.request.urlopen(request, timeout=20) as response:  # noqa: S310 - in-cluster endpoint from the environment
+        with urllib.request.urlopen(request, timeout=20) as response:  # nosec B310 - scheme checked above
             entries, token = parse_listing(response.read().decode())
         yield from entries
         if not token:
