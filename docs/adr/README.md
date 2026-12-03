@@ -51,6 +51,7 @@ Sections follow Richards and Ford (*Fundamentals of Software Architecture*, the 
 | [0023](0023-model-monitoring-without-evidently.md) | Model monitoring stays domain logic in model-lifecycle; no Evidently; the platform gives Prometheus, Grafana and Alertmanager | Proposed |
 | [0024](0024-bureau-segment-and-input-coverage-rules.md) | Bureau segment and input coverage rules: thin and no-hit files go to review, no thin-file model yet, a lab-only bureau simulator | Proposed |
 | [0025](0025-controlled-human-overrides.md) | Senior-underwriter overrides, audit evidence and low-side floor | Proposed |
+| [0026](0026-dual-key-promotion.md) | Dual-key promotion to champion: owner and independent validation, neither the author | Accepted |
 
 ## By epic (pilot)
 
