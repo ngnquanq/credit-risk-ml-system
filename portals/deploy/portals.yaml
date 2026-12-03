@@ -16,6 +16,8 @@ spec:
   template:
     metadata: {labels: {app: session-redis}}
     spec:
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 999, runAsGroup: 999}
       containers:
         - name: redis
           image: redis:7.4.1-alpine
@@ -41,6 +43,7 @@ spec:
   template:
     metadata: {labels: {app: applicant-portal, tier: portal}}
     spec:
+      automountServiceAccountToken: false
       securityContext: {runAsNonRoot: true}
       containers:
         - name: portal
@@ -73,6 +76,7 @@ spec:
   template:
     metadata: {labels: {app: staff-portal, tier: portal}}
     spec:
+      automountServiceAccountToken: false
       securityContext: {runAsNonRoot: true}
       containers:
         - name: portal

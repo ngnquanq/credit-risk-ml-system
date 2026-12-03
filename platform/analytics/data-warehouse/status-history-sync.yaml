@@ -31,7 +31,7 @@ spec:
             runAsGroup: 10001
           containers:
             - name: sync
-              image: dbt-clickhouse
+              image: dbt-clickhouse:dev
               imagePullPolicy: IfNotPresent
               command: ["python", "scripts/status_history_sync.py"]
               env:
@@ -90,7 +90,7 @@ spec:
             runAsGroup: 10001
           containers:
             - name: reconcile
-              image: dbt-clickhouse
+              image: dbt-clickhouse:dev
               imagePullPolicy: IfNotPresent
               command: ["python", "scripts/status_history_sync.py", "--full-scan"]
               env:
