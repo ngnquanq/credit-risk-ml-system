@@ -1,0 +1,11 @@
+# Prod: the in-cluster Kafka broker, Schema Registry and Kafka UI with TLS and SASL/SCRAM (threat model T15), plus the topic Job
+# as a client of it. The test target (the lab) stays on the plaintext base: accepted lab risk in the threat model.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: data-services
+resources:
+  - ../../../../foundation/integration/message-broker
+  - ../../../../foundation/integration/message-broker/04-kafka-init.yaml
+components:
+  - ../../components/kafka-secure
+  - ../../components/kafka-client-security

@@ -1,0 +1,25 @@
+# Broker certificate from the internal CA (ADR-0022). PKCS8 because the broker reads the key as a PEM keystore.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: kafka-broker-tls
+  namespace: data-services
+spec:
+  secretName: kafka-broker-tls
+  duration: 2160h      # 90 days
+  renewBefore: 720h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    encoding: PKCS8
+    rotationPolicy: Always
+  usages: [server auth, digital signature, key encipherment]
+  dnsNames:
+    - kafka-broker
+    - kafka-broker.data-services
+    - kafka-broker.data-services.svc
+    - kafka-broker.data-services.svc.cluster.local
+  issuerRef:
+    name: crs-internal-ca
+    kind: ClusterIssuer
+    group: cert-manager.io

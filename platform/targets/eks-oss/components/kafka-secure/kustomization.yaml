@@ -1,0 +1,135 @@
+# Target eks-oss, prod: the in-cluster Kafka broker (threat model T15) takes clients only over TLS with SASL/SCRAM-SHA-512.
+# The repository runs a plain StatefulSet (confluentinc/cp-kafka, KRaft), not an operator, so the listeners are set here.
+#   CLIENT://:9092      SASL_SSL, server certificate kafka-broker-tls (cert-manager, crs-internal-ca), SCRAM-SHA-512 only
+#   LOCAL://127.0.0.1:9094   PLAINTEXT inside the pod: inter-broker traffic of the single node and the user bootstrap sidecar;
+#                            it is not advertised to clients and not exposed by the Service
+#   CONTROLLER://127.0.0.1:9093  the single-node quorum, loopback only (it listened on every address before)
+# The SCRAM user is the one of Secret kafka-client-credentials (External Secrets, crs/data-services/kafka-client-credentials),
+# the same user every client namespace reads. The sidecar creates it with kafka-configs and re-applies it every 5 minutes, so a
+# rotated password needs no restart. Limits: one broker (the 3-broker ha manifest needs the same patch with per-pod advertised
+# names); the password must not contain "," or "]" (kafka-configs syntax); a renewed certificate needs a pod restart (the PEM is
+# read at start). Schema Registry and Kafka UI are moved to SASL_SSL with the same user. Clients: ../kafka-client-security.
+# Never run on a cluster from here: rendered with kubectl kustomize and unit-tested.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+components:
+  - ../../../../foundation/external-secrets/components/kafka-credentials-data-services
+resources:
+  - certificate.yaml
+patches:
+  - target: {kind: StatefulSet, name: kafka-broker}
+    patch: |-
+      apiVersion: apps/v1
+      kind: StatefulSet
+      metadata: {name: kafka-broker}
+      spec:
+        template:
+          spec:
+            volumes:
+              - {name: tls-in, secret: {secretName: kafka-broker-tls, defaultMode: 0440}}
+              - {name: tls, emptyDir: {medium: Memory}}
+            initContainers:
+              - name: kafka-keystore
+                image: confluentinc/cp-kafka:7.7.1
+                command: ["sh", "-c", "cat /tls-in/tls.key /tls-in/tls.crt > /tls/keystore.pem && chmod 600 /tls/keystore.pem"]
+                volumeMounts:
+                  - {name: tls-in, mountPath: /tls-in, readOnly: true}
+                  - {name: tls, mountPath: /tls}
+                resources: {requests: {cpu: 10m, memory: 32Mi}, limits: {cpu: 100m, memory: 64Mi}}
+                securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+            containers:
+              - name: kafka
+                volumeMounts:
+                  - {name: tls, mountPath: /etc/kafka-tls, readOnly: true}
+                env:
+                  - {name: KAFKA_CONTROLLER_QUORUM_VOTERS, value: "1@127.0.0.1:9093"}
+                  - {name: KAFKA_LISTENERS, value: "CLIENT://0.0.0.0:9092,LOCAL://127.0.0.1:9094,CONTROLLER://127.0.0.1:9093"}
+                  - {name: KAFKA_ADVERTISED_LISTENERS, value: "CLIENT://kafka-broker.data-services.svc.cluster.local:9092,LOCAL://127.0.0.1:9094"}
+                  - {name: KAFKA_LISTENER_SECURITY_PROTOCOL_MAP, value: "CLIENT:SASL_SSL,LOCAL:PLAINTEXT,CONTROLLER:PLAINTEXT"}
+                  - {name: KAFKA_INTER_BROKER_LISTENER_NAME, value: "LOCAL"}
+                  - {name: KAFKA_SASL_ENABLED_MECHANISMS, value: "SCRAM-SHA-512"}
+                  - {name: KAFKA_LISTENER_NAME_CLIENT_SCRAM__SHA__512_SASL_JAAS_CONFIG, value: "org.apache.kafka.common.security.scram.ScramLoginModule required;"}
+                  - {name: KAFKA_LISTENER_NAME_CLIENT_SSL_KEYSTORE_TYPE, value: "PEM"}
+                  - {name: KAFKA_LISTENER_NAME_CLIENT_SSL_KEYSTORE_LOCATION, value: "/etc/kafka-tls/keystore.pem"}
+              - name: scram-users
+                image: confluentinc/cp-kafka:7.7.1
+                command: ["bash", "-c"]
+                args:
+                  - |
+                    until kafka-broker-api-versions --bootstrap-server 127.0.0.1:9094 >/dev/null 2>&1; do sleep 5; done
+                    while true; do
+                      if kafka-configs --bootstrap-server 127.0.0.1:9094 --alter --entity-type users --entity-name "$KAFKA_SASL_USERNAME" \
+                           --add-config "SCRAM-SHA-512=[iterations=8192,password=$KAFKA_SASL_PASSWORD]" >/dev/null 2>&1; then
+                        echo "scram user applied"
+                      else
+                        echo "scram user not applied, retrying"
+                      fi
+                      sleep 300
+                    done
+                env:
+                  - {name: KAFKA_HEAP_OPTS, value: "-Xms64m -Xmx128m"}
+                  - {name: KAFKA_SASL_USERNAME, valueFrom: {secretKeyRef: {name: kafka-client-credentials, key: KAFKA_SASL_USERNAME}}}
+                  - {name: KAFKA_SASL_PASSWORD, valueFrom: {secretKeyRef: {name: kafka-client-credentials, key: KAFKA_SASL_PASSWORD}}}
+                resources: {requests: {cpu: 20m, memory: 128Mi}, limits: {cpu: 200m, memory: 256Mi}}
+                securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+  - target: {kind: Deployment, name: schema-registry}
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/env/1/value
+        value: "SASL_SSL://kafka-broker:9092"
+      - op: add
+        path: /spec/template/spec/volumes
+        value: [{name: kafka-ca, configMap: {name: kafka-ca}}]
+      - op: add
+        path: /spec/template/spec/containers/0/volumeMounts
+        value: [{name: kafka-ca, mountPath: /etc/kafka-ca, readOnly: true}]
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: KAFKA_SASL_USERNAME, valueFrom: {secretKeyRef: {name: kafka-client-credentials, key: KAFKA_SASL_USERNAME}}}
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: KAFKA_SASL_PASSWORD, valueFrom: {secretKeyRef: {name: kafka-client-credentials, key: KAFKA_SASL_PASSWORD}}}
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: SCHEMA_REGISTRY_KAFKASTORE_SECURITY_PROTOCOL, value: "SASL_SSL"}
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: SCHEMA_REGISTRY_KAFKASTORE_SASL_MECHANISM, value: "SCRAM-SHA-512"}
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: SCHEMA_REGISTRY_KAFKASTORE_SASL_JAAS_CONFIG, value: 'org.apache.kafka.common.security.scram.ScramLoginModule required username="$(KAFKA_SASL_USERNAME)" password="$(KAFKA_SASL_PASSWORD)";'}
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: SCHEMA_REGISTRY_KAFKASTORE_SSL_TRUSTSTORE_TYPE, value: "PEM"}
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: SCHEMA_REGISTRY_KAFKASTORE_SSL_TRUSTSTORE_LOCATION, value: "/etc/kafka-ca/ca.crt"}
+  - target: {kind: Deployment, name: kafka-ui}
+    patch: |-
+      - op: add
+        path: /spec/template/spec/volumes
+        value: [{name: kafka-ca, configMap: {name: kafka-ca}}]
+      - op: add
+        path: /spec/template/spec/containers/0/volumeMounts
+        value: [{name: kafka-ca, mountPath: /etc/kafka-ca, readOnly: true}]
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: KAFKA_SASL_USERNAME, valueFrom: {secretKeyRef: {name: kafka-client-credentials, key: KAFKA_SASL_USERNAME}}}
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: KAFKA_SASL_PASSWORD, valueFrom: {secretKeyRef: {name: kafka-client-credentials, key: KAFKA_SASL_PASSWORD}}}
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: KAFKA_CLUSTERS_0_PROPERTIES_SECURITY_PROTOCOL, value: "SASL_SSL"}
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: KAFKA_CLUSTERS_0_PROPERTIES_SASL_MECHANISM, value: "SCRAM-SHA-512"}
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: KAFKA_CLUSTERS_0_PROPERTIES_SASL_JAAS_CONFIG, value: 'org.apache.kafka.common.security.scram.ScramLoginModule required username="$(KAFKA_SASL_USERNAME)" password="$(KAFKA_SASL_PASSWORD)";'}
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: KAFKA_CLUSTERS_0_PROPERTIES_SSL_TRUSTSTORE_TYPE, value: "PEM"}
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: KAFKA_CLUSTERS_0_PROPERTIES_SSL_TRUSTSTORE_LOCATION, value: "/etc/kafka-ca/ca.crt"}

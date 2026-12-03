@@ -1,0 +1,14 @@
+# Clients of the secure in-cluster broker (../kafka-secure): SASL/SCRAM-SHA-512 over TLS, CA from ConfigMap kafka-ca
+# (`make k8s-transport-ca`, mounted at /etc/kafka-ca by the clients). Credentials: Secret kafka-client-credentials per namespace
+# (External Secrets components kafka-credentials-*). Read by libs/transport_security/kafka_security.py.
+# Include in the overlay of every Kafka client of the namespace, as the aws-managed overlays do with their own component.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+generatorOptions:
+  disableNameSuffixHash: true
+configMapGenerator:
+  - name: kafka-client-security
+    literals:
+      - KAFKA_SECURITY_PROTOCOL=SASL_SSL
+      - KAFKA_SASL_MECHANISM=SCRAM-SHA-512
+      - KAFKA_SSL_CA_LOCATION=/etc/kafka-ca/ca.crt
