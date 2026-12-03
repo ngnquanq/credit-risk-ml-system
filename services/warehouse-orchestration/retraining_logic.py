@@ -193,7 +193,10 @@ def validate_snapshot_manifest(manifest: Mapping[str, Any], *, expected_id: str 
     size, rows = entry.get("bytes"), entry.get("row_count")
     if not isinstance(size, int) or size <= 0 or not isinstance(rows, int) or rows < MIN_EVENTS:
         raise ValueError("application_train manifest size/row_count is invalid or too small")
-    return {"snapshot_id": snapshot_id, "created_at_utc": stamp.astimezone(timezone.utc).isoformat(), **dict(entry)}
+    result = {"snapshot_id": snapshot_id, "created_at_utc": stamp.astimezone(timezone.utc).isoformat(), **dict(entry)}
+    if "new_labels" in manifest:
+        result["new_labels"] = manifest["new_labels"]
+    return result
 
 
 def validate_feature_contract(contract: Mapping[str, Any], feature_manifest: Mapping[str, Any] | None = None) -> dict:
@@ -354,3 +357,99 @@ def choose_disjoint_snapshots(manifests: Iterable[Mapping[str, Any]]) -> tuple[d
     if len(ordered) < 2:
         raise ValueError("two distinct labeled snapshots are required")
     return ordered[0], ordered[1]
+
+
+MIN_NEW_LABELS = 100
+
+
+def retraining_circuit_breaker(snapshot: Mapping[str, Any], champion: Mapping[str, Any]) -> dict:
+    """Allow supervised retraining only on NEW outcome labels; otherwise block and say why.
+
+    The same data trains the same model, and labels taken from the champion's own decisions would be a feedback loop, so
+    drift alone never retrains. The published snapshot must declare ``new_labels`` (count of outcomes observed after the
+    champion's training data, ``outcomes_through_utc``), differ in checksum from the champion's training file and be newer
+    than the champion's training run. ``drill_id`` marks a snapshot that is explicitly new labelled data for a drill.
+    ``champion`` carries ``source_file_sha256`` and ``trained_at_utc`` from the registered version's lineage.
+    """
+    reasons: list[str] = []
+    declared = snapshot.get("new_labels")
+    count = None
+    if not isinstance(declared, Mapping):
+        reasons.append("the published snapshot does not declare new outcome labels (new_labels)")
+    else:
+        count = declared.get("count")
+        if not isinstance(count, int) or isinstance(count, bool) or count < MIN_NEW_LABELS:
+            reasons.append(f"fewer than {MIN_NEW_LABELS} new outcome labels declared (count={count!r})")
+        through = declared.get("outcomes_through_utc")
+        try:
+            observed = datetime.fromisoformat(str(through).replace("Z", "+00:00"))
+            if observed.tzinfo is None:
+                raise ValueError
+        except ValueError:
+            reasons.append("new_labels.outcomes_through_utc is missing or has no timezone")
+            observed = None
+    champion_digest = champion.get("source_file_sha256")
+    if not isinstance(champion_digest, str) or not re.fullmatch(r"[0-9a-f]{64}", champion_digest):
+        reasons.append("the champion's training data checksum is unknown, so newness cannot be shown")
+    elif champion_digest == snapshot.get("sha256"):
+        reasons.append("the snapshot is the champion's own training data (same checksum)")
+    trained = None
+    try:
+        trained = datetime.fromisoformat(str(champion.get("trained_at_utc")).replace("Z", "+00:00"))
+        if trained.tzinfo is None:
+            raise ValueError
+    except ValueError:
+        reasons.append("the champion's training time is unknown, so newness cannot be shown")
+    if trained is not None:
+        created = datetime.fromisoformat(str(snapshot["created_at_utc"]).replace("Z", "+00:00"))
+        if created <= trained:
+            reasons.append("the snapshot is not newer than the champion's training run")
+        if isinstance(declared, Mapping) and observed is not None and observed <= trained:
+            reasons.append("no outcome in the snapshot was observed after the champion was trained")
+    return {
+        "allowed": not reasons,
+        "reasons": reasons,
+        "snapshot_id": snapshot.get("snapshot_id"),
+        "snapshot_sha256": snapshot.get("sha256"),
+        "new_label_count": count if isinstance(count, int) and not isinstance(count, bool) else None,
+        "drill_id": declared.get("drill_id") if isinstance(declared, Mapping) else None,
+    }
+
+
+def build_policy_review_package(
+    model_version: str,
+    drift_windows: Iterable[tuple[datetime, float]],
+    curve_rows: Iterable[Mapping[str, Any]],
+    recommendation_rows: Iterable[Mapping[str, Any]],
+    *,
+    now: datetime,
+) -> dict:
+    """What sustained score drift sends instead of a retrained model: the strategy evidence for a human decision.
+
+    Nothing here changes a cutoff. Cutoffs change only through a signed contracts/policy/credit_policy.yaml.
+    """
+    windows = sorted((end, float(psi)) for end, psi in drift_windows)
+    if len(windows) < 2:
+        raise ValueError("a policy review package needs two confirmed drift windows")
+    curve, recommendation = [dict(r) for r in curve_rows], [dict(r) for r in recommendation_rows]
+    if not recommendation:
+        raise ValueError("no policy_recommendation rows for this model version; reporting publish has not run")
+    body = {
+        "schema_version": 1,
+        "model_version": model_version,
+        "kind": "policy_review",
+        "evidence": {
+            "drift_windows": [{"window_end_utc": end.astimezone(timezone.utc).isoformat(), "score_psi": psi} for end, psi in windows],
+            "policy_strategy_curve": curve,
+            "policy_recommendation": recommendation,
+        },
+        "notify": ["model_owner", "credit_risk_manager"],
+        "decision": {
+            "status": "awaiting_human_review",
+            "policy_change": "none; cutoffs change only through a signed contracts/policy/credit_policy.yaml",
+            "retraining": "not triggered by drift; needs new labelled outcomes (retraining circuit breaker)",
+        },
+    }
+    digest = hashlib.sha256(json.dumps(body, sort_keys=True, default=str).encode()).hexdigest()
+    return {**body, "generated_at_utc": now.astimezone(timezone.utc).isoformat(), "package_sha256": digest,
+            "package_id": f"{model_version}-{windows[-1][0].astimezone(timezone.utc):%Y%m%dT%H%M%SZ}"}

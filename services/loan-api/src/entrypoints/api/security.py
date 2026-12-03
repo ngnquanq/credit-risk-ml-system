@@ -60,7 +60,8 @@ class TokenVerifier:
             header = jwt.get_unverified_header(token)
             if header.get("alg") != "RS256":
                 raise InvalidToken("unsupported algorithm")
-            issuer = str(jwt.decode(token, options={"verify_signature": False}).get("iss", "")).rstrip("/")  # nosemgrep: python.jwt.security.unverified-jwt-decode.unverified-jwt-decode - unverified read only picks the issuer; the token is then verified with that issuer's key on the next call
+            # Reviewed: unverified read only picks the issuer; the token is then verified with that issuer's key on the next call.
+            issuer = str(jwt.decode(token, options={"verify_signature": False}).get("iss", "")).rstrip("/")  # nosemgrep: python.jwt.security.unverified-jwt-decode.unverified-jwt-decode
             if issuer not in self.issuers:
                 raise InvalidToken("untrusted issuer")
             claims = jwt.decode(

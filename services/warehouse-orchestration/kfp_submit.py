@@ -8,6 +8,20 @@ import json
 import os
 import sys
 
+def _training_lineage(client, run_id: str) -> dict:
+    """Checksum of the file the version was trained on and when it was trained; None where the run does not record them."""
+    digest = None
+    try:
+        with open(client.download_artifacts(run_id, "lineage.json"), encoding="utf-8") as stream:
+            digest = (json.load(stream).get("dataset") or {}).get("source_file_sha256")
+    except Exception:  # a version without lineage is reported as unknown, never guessed
+        digest = None
+    started = client.get_run(run_id).info.start_time  # milliseconds since the epoch
+    from datetime import datetime, timezone
+    trained = datetime.fromtimestamp(started / 1000, tz=timezone.utc).isoformat() if started else None
+    return {"source_file_sha256": digest, "trained_at_utc": trained}
+
+
 def _inspect_model(request: dict) -> dict:
     """Resolve feature metadata from the exact registered model version."""
     import mlflow
@@ -30,7 +44,8 @@ def _inspect_model(request: dict) -> dict:
                     feature_manifest = json.load(feature_stream)
                 return {"model_name": model_name, "model_version": model_version,
                         "run_id": version.run_id, "contract": contract,
-                        "feature_manifest": feature_manifest}
+                        "feature_manifest": feature_manifest,
+                        "champion_training": _training_lineage(client, version.run_id)}
         except (OSError, mlflow.exceptions.MlflowException):
             continue
     raise ValueError("registered model version has no feast_metadata.yaml feature contract")

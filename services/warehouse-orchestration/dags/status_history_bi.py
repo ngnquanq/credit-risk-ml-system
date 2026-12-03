@@ -25,7 +25,8 @@ def sync_sources(**context) -> None:
         command = [python, f"{project_dir}/scripts/{script}"]
         if full_scan:
             command.append("--full-scan")
-        subprocess.run(command, check=True, env=env, timeout=1800 if full_scan else 240)  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args - argv is operator deploy config, not request data; no shell
+        # Reviewed: argv is operator deploy config, not request data; no shell.
+        subprocess.run(command, check=True, env=env, timeout=1800 if full_scan else 240)  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args
 
 
 def build_validate_publish(**context) -> None:
