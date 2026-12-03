@@ -23,10 +23,12 @@ try:  # package import (tests) or flat import (container: python stream_processo
     from .kafka_security import kafka_python_config
     from .readiness import ReadinessCoordinator, ReadinessStatus
     from .redis_security import redis_client_options
+    from .readiness_trace import application_span, configure_tracing
 except ImportError:
     from kafka_security import kafka_python_config
     from readiness import ReadinessCoordinator, ReadinessStatus
     from redis_security import redis_client_options
+    from readiness_trace import application_span, configure_tracing
 
 # Use same environment variables as generate_config.py for consistency
 # FEAST_KAFKA_BROKERS overrides the shared KAFKA_BOOTSTRAP_SERVERS (platform/config/endpoints) when set.
@@ -180,7 +182,11 @@ class FeastStreamProcessor:
             return []
 
     def _publish(self, topic: str, sk_id_curr: str, event: dict, on_delivered) -> bool:
-        """Send one event; ``on_delivered`` runs when the broker acknowledges it."""
+        """Send one event, inside a span of the application's trace; ``on_delivered`` runs when the broker acknowledges it."""
+        with application_span(f"feast.publish {topic}", sk_id_curr, topic):
+            return self._send(topic, sk_id_curr, event, on_delivered)
+
+    def _send(self, topic: str, sk_id_curr: str, event: dict, on_delivered) -> bool:
         try:
             future = self.producer.send(
                 topic, key=sk_id_curr, value=event, headers=[("content-type", b"application/json")]
@@ -433,6 +439,7 @@ def main():
     script_dir = os.path.dirname(os.path.abspath(__file__))
     os.chdir(script_dir)
 
+    configure_tracing()
     # Initialize and start processor
     processor = FeastStreamProcessor(repo_path=".")
     processor.start()

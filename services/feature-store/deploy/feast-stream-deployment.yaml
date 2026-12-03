@@ -59,6 +59,13 @@ spec:
         - secretRef: {name: kafka-client-credentials, optional: true}
         - secretRef: {name: feast-redis-auth, optional: true}
         env:
+        # feature_ready / feature_timeout join the application's trace (libs/observability/tracing.py)
+        - name: OTEL_SERVICE_NAME
+          value: feast-stream
+        - name: OTEL_EXPORTER_OTLP_ENDPOINT
+          value: http://jaeger-collector-nodeport.observability.svc.cluster.local:4317
+        - name: OTEL_EXPORTER_OTLP_PROTOCOL
+          value: grpc
         - name: FEAST_REGISTRY_URI
           value: s3://feast-registry/feature_repo/registry.db
         - name: AWS_ACCESS_KEY_ID
