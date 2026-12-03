@@ -99,19 +99,35 @@ CARDS = [
          metric("pairs", "SUM(pairs)"),
          metric("rho", "ROUND(SUM(rank_correlation * pairs) / nullIf(SUM(pairs), 0), 3)"),
          metric("gap", "ROUND(SUM(mean_abs_score_gap * pairs) / nullIf(SUM(pairs), 0), 3)")]), 5, 34),
+    # Shadow policy mix is counterfactual and only describes applications scored by both models.
+    C("shadow_impact", "Shadow policy impact (counterfactual)", "mart_challenger_impact_daily", "table", table(
+        ["challenger_version"],
+        [metric("Paired applications", "SUM(paired_applications)"),
+         metric("Challenger approvals (%)", "ROUND(100.0 * SUM(challenger_approvals) / nullIf(SUM(paired_applications), 0), 1)"),
+         metric("Challenger rejections (%)", "ROUND(100.0 * SUM(challenger_rejections) / nullIf(SUM(paired_applications), 0), 1)"),
+         metric("Champion approvals (%)", "ROUND(100.0 * SUM(champion_approvals) / nullIf(SUM(paired_applications), 0), 1)"),
+         metric("Eligible champion applications", "SUM(eligible_champion_applications)"),
+         metric("Paired coverage (%)", "ROUND(100.0 * SUM(paired_applications) / nullIf(SUM(eligible_champion_applications), 0), 1)")],
+        sort_metric=metric("Paired applications", "SUM(paired_applications)"),
+        formats={"Paired applications": ",d", "Challenger approvals (%)": ",.1f",
+                 "Challenger rejections (%)": ",.1f", "Champion approvals (%)": ",.1f",
+                 "Eligible champion applications": ",d",
+                 "Paired coverage (%)": ",.1f"}), 7, 34),
 ]
 
 DASHBOARD = Dashboard(
     key=KEY, title="Model stability", slug="crs-model-stability", roles=ROLES,
     question="Do today's applicants still look like the population the model was built on?",
     rows=[
-        CARDS[0:4], [CARDS[4], CARDS[5]], [CARDS[6], CARDS[7], CARDS[8]], [CARDS[9], CARDS[10]],
+        CARDS[0:4], [CARDS[4], CARDS[5]], [CARDS[6], CARDS[7], CARDS[8]], [CARDS[9], CARDS[10]], [CARDS[11]],
         [Markdown("footnote", '<p class="crs-note">Development population: the Kaggle holdout, not live loans. Live '
                               'bad rates, vintages and realised Gini need repayment outcomes, which this platform does '
                               'not have yet. Thresholds: PSI 0.10 investigate, 0.25 significant. When a characteristic '
                               'moves, check the source system before blaming the applicants. The challenger runs in shadow: the '
                               'champion decided every case, so the swap set compares decisions and rank order, '
-                              'not performance; outcomes of swap-ins are never observed.</p>', 12, 9)],
+                              'not performance. The shadow policy mix is counterfactual and limited to paired scored '
+                              'applications; paired coverage is shown with it. It does not estimate realized credit '
+                              'losses, and outcomes of swap-ins are never observed.</p>', 12, 9)],
     ],
     filters=[
         NativeFilter("period", "Compare (UTC)", "time", default=LAST_30_DAYS),

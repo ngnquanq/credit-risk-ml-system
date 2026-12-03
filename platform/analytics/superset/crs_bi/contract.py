@@ -38,6 +38,23 @@ class Dataset:
     @property
     def virtual_sql(self):
         if not self.final:
+            if self.key == "mart_challenger_impact_daily":
+                return """WITH paired AS (
+                    SELECT decision_date, model_version, challenger_version,
+                           sum(applications) AS paired_applications,
+                           sumIf(applications, challenger_decision = 'approve') AS challenger_approvals,
+                           sumIf(applications, challenger_decision = 'reject') AS challenger_rejections,
+                           sumIf(applications, champion_decision = 'approve') AS champion_approvals
+                    FROM application_mart.mart_challenger_swap_daily
+                    GROUP BY decision_date, model_version, challenger_version
+                ), eligible AS (
+                    SELECT decision_date, model_version, sum(approved + rejected) AS eligible_champion_applications
+                    FROM application_mart.mart_decision_mix_daily
+                    GROUP BY decision_date, model_version
+                )
+                SELECT paired.*, eligible.eligible_champion_applications
+                FROM paired
+                LEFT JOIN eligible USING (decision_date, model_version)"""
             return None
         source = f"{self.schema}.{self.table} FINAL"
         query = f"SELECT * FROM {source}"
@@ -96,6 +113,10 @@ DATASETS = {d.key: d for d in (
        [Col("decision_date", DATE, True), Col("model_version"), Col("challenger_version"), Col("champion_decision"),
         Col("challenger_decision"), Col("swap_class"), Col("applications", INT), Col("champion_score_sum", NUM),
         Col("challenger_score_sum", NUM)], "decision_date", optional=True),
+    _d("mart_challenger_impact_daily", CH, "application_mart", "mart_challenger_swap_daily",
+       [Col("decision_date", DATE, True), Col("model_version"), Col("challenger_version"),
+        Col("paired_applications", INT), Col("challenger_approvals", INT), Col("challenger_rejections", INT),
+        Col("champion_approvals", INT), Col("eligible_champion_applications", INT)], "decision_date", optional=True),
     _d("mart_challenger_agreement_daily", CH, "application_mart", "mart_challenger_agreement_daily",
        [Col("decision_date", DATE, True), Col("model_version"), Col("challenger_version"), Col("pairs", INT),
         Col("rank_correlation", NUM), Col("mean_abs_score_gap", NUM), Col("same_decision", INT)], "decision_date",

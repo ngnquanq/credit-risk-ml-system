@@ -97,11 +97,30 @@ def test_decision_mix_uses_the_approved_colour_order():
     assert mix.params["contributionMode"] == "row"
 
 
+def test_shadow_business_impact_is_counterfactual_and_exposes_paired_coverage():
+    from crs_bi.dashboards import model_stability as m
+
+    chart = next(c for c in m.DASHBOARD.charts() if c.key == "shadow_impact")
+    assert chart.dataset == "mart_challenger_impact_daily"
+    assert "challenger_version" in chart.params["groupby"]
+    metrics = {metric["label"]: metric["sqlExpression"] for metric in chart.params["metrics"]}
+    assert "SUM(challenger_approvals)" in metrics["Challenger approvals (%)"]
+    assert "SUM(challenger_rejections)" in metrics["Challenger rejections (%)"]
+    assert "SUM(champion_approvals)" in metrics["Champion approvals (%)"]
+    assert "SUM(eligible_champion_applications)" in metrics["Paired coverage (%)"]
+    assert "mart_decision_mix_daily" in DATASETS[chart.dataset].virtual_sql
+    notes = " ".join(x.code for row in m.DASHBOARD.rows for x in row if hasattr(x, "code"))
+    assert "counterfactual" in notes and "paired coverage" in notes and "realized credit" in notes
+
+
 def test_replacing_merge_tree_sources_are_read_with_final():
     for ds in DATASETS.values():
         wants = ds.database == "clickhouse" and ds.schema == "model_monitoring"
         assert ds.final is wants, ds.key
-        assert (ds.virtual_sql or "").startswith(f"SELECT * FROM model_monitoring.{ds.table} FINAL") if wants else ds.virtual_sql is None
+        if wants:
+            assert (ds.virtual_sql or "").startswith(f"SELECT * FROM model_monitoring.{ds.table} FINAL")
+        elif ds.key != "mart_challenger_impact_daily":
+            assert ds.virtual_sql is None
     # raw subqueries inside chart filters read the same tables, so they need FINAL as well
     for d in ALL:
         for c in d.charts():
