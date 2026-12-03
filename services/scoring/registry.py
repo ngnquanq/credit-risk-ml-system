@@ -100,7 +100,11 @@ class ModelRegistry:
                 reason=exc.reason,
                 detail=exc.detail,
             )
-            self._failed[version] = (expected, None)
+            # A tampered or inconsistent bundle stays out. A bundle whose features the registry does not list yet is
+            # retried: the registry can lag behind the bundle (feast apply after the promoter, or a cold registry read
+            # at pod start), and a permanent rejection would leave this pod without that version until a restart.
+            retry_at = self._clock() + self._retry if exc.reason == "features_not_in_registry" else None
+            self._failed[version] = (expected, retry_at)
             return None
         except Exception as exc:  # storage or Feast unreachable, object missing
             logger.warning(

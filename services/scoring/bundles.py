@@ -20,6 +20,7 @@ from preprocessing import params_digest
 from scoring.explain import ReasonMap
 
 MANIFEST = "manifest.json"
+FEATURE_BINS = "feature_bins.json"
 REQUIRED_FILES = ("preprocess.json", "feature_order.json", "reason_map.json", "feast_metadata.yaml")
 
 
@@ -71,6 +72,8 @@ class Bundle:
     manifest: Mapping[str, Any]
     # Feast reference (view:feature) -> model column, resolved against the live registry after the hashes pass.
     feast_columns: Mapping[str, str] = field(default_factory=dict)
+    # Optional CSI baseline (feature_bins.json). Older bundles have none; their decisions carry no bin codes.
+    feature_bins: Optional[Mapping[str, Any]] = None
 
     @property
     def feature_set_sha256(self) -> Optional[str]:
@@ -125,6 +128,17 @@ def load_bundle(store: BundleStore, version: str, expected_manifest_sha256: Opti
     if n_features is not None and int(n_features) != len(order):
         raise BundleRejected("n_features_mismatch", f"manifest {n_features}, feature_order {len(order)}")
 
+    feature_bins = None
+    bins_hash = files.get(FEATURE_BINS)
+    if bins_hash:  # optional file: verified like the others when the manifest lists it
+        data = store.read(version, FEATURE_BINS)
+        if _sha256(data) != bins_hash:
+            raise BundleRejected("file_hash_mismatch", FEATURE_BINS)
+        try:
+            feature_bins = json.loads(data)
+        except ValueError as exc:
+            raise BundleRejected("file_unparseable", str(exc)) from exc
+
     return Bundle(
         version=version,
         manifest_sha256=expected_manifest_sha256,
@@ -133,4 +147,5 @@ def load_bundle(store: BundleStore, version: str, expected_manifest_sha256: Opti
         reason_map=ReasonMap(dict(reasons)),
         feast_metadata=metadata,
         manifest=manifest,
+        feature_bins=feature_bins,
     )

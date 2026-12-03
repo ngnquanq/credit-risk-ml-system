@@ -133,6 +133,20 @@ def test_rejected_bundle_is_not_retried_until_routing_changes(env):
     assert env.registry.bundle("7") is None
 
 
+def test_bundle_the_registry_does_not_list_yet_is_retried(env):
+    """A cold or lagging Feast registry must not leave a pod without that version until its next restart."""
+    from scoring.bundles import BundleRejected
+
+    env.route("7")
+    original = env.features.resolve
+    env.features.resolve = lambda bundle: (_ for _ in ()).throw(BundleRejected("features_not_in_registry", "EXT_SOURCE_1"))
+    env.build()
+    assert env.registry.bundle("7") is None
+    env.features.resolve = original
+    env.registry.refresh()  # retry_seconds is 0 in tests
+    assert env.registry.bundle("7") is not None
+
+
 def test_storage_outage_is_retried(env):
     env.route("7")
     saved = dict(env.store.files)

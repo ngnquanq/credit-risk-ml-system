@@ -40,9 +40,42 @@ def test_feature_groups_come_from_the_names(name, group):
 def test_coverage_counts_values_and_names_groups_with_nothing():
     order = ["EXT_SOURCE_1", "EXT_SOURCE_2", "BUREAU_X", "PREV_A", "PREV_B", "AMT_CREDIT"]
     row = {"EXT_SOURCE_1": None, "EXT_SOURCE_2": 0.4, "BUREAU_X": None, "PREV_A": float("nan"), "PREV_B": None, "AMT_CREDIT": 10.0}
-    cov = assess_coverage(row, order)
+    cov = assess_coverage(row, order, returning_customer=True)
     assert (cov.present, cov.required, cov.ratio) == (2, 6, 0.3333)
     assert cov.missing_groups == ("bureau", "previous_application")  # external_scores has one value left
+
+
+def _file(bureau_present: bool) -> tuple[dict, list[str]]:
+    order = ["AMT_CREDIT", "AMT_INCOME", "EXT_SOURCE_1", "EXT_SOURCE_2", "BUREAU_X", "BUREAU_Y", "PREV_A", "PREV_B", "POS_A", "POS_B"]
+    row = {n: (None if n.startswith(("PREV_", "POS_")) else 1.0) for n in order}
+    if not bureau_present:
+        row.update(BUREAU_X=None, BUREAU_Y=None)
+    return row, order
+
+
+def test_new_customer_with_a_full_bureau_file_passes_the_floor():
+    row, order = _file(True)
+    cov = assess_coverage(row, order)
+    assert cov.ratio == 1.0 and cov.missing_groups == ()
+    assert cov.ratio_all == 0.6  # raw share counts the history a new customer cannot have
+    assert DecisionPolicy(coverage_floor=0.6).referral_reason("thick", cov.ratio) is None
+
+
+def test_new_customer_with_the_bureau_missing_fails_the_floor():
+    row, order = _file(False)
+    cov = assess_coverage(row, order)
+    assert (cov.present, cov.required, cov.ratio) == (4, 6, 0.6667) and cov.missing_groups == ("bureau",)
+    row["EXT_SOURCE_1"] = row["EXT_SOURCE_2"] = None
+    cov = assess_coverage(row, order)
+    assert cov.ratio == 0.3333
+    assert DecisionPolicy(coverage_floor=0.6).referral_reason("thick", cov.ratio) == FEATURES_INCOMPLETE
+
+
+def test_returning_customer_counts_internal_history():
+    row, order = _file(True)
+    cov = assess_coverage(row, order, returning_customer=True)
+    assert (cov.ratio, cov.missing_groups) == (0.6, ("pos_cash", "previous_application"))
+    assert cov.ratio == cov.ratio_all
 
 
 def test_coverage_of_a_full_row_is_one_with_no_missing_group():
@@ -83,6 +116,7 @@ def test_thick_file_is_scored_and_carries_coverage_and_segment(env):
     assert event["band"] == "APPROVE" and event["probability"] == 0.1
     assert (event["bureau_segment"], event["bureau_trades"]) == ("thick", 12)
     assert event["feature_coverage"] == 1.0 and event["missing_groups"] == []
+    assert event["feature_coverage_all"] == 1.0
 
 
 @pytest.mark.parametrize("trades,segment", [(0.0, "no_hit"), (None, "no_hit"), (1.0, "thin")])

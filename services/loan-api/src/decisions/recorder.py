@@ -23,7 +23,9 @@ _DECISION_METADATA = (
     "feature_set_sha256", "decided_at", "shadow", "policy_version", "threshold",
     "score_orientation", "rollout_assignment",
     # File rules (ADR-0024): codes and counts only.
-    "feature_coverage", "missing_groups", "bureau_segment", "bureau_trades",
+    "feature_coverage", "feature_coverage_all", "missing_groups", "bureau_segment", "bureau_trades",
+    # Decision-time development bin per model input, for characteristic stability (CSI); bin codes only, no values.
+    "feature_bin_codes",
 )
 
 AuditHook = Callable[[str, str, dict], None]  # (action, sk_id_curr, details)

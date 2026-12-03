@@ -46,7 +46,7 @@ def test_017_is_in_the_init_configmap_and_the_apply_script():
 
 def test_the_recorder_keeps_the_scoring_fields_the_feed_reads():
     recorder = (ROOT / "services/loan-api/src/decisions/recorder.py").read_text(encoding="utf-8")
-    for key in ("feature_coverage", "missing_groups", "bureau_segment"):
+    for key in ("feature_coverage", "missing_groups", "bureau_segment", "feature_bin_codes"):  # bin codes feed CSI
         assert f'"{key}"' in recorder
 
 
