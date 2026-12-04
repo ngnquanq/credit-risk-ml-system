@@ -1,7 +1,7 @@
 # Model and data signals that page an owner. Each alert links a runbook with immediate steps. Metric status:
 #   FeatureCoverageDrop   scoring_feature_missing_total and scoring_requests_total, emitted today (services/scoring/metrics.py)
 #   OverrideCeilingBreach model_monitoring_override_rate and model_monitoring_automated_decisions, emitted today (monitoring job via Pushgateway)
-#   ThinFileShareSpike    crs_decisions_total{reason}, NOT YET EMITTED (bureau-seam work); the rule stays silent until it is
+#   ThinFileShareSpike    crs_decisions_total{status,reason}, emitted by decision-recorder (services/loan-api/src/decisions/recorder.py)
 # Thresholds are proposed starting values, not derived from a source; see docs/runbooks/slo.md.
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
@@ -34,7 +34,7 @@ spec:
           annotations:
             runbook_url: https://github.com/ngnquanq/credit-risk-ml-system/blob/master/docs/runbooks/thin-file-spike.md
             summary: "More than 30 percent of decisions in the last hour were thin-file"
-            description: "Share {{ $value }}. Check the bureau feed before the model. Depends on crs_decisions_total, not yet emitted."
+            description: "Share {{ $value }}. Check the bureau feed before the model (source: crs_decisions_total from decision-recorder)."
         - alert: OverrideCeilingBreach
           expr: |
             (model_monitoring_override_rate{job="model_monitoring",direction="low_side"} > 0.05)

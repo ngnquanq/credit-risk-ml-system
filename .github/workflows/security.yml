@@ -233,7 +233,7 @@ jobs:
             /work/.security-scan/manifests || true
       - name: Checkov report
         run: |
-          checkov --config-file .checkov.yaml \
+          python scripts/run_checkov.py --config-file .checkov.yaml \
             --output cli --output sarif \
             --output-file-path console,checkov.sarif \
             --soft-fail
@@ -285,7 +285,7 @@ jobs:
           PY
       - name: Enforce Checkov must-pass controls
         run: |
-          checkov --config-file .checkov.yaml \
+          python scripts/run_checkov.py --config-file .checkov.yaml \
             --check CKV_K8S_14,CKV_K8S_16,CKV_K8S_23,CKV_K8S_38,CKV_DOCKER_3,CKV_DOCKER_7,CKV_DOCKER_8
 
   images:

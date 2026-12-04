@@ -41,9 +41,10 @@ def setup_tracing(service_name: str, sampling_rate: float = 0.1):
         sampler=TraceIdRatioBased(sampling_rate)
     )
 
-    # Setup exporter
-    exporter = OTLPSpanExporter(endpoint=endpoint, insecure=True)
-    provider.add_span_processor(BatchSpanProcessor(exporter))
+    # Setup exporter unless disabled (e.g., unit/integration tests with OTEL_SDK_DISABLED=true)
+    if os.getenv("OTEL_SDK_DISABLED", "false").lower() != "true":
+        exporter = OTLPSpanExporter(endpoint=endpoint, insecure=True)
+        provider.add_span_processor(BatchSpanProcessor(exporter))
 
     # Set as global
     trace.set_tracer_provider(provider)

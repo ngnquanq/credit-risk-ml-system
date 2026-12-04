@@ -7,9 +7,9 @@ name = "credit-risk-model"
 version = "0.1.0"
 description = "Production-style credit risk decisioning platform prototype"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 authors = [
-    {name = "Nhat Quang", email = "nhatquang@example.com"}
+    {name = "Nhat Quang"}
 ]
 dependencies = [
     "fastapi>=0.110",
@@ -29,7 +29,7 @@ dependencies = [
     "confluent-kafka>=2.3",
     "kafka-python>=2.3.2",
     "redis>=5.0",
-    "feast[redis,kafka]>=0.40",
+    "feast[redis]>=0.40",
     "clickhouse-connect>=0.7",
     "opentelemetry-api>=1.22",
     "opentelemetry-sdk>=1.22",
@@ -41,6 +41,10 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+training = [
+    "catboost>=1.2",
+    "optuna>=4",
+]
 test = [
     "pytest>=7.0",
     "pytest-asyncio>=0.23",
@@ -48,6 +52,7 @@ test = [
     "pytest-cov>=4.1",
     "httpx>=0.27",
     "aiosqlite>=0.20",
+    "psycopg[binary]>=3.2",
     "greenlet>=3.0",
     "import-linter>=2.0",
     "jsonschema>=4.0",
@@ -86,13 +91,13 @@ profile = "black"
 line_length = 88
 multi_line_output = 3
 include_trailing_comma = true
-known_third_party = ["celery", "django", "environ", "pyquery", "pytz", "redis", "requests", "rest_framework", "fastapi"]
+known_third_party = ["fastapi", "redis", "requests"]
 src_paths = ["services/loan-api/src"]
 
 # --- Static Type Checking ---
 
 [tool.mypy]
-python_version = "3.10"
+python_version = "3.11"
 # Off: returning a value typed Any (json.loads, ClickHouse rows, untyped libraries) flagged mostly false positives
 warn_return_any = false
 warn_unused_configs = true

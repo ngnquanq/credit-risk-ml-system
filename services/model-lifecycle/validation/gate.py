@@ -45,6 +45,7 @@ DEV_STAGE = "development"
 VALIDATION_STAGE = "model_validation"
 RISK_STAGE = "risk_management"
 POLICY_CHANGE_TAG = "policy.change"
+FAIRNESS_REVIEW_TAG = "fairness_review_required"
 VERSION_TAG = "registry.version"  # injected by the caller: the version being gated
 AUTHOR_TAGS = ("run.mlflow.user", "run.trained_by")  # injected by the promoter from the run's tags
 REQUIRED_METRICS = ("val_auc", "val_mean_pred", "val_observed_rate")
@@ -133,7 +134,10 @@ def _dual_key_reasons(tags: Mapping[str, str], t: Thresholds) -> "list[str]":
     if str(tags.get(VERSION_TAG, "")).strip() in t.grandfathered_versions:
         return []
     stages = [DEV_STAGE, VALIDATION_STAGE]
-    if str(tags.get(POLICY_CHANGE_TAG, "")).strip().lower() == "true":
+    if (
+        str(tags.get(POLICY_CHANGE_TAG, "")).strip().lower() == "true"
+        or str(tags.get(FAIRNESS_REVIEW_TAG, "")).strip().lower() == "true"
+    ):
         stages.append(RISK_STAGE)
     reasons: "list[str]" = []
     signers: "dict[str, str]" = {}

@@ -9,6 +9,7 @@ Every folder here is something that gets deployed. A service owns its code, its 
 | [`feature-store`](feature-store/README.md) | Defines features in Feast and writes them to the online store | Materialiser, Redis, registry job | Kafka, Redis |
 | [`scoring`](scoring/README.md) | Scores one application and returns a decision band with reasons | Knative Service `scoring` (Python, FastAPI) in namespace `kserve`; calls Triton over gRPC | Redis (Feast), Triton, model bundles in MinIO |
 | [`model-lifecycle`](model-lifecycle/README.md) | Trains, registers, promotes, builds and deploys models | KFP pipeline, the promoter Deployment, a monitoring CronJob | MLflow, MinIO, Triton |
+| [`warehouse-orchestration`](warehouse-orchestration/README.md) | Schedules warehouse refresh and submits retraining workflows | Airflow DAGs and task images | ClickHouse, Kubernetes Jobs and Kubeflow Pipelines |
 
 Shared by more than one service, and therefore not owned by any of them:
 

@@ -7,18 +7,23 @@ on:
       - "services/**"
       - "contracts/**"
       - "libs/**"
+      - "scripts/**"
       - "tests/**"
       - "pyproject.toml"
+      - ".github/workflows/test.yml"
   pull_request:
     branches: [master]
     paths:
       - "services/**"
       - "contracts/**"
       - "libs/**"
+      - "scripts/**"
       - "tests/**"
       - "pyproject.toml"
+      - ".github/workflows/test.yml"
 
 env:
+  PYTHON_VERSION: "3.11"
   PYTHONPATH: services/loan-api/src:services:contracts:libs:services/model-lifecycle:services/stream-features:services/feature-store
 
 jobs:
@@ -30,7 +35,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.10"
+          python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
       - run: pip install import-linter
       - name: A service must not import another service (use contracts/ instead)
@@ -44,7 +49,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.10"
+          python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
       - run: pip install -e ".[test]"
       - name: Run domain + workflow tests
@@ -62,7 +67,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.10"
+          python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
       - run: pip install -e ".[test]"
       - name: Run schema tests
@@ -80,16 +85,14 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.10"
+          python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
       - run: pip install -e ".[test]"
       - name: Run scoring tests
         run: |
           pytest tests/unit/scoring \
-            --cov=scoring.config --cov=scoring.logger \
-            --cov=scoring.model_registry --cov=scoring.pipeline \
-            --cov=scoring.schemas --cov=scoring.service \
-            --cov-fail-under=50 \
+            --cov=scoring \
+            --cov-fail-under=80 \
             --tb=short -q
 
   # ── Gate 4: Infrastructure adapters (Kafka, ClickHouse, Postgres) ─────
@@ -100,7 +103,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.10"
+          python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
       - run: pip install -e ".[test]"
       - name: Run infrastructure tests
@@ -119,15 +122,15 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.10"
+          python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
       - run: pip install -e ".[test]"
       - name: Run consumer tests
         run: |
-          pytest tests/unit/consumers tests/unit/flink \
+          pytest tests/unit/consumers tests/unit/flink tests/unit/feast \
             --cov=entrypoints.bureau_consumer --cov=entrypoints.feature_consumer \
             --cov=feast_repo.stream_processor \
-            --cov-fail-under=45 \
+            --cov-fail-under=75 \
             --tb=short -q
 
   # ── Gate 6: Integration (API + Repository, in-memory DB) ─────────────
@@ -138,14 +141,14 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.10"
+          python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
       - run: pip install -e ".[test]"
       - name: Run integration tests
         run: |
-          pytest tests/integration \
+          pytest tests/integration tests/unit/api tests/unit/observability/test_api_probes.py \
             --cov=entrypoints.api --cov=infrastructure.persistence \
-            --cov-fail-under=60 \
+            --cov-fail-under=70 \
             --tb=short -q
 
   # ── Gate 7: Model lifecycle, deployment contracts and decision recorder ──
@@ -156,11 +159,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
       - run: pip install -e ".[test]"
       - run: pip install "boto3==1.44.12"
       - name: Run lifecycle, deployment and recorder tests
         run: |
-          pytest tests/unit/model_lifecycle tests/unit/infra tests/unit/decisions tests/unit/training/test_validation.py \
+          pytest tests/unit/model_lifecycle tests/unit/infra tests/unit/decisions tests/unit/training tests/unit/ops \
+            --cov=decisions --cov=promoter --cov=validation --cov=monitoring \
+            --cov-fail-under=75 \
             --tb=short -q

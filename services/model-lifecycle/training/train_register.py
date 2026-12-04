@@ -288,11 +288,33 @@ def main() -> int:
         from validation import report as validation_report
         validation_report.log_to_mlflow(mlflow, validation_report.build_report(y_np, proba))
         # Gate evidence that needs the model: directional probes and per-slice AUC/KS (see validation/model_checks.json).
+        from validation import fairness as fairness_validation
         from validation import model_checks
         checks = model_checks.run(lambda frame: pipe.predict_proba(frame)[:, 1], X_test, y_np, proba)
         model_checks.log_to_mlflow(mlflow, checks)
         for line in model_checks.failures(checks):
             logger.warning(f"   model check failed: {line}")
+
+        audit_cols = [c for c in ("CODE_GENDER",) if c in df.columns]
+        audit_test = df.loc[X_test.index, audit_cols] if audit_cols else None
+        fairness_report = fairness_validation.evaluate_fairness(y_np, proba, X_test, audit_df=audit_test)
+        protected_defs = [name for name, feat in Catalog.load().features.items() if feat.protected]
+        model_card_md = fairness_validation.render_model_card(
+            model_name=args.register_name,
+            model_type=MODEL_TYPE,
+            feature_set_version=feature_set.version,
+            feature_set_sha256=feature_set.digest,
+            n_features=len(features),
+            protected_excluded=protected_defs,
+            dataset_digest=lineage["dataset"]["digest"],
+            train_rows=len(X_train),
+            holdout_rows=len(X_test),
+            metrics_summary={"auc": float(auc), "aucpr": float(aucpr), "brier": float(brier), "ece": float(ece)},
+            fairness_report=fairness_report,
+            git_commit=lineage["code"]["git_commit"],
+        )
+        threshold_policy_md = fairness_validation.render_threshold_policy(y_np, proba, eval_threshold=THRESHOLD)
+        fairness_validation.log_to_mlflow(mlflow, fairness_report, model_card_md, threshold_policy_md)
 
         # Input example for signature
         input_example = X_train.iloc[:1]
@@ -362,24 +384,28 @@ def main() -> int:
             mlflow.log_artifact(args.config, artifact_path="model")
             logger.info(f"   Logged config artifact: {args.config}\n")
 
-        if args.alias:
-            client = mlflow.tracking.MlflowClient()
-            version = next(
-                (v.version for v in client.search_model_versions(f"name='{args.register_name}'")
-                 if v.run_id == run.info.run_id),
-                None,
-            )
-            if version is None:
+        client = mlflow.tracking.MlflowClient()
+        version = next(
+            (v.version for v in client.search_model_versions(f"name='{args.register_name}'")
+             if v.run_id == run.info.run_id),
+            None,
+        )
+        if version is None:
+            if args.alias:
                 logger.warning("Could not resolve model version for this run; alias not set")
-            else:
-                for tag, value in {
-                    "dataset_digest": lineage["dataset"]["digest"],
-                    "git_commit": lineage["code"]["git_commit"],
-                    "feature_set_sha256": feature_set.digest,
-                    "dbt_run_id": lineage["transform"]["dbt_run_id"] or "unknown",
-                    "data_cutoff": lineage["dataset"]["system_cutoff"] or "unknown",
-                }.items():
-                    client.set_model_version_tag(args.register_name, str(version), tag, str(value))
+        else:
+            version_tags = {
+                "dataset_digest": lineage["dataset"]["digest"],
+                "git_commit": lineage["code"]["git_commit"],
+                "feature_set_sha256": feature_set.digest,
+                "dbt_run_id": lineage["transform"]["dbt_run_id"] or "unknown",
+                "data_cutoff": lineage["dataset"]["system_cutoff"] or "unknown",
+                model_checks.TAG: "passed" if checks["passed"] else "failed",
+                **fairness_validation.tags_for_version(fairness_report),
+            }
+            for tag, value in version_tags.items():
+                client.set_model_version_tag(args.register_name, str(version), tag, str(value))
+            if args.alias:
                 client.set_registered_model_alias(args.register_name, args.alias, str(version))
                 logger.info(f"   Alias '{args.alias}' -> version {version}\n")
 

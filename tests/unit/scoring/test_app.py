@@ -246,6 +246,17 @@ def test_direct_score_endpoint(env):
     assert body["reason_codes"] == ["CREDIT_AMOUNT_HIGH", "EXT_SCORE_LOW"]
 
 
+def test_readiness_tracks_champion_bundle_without_affecting_liveness(env):
+    env.route(None)
+    client = env.build()
+    assert client.get("/livez").status_code == 200
+    assert client.get("/readyz").status_code == 503
+
+    env.route("7")
+    env.registry.refresh()
+    assert client.get("/readyz").status_code == 200
+
+
 def test_metrics_and_health(env):
     env.route("7", "8")
     env.triton.set("7", 0.1, [0, 0, 0])
@@ -269,3 +280,33 @@ def test_decided_event_is_logged(env, logs):
     env.score()
     decided = [r for r in logs if r["event"] == "scoring.decided"]
     assert decided and decided[0]["extra"]["model_version"] == "7"
+
+
+def test_create_app_rejects_injected_engine_without_registry(env):
+    from scoring.app import create_app
+
+    with pytest.raises(ValueError, match="registry"):
+        create_app(env.settings, engine=object(), registry=None)
+
+
+async def test_lifespan_closes_owned_triton_scorer_on_shutdown(env, monkeypatch):
+    from scoring import app as app_module
+    from scoring.registry import ModelRegistry
+    from scoring.routing import RoutingWatcher
+
+    closed = []
+
+    class FakeOwnedTriton:
+        def __init__(self, url, model):
+            self.url, self.model = url, model
+
+        def close(self):
+            closed.append((self.url, self.model))
+
+    monkeypatch.setattr(app_module, "TritonScorer", FakeOwnedTriton)
+    env.route("7")
+    registry = ModelRegistry(RoutingWatcher(env.routing_path), env.store, env.features, retry_seconds=0.0)
+    app = app_module.create_app(env.settings, registry=registry, features=env.features)
+    async with app.router.lifespan_context(app):
+        assert registry.bundle("7") is not None
+    assert closed == [(env.settings.triton_url, env.settings.triton_model)]

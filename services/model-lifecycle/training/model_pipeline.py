@@ -19,19 +19,18 @@ in the production MLflow registry.
 
 Environment
 -----------
-    conda activate dataEngineer-env
-    pip install catboost optuna   # one-time setup
+    uv sync --extra training
 
 Usage
 -----
     # Full run (~3-4 h with default Optuna budget on 307 K rows)
-    python services/model-lifecycle/training/model_pipeline.py
+    uv run --extra training python services/model-lifecycle/training/model_pipeline.py
 
     # Skip Optuna search — reload cached JSON checkpoints
-    python services/model-lifecycle/training/model_pipeline.py --skip-tuning
+    uv run --extra training python services/model-lifecycle/training/model_pipeline.py --skip-tuning
 
     # Quick smoke test (2 trials each model)
-    python services/model-lifecycle/training/model_pipeline.py --n-trials 2
+    uv run --extra training python services/model-lifecycle/training/model_pipeline.py --n-trials 2
 """
 
 from __future__ import annotations

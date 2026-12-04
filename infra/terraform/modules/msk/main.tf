@@ -232,6 +232,13 @@ resource "aws_msk_cluster" "this" {
       }
     }
   }
+
+  lifecycle {
+    precondition {
+      condition     = length(var.client_subnet_ids) > 0 && var.broker_count % length(var.client_subnet_ids) == 0
+      error_message = "MSK requires broker_count to be a positive multiple of length(client_subnet_ids)."
+    }
+  }
 }
 
 resource "aws_msk_scram_secret_association" "this" {

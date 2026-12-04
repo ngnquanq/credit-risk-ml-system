@@ -10,13 +10,21 @@ from typing import Callable, Optional
 
 from loguru import logger
 
-from core.metrics import SUBMIT_TO_DECISION
+from core.metrics import DECISIONS_TOTAL, SUBMIT_TO_DECISION
 
 from . import fallback
 from .status_log import RecordResult, StatusLogWriter, StatusRow
 
 CREATED_BY = "decision-recorder"
 SCORE_ATTACHED = "score_attached"
+_KNOWN_DECISION_REASONS = frozenset({
+    "score_band",
+    "thin_file",
+    "features_incomplete",
+    "model_unavailable",
+    "scoring_unavailable",
+    "policy_referral",
+})
 # Fields copied from the scoring event into the status row's metadata.
 _DECISION_METADATA = (
     "band", "score", "reasons", "reason_codes", "bands", "model", "model_version",
@@ -92,9 +100,20 @@ class DecisionRecorder:
         if result is RecordResult.ALREADY_DECIDED:
             self.already_decided_count += 1
         elif result is RecordResult.INSERTED:
+            self._observe_decision_metric(status, metadata)
             self._observe_submit_to_decision(sk_id_curr)
         self._log(result, event_id, sk_id_curr, status, metadata, action)
         return result
+
+    @staticmethod
+    def _observe_decision_metric(status: str, metadata: dict) -> None:
+        try:
+            reasons = metadata.get("reasons") or []
+            raw = str(reasons[0]).strip() if reasons else ""
+            reason = raw if raw in _KNOWN_DECISION_REASONS else ("none" if not raw else "other")
+            DECISIONS_TOTAL.labels(status=status, reason=reason).inc()
+        except Exception as exc:
+            logger.warning(f"crs_decisions_total not observed: {type(exc).__name__}")
 
     def _observe_submit_to_decision(self, sk_id_curr: str) -> None:
         """crs_submit_to_decision_seconds: decision time minus submission time, for the SLO. Never blocks a decision."""

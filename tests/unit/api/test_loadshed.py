@@ -21,6 +21,14 @@ def _app(limit: int, gate: asyncio.Event):
     async def health():
         return {"status": "healthy"}
 
+    @app.get("/livez")
+    async def livez():
+        return {"status": "alive"}
+
+    @app.get("/readyz")
+    async def readyz():
+        return {"status": "ready"}
+
     return app
 
 
@@ -31,18 +39,18 @@ async def _run(limit, extra):
         busy = [asyncio.create_task(client.get("/work")) for _ in range(limit)]
         await asyncio.sleep(0.05)
         shed = [await client.get("/work") for _ in range(extra)]
-        health = await client.get("/health")
+        probes = [await client.get(p) for p in ("/health", "/livez", "/readyz")]
         gate.set()
         done = await asyncio.gather(*busy)
         after = await client.get("/work")
-    return shed, health, done, after
+    return shed, probes, done, after
 
 
 def test_requests_above_the_limit_get_429_with_retry_after_and_the_rest_finish():
-    shed, health, done, after = asyncio.run(_run(limit=3, extra=4))
+    shed, probes, done, after = asyncio.run(_run(limit=3, extra=4))
     assert [r.status_code for r in shed] == [429] * 4
     assert all(r.headers["retry-after"] == "1" for r in shed)
-    assert health.status_code == 200
+    assert [r.status_code for r in probes] == [200, 200, 200]
     assert [r.status_code for r in done] == [200] * 3
     assert after.status_code == 200  # the slots are free again
 

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 
-EXEMPT_PATHS = frozenset({"/health", "/metrics"})
+EXEMPT_PATHS = frozenset({"/health", "/livez", "/readyz", "/metrics"})
 RETRY_AFTER_SECONDS = 1
 
 

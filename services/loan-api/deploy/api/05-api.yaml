@@ -103,7 +103,7 @@ spec:
         # Readiness stays strict: a busy pod leaves the Service for a moment and comes back.
         readinessProbe:
           httpGet:
-            path: /health
+            path: /readyz
             port: http
           initialDelaySeconds: 10
           periodSeconds: 5
@@ -112,7 +112,7 @@ spec:
         # Liveness is lenient: a CPU-saturated pod answers slowly, and killing it (exit 137) made things worse at 150/s.
         livenessProbe:
           httpGet:
-            path: /health
+            path: /livez
             port: http
           initialDelaySeconds: 30
           periodSeconds: 20

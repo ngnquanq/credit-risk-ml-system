@@ -123,12 +123,24 @@ def _shadow_section(score_spec: Mapping[str, Any], champion: Sequence[DecisionEv
     actual = bins.score_shares(score_spec, [p[1] for p in pairs])
     value = stability.psi(expected, actual)
     both_band = [(e.band, e.shadow.band) for e in scored if e.shadow.band is not None]
+    bands_order = ("APPROVE", "UNDER_REVIEW", "REJECT")
+    swap_set = {
+        cb: {sb: sum(a == cb and b == sb for a, b in both_band) for sb in bands_order}
+        for cb in bands_order
+    }
+    reject_to_approve = swap_set["REJECT"]["APPROVE"]
+    approve_to_reject = swap_set["APPROVE"]["REJECT"]
     return {
         **section,
         "psi": value,
         "status": stability.status(value),
         "mean_abs_difference": sum(abs(a - b) for a, b in pairs) / len(pairs),
         "band_agreement_rate": _rate(sum(a == b for a, b in both_band), len(both_band)),
+        "swap_set": swap_set,
+        "reject_to_approve": reject_to_approve,
+        "reject_to_approve_rate": _rate(reject_to_approve, len(both_band)),
+        "approve_to_reject": approve_to_reject,
+        "approve_to_reject_rate": _rate(approve_to_reject, len(both_band)),
     }
 
 

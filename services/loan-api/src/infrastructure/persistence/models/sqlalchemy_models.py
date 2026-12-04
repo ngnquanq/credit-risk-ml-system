@@ -163,3 +163,16 @@ class ApplicantIdentity(Base):
     erased_at = Column(DateTime(timezone=True))
     erased_by = Column(String(64))
     created_at = Column(DateTime, server_default=func.current_timestamp(), nullable=False)
+
+
+class ApplicationIdempotency(Base):
+    """24-hour idempotency records for POST /api/v1/applications, scoped per caller (migration 021)."""
+    __tablename__ = "application_idempotency"
+
+    actor_sub = Column(String(64), primary_key=True, nullable=False)
+    idempotency_key = Column(String(128), primary_key=True, nullable=False)
+    request_hash = Column(String(64), nullable=False)
+    public_id = Column(Uuid(as_uuid=False), nullable=False)
+    status = Column(String(50), nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.current_timestamp(), nullable=False)
+    expires_at = Column(DateTime(timezone=True), nullable=False)

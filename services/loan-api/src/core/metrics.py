@@ -21,6 +21,11 @@ SUBMIT_TO_DECISION = Histogram(
     "crs_submit_to_decision_seconds", "Seconds from application submission to its stored automated decision",
     buckets=(1, 2, 5, 10, 15, 30, 60, 120, 300, 900),
 )
+DECISIONS_TOTAL = Counter(
+    "crs_decisions_total",
+    "Recorded automated and fallback decisions by disposition and primary reason",
+    ["status", "reason"],
+)
 
 # (method, path template) -> route name. Anything else is counted under "other".
 ROUTE_NAMES = {
@@ -33,6 +38,8 @@ ROUTE_NAMES = {
     ("POST", "/api/v1/applications/{application_id}/documents"): "document_attach",
     ("POST", "/api/v1/applications/{application_id}/identity:reveal"): "identity_reveal",
     ("GET", "/health"): "health",
+    ("GET", "/livez"): "livez",
+    ("GET", "/readyz"): "readyz",
 }
 
 

@@ -119,3 +119,70 @@ def test_setup_tracing_reads_the_shared_sampling_ratio(monkeypatch):
     monkeypatch.setenv("OTEL_TRACES_SAMPLER_ARG", "0.5")
     setup_module.setup_tracing("x", sampling_rate=0.1)
     assert seen["sampler"].rate == 0.5
+
+
+def test_full_five_hop_application_trace_ignores_foreign_headers_and_links_them(provider, monkeypatch, valid_create_payload):
+    from core.tracing import join_consumer_trace
+
+    monkeypatch.setattr(submit_loan, "tracer", provider.get_tracer("api-service"))
+    http_tracer = provider.get_tracer("fastapi-http")
+    # 1. Intake under an active FastAPI HTTP request span (random trace_id)
+    with http_tracer.start_as_current_span("POST /api/v1/applications") as http_span:
+        http_trace_id = http_span.get_span_context().trace_id
+        _submit(valid_create_payload, "100099")
+
+    # 2. Bureau consumer receiving a foreign Debezium/Kafka traceparent
+    foreign_cdc = "00-" + "11" * 16 + "-" + "22" * 8 + "-01"
+    c_ctx, c_links = join_consumer_trace({"traceparent": foreign_cdc}, "100099")
+    with provider.get_tracer("external-bureau-service").start_as_current_span(
+        "external_bureau_process", context=c_ctx, links=c_links
+    ):
+        pass
+
+    # 3. Feast readiness coordinator span
+    with provider.get_tracer("feast-materializer").start_as_current_span(
+        "feast.feature_ready", context=application_context("100099")
+    ):
+        pass
+
+    # 4. Scoring service span with Knative broker traceparent
+    knative_tp = "00-" + "33" * 16 + "-" + "44" * 8 + "-01"
+    s_ctx, s_links = join_application_trace("100099", {"traceparent": knative_tp})
+    with provider.get_tracer("scoring").start_as_current_span("scoring.inference", context=s_ctx, links=s_links):
+        pass
+
+    # 5. Decision recorder span
+    msg = Msg({"sk_id_curr": "100099", "status": "approved", "event_id": "e99"})
+    r_ctx, r_links = recorder_entry.recorder_trace_context(msg)
+    with provider.get_tracer("decision-recorder").start_as_current_span(
+        "decision-recorder.process", context=r_ctx, links=r_links
+    ):
+        pass
+
+    spans = {s.name: s for s in provider.exporter.get_finished_spans()}
+    app_spans = [
+        spans[name]
+        for name in (
+            "application.submit",
+            "external_bureau_process",
+            "feast.feature_ready",
+            "scoring.inference",
+            "decision-recorder.process",
+        )
+    ]
+    expected_tid = application_trace_id("100099")
+    assert {s.context.trace_id for s in app_spans} == {expected_tid}
+    assert spans["application.submit"].links[0].context.trace_id == http_trace_id
+    assert format(spans["external_bureau_process"].links[0].context.trace_id, "032x") == "11" * 16
+    assert format(spans["scoring.inference"].links[0].context.trace_id, "032x") == "33" * 16
+
+
+def test_setup_tracing_skips_otlp_exporter_when_sdk_disabled(monkeypatch):
+    from core.tracing import setup as setup_module
+
+    called = []
+    monkeypatch.setattr(setup_module.trace, "set_tracer_provider", lambda p: None)
+    monkeypatch.setattr(setup_module, "OTLPSpanExporter", lambda **kw: called.append(kw))
+    monkeypatch.setenv("OTEL_SDK_DISABLED", "true")
+    setup_module.setup_tracing("api-service")
+    assert called == []

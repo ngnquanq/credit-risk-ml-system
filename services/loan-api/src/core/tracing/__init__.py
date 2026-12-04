@@ -7,6 +7,7 @@ from .context import (
     create_deterministic_trace_context,
     extract_or_create_trace_context,
     inject_trace_context,
+    join_consumer_trace,
 )
 
 __all__ = [
@@ -14,4 +15,5 @@ __all__ = [
     "create_deterministic_trace_context",
     "extract_or_create_trace_context",
     "inject_trace_context",
+    "join_consumer_trace",
 ]

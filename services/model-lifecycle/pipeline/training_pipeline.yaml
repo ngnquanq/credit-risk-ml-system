@@ -332,13 +332,15 @@ deploymentSpec:
           \    import platform\n    from pathlib import Path\n    import yaml\n  \
           \  import numpy as np\n    import pandas as pd\n    from sklearn.model_selection\
           \ import train_test_split\n    from sklearn.pipeline import Pipeline\n \
-          \   from sklearn.metrics import roc_auc_score, precision_score, recall_score\n\
-          \    from xgboost import XGBClassifier\n    import mlflow\n    import mlflow.sklearn\n\
-          \    import feature_preprocessing\n    import preprocessing\n    from feature_preprocessing\
-          \ import build_preprocessor, load_feature_set, select_training_data\n  \
-          \  from serving_export import export_serving_artifacts\n    from lineage\
-          \ import stage_frame\n    import sklearn\n    import xgboost\n\n    def\
-          \ bootstrap_evaluate(y_true, y_proba, n_bootstrap, ci_level, threshold):\n\
+          \   from sklearn.metrics import average_precision_score, brier_score_loss,\
+          \ roc_auc_score, precision_score, recall_score\n    from xgboost import\
+          \ XGBClassifier\n    import mlflow\n    import mlflow.sklearn\n    import\
+          \ feature_preprocessing\n    import preprocessing\n    from feature_catalog.catalog\
+          \ import Catalog, load_set_status\n    from feature_preprocessing import\
+          \ build_preprocessor, ece_score, load_feature_set, select_training_data\n\
+          \    from serving_export import export_serving_artifacts\n    from lineage\
+          \ import stage_frame, stage_holdout\n    import sklearn\n    import xgboost\n\
+          \n    def bootstrap_evaluate(y_true, y_proba, n_bootstrap, ci_level, threshold):\n\
           \        \"\"\"Compute metrics with bootstrap confidence intervals.\n\n\
           \        Resamples the test set predictions with replacement ``n_bootstrap``\n\
           \        times and computes AUC, accuracy, precision, and recall on each\n\
@@ -383,9 +385,14 @@ deploymentSpec:
           \   if payload_digest.hexdigest() != expected_sha256:\n            raise\
           \ ValueError(\"fetched training payload SHA256 does not match retraining_source.snapshot_sha256\"\
           )\n    feature_set = load_feature_set(cfg.get(\"feature_set_version\"))\n\
-          \    features = feature_set.columns\n    cat_cols = feature_set.group(\"\
+          \    set_status = load_set_status(feature_set.version)\n    catalog_check\
+          \ = Catalog.load().check_set(feature_set.columns, set_status)\n    if not\
+          \ catalog_check.ok:\n        raise ValueError(\n            f\"Feature set\
+          \ {feature_set.version} ({set_status}) fails the catalog check: \"\n   \
+          \         f\"unresolved={list(catalog_check.unresolved)} protected={list(catalog_check.protected_used)}\"\
+          \n        )\n    features = feature_set.columns\n    cat_cols = feature_set.group(\"\
           cat\")\n    num_cols = [column for column in features if column not in cat_cols]\n\
-          \    X, y = select_training_data(pd.read_csv(data.path, low_memory=False),\
+          \    raw_df = pd.read_csv(data.path, low_memory=False)\n    X, y = select_training_data(raw_df,\
           \ feature_set)\n    X_train, X_test, y_train, y_test = train_test_split(\n\
           \        X, y, test_size=0.2, random_state=42, stratify=y\n    )\n    pre\
           \ = build_preprocessor(feature_set=feature_set)\n\n    base = cfg.get(\"\
@@ -413,32 +420,36 @@ deploymentSpec:
           \        lineage_frame = X_train.copy()\n        lineage_frame[\"TARGET\"\
           ] = y_train.to_numpy()\n        lineage_root = Path(tempfile.mkdtemp(prefix=\"\
           crq-lineage-\"))\n        lineage = stage_frame(lineage_frame, lineage_root)\n\
-          \        lineage.update({\n            \"code\": {\"git_commit\": os.environ.get(\"\
-          GIT_COMMIT\", \"unknown\"),\n                     \"image_digest\": os.environ.get(\"\
-          IMAGE_DIGEST\", \"unknown\"),\n                     \"seed\": 42,\n    \
-          \                 \"libraries\": {\"python\": platform.python_version(),\
-          \ \"pandas\": pd.__version__,\n                                   \"scikit_learn\"\
-          : sklearn.__version__, \"xgboost\": xgboost.__version__}},\n           \
-          \ \"transform\": {\"feature_set_version\": feature_set.version,\n      \
-          \                    \"feature_set_sha256\": feature_set.digest,\n     \
-          \                     \"dbt_git_sha\": os.environ.get(\"DBT_GIT_SHA\"),\n\
-          \                          \"dbt_run_id\": os.environ.get(\"DBT_RUN_ID\"\
-          )},\n            \"dataset\": {**lineage[\"dataset\"], \"event_time\": {\"\
-          from\": None, \"to\": None},\n                        \"system_cutoff\"\
+          \        holdout_frame = X_test.copy()\n        holdout_frame[\"TARGET\"\
+          ] = y_test.to_numpy()\n        lineage[\"holdout\"] = stage_holdout(holdout_frame,\
+          \ lineage_root)\n        lineage.update({\n            \"code\": {\"git_commit\"\
+          : os.environ.get(\"GIT_COMMIT\", \"unknown\"),\n                     \"\
+          image_digest\": os.environ.get(\"IMAGE_DIGEST\", \"unknown\"),\n       \
+          \              \"seed\": 42,\n                     \"libraries\": {\"python\"\
+          : platform.python_version(), \"pandas\": pd.__version__,\n             \
+          \                      \"scikit_learn\": sklearn.__version__, \"xgboost\"\
+          : xgboost.__version__}},\n            \"transform\": {\"feature_set_version\"\
+          : feature_set.version,\n                          \"feature_set_sha256\"\
+          : feature_set.digest,\n                          \"dbt_git_sha\": os.environ.get(\"\
+          DBT_GIT_SHA\"),\n                          \"dbt_run_id\": os.environ.get(\"\
+          DBT_RUN_ID\")},\n            \"dataset\": {**lineage[\"dataset\"], \"event_time\"\
+          : {\"from\": None, \"to\": None},\n                        \"system_cutoff\"\
           : os.environ.get(\"DATA_SYSTEM_CUTOFF\"),\n                        \"source_tables\"\
           : [], \"mutable_sources\": [], \"query_sha256\": None,\n               \
           \         \"source_file_sha256\": __import__(\"hashlib\").sha256(Path(data.path).read_bytes()).hexdigest()},\n\
           \        })\n        mlflow.log_dict(lineage, \"lineage.json\")\n      \
           \  mlflow.log_artifact(str(lineage_root / \"profile.json\"), artifact_path=\"\
           lineage\")\n        mlflow.log_artifact(str(lineage_root / \"training.parquet\"\
-          ), artifact_path=\"staging\")\n        mlflow.set_tags({\n            \"\
-          dataset_digest\": lineage[\"dataset\"][\"digest\"],\n            \"git_commit\"\
-          : lineage[\"code\"][\"git_commit\"],\n            \"feature_set_sha256\"\
-          : feature_set.digest,\n            \"dbt_run_id\": lineage[\"transform\"\
-          ][\"dbt_run_id\"] or \"unknown\",\n            \"data_cutoff\": lineage[\"\
-          dataset\"][\"system_cutoff\"] or \"unknown\",\n        })\n        shutil.rmtree(lineage_root,\
-          \ ignore_errors=True)\n        mlflow.log_params(base)\n        mlflow.log_params({\n\
-          \            \"n_bootstrap\": n_bootstrap,\n            \"ci_level\": ci_level,\n\
+          ), artifact_path=\"staging\")\n        mlflow.log_artifact(str(lineage_root\
+          \ / \"holdout.parquet\"), artifact_path=\"staging\")\n        mlflow.set_tags({\n\
+          \            \"dataset_digest\": lineage[\"dataset\"][\"digest\"],\n   \
+          \         \"git_commit\": lineage[\"code\"][\"git_commit\"],\n         \
+          \   \"feature_set_sha256\": feature_set.digest,\n            \"dbt_run_id\"\
+          : lineage[\"transform\"][\"dbt_run_id\"] or \"unknown\",\n            \"\
+          data_cutoff\": lineage[\"dataset\"][\"system_cutoff\"] or \"unknown\",\n\
+          \        })\n        shutil.rmtree(lineage_root, ignore_errors=True)\n \
+          \       mlflow.log_params(base)\n        mlflow.log_params({\n         \
+          \   \"n_bootstrap\": n_bootstrap,\n            \"ci_level\": ci_level,\n\
           \            \"decision_threshold\": decision_threshold,\n        })\n\n\
           \        # Point estimates\n        mlflow.log_metric(\"auc\", auc)\n  \
           \      mlflow.log_metric(\"accuracy\", accuracy)\n\n        # Bootstrap\
@@ -448,14 +459,37 @@ deploymentSpec:
           \            mlflow.log_metric(f\"{metric_name}_ci_lower\", stats[\"lower\"\
           ])\n            mlflow.log_metric(f\"{metric_name}_ci_upper\", stats[\"\
           upper\"])\n\n        # Validation report; the model version tag validation.approved\
-          \ stays a human step.\n        from validation import report as validation_report\n\
-          \        validation_report.log_to_mlflow(mlflow, validation_report.build_report(y_test.to_numpy(),\
-          \ proba))\n\n        input_example = X_train.iloc[:1]\n        mlflow.sklearn.log_model(\n\
-          \            sk_model=pipe,\n            artifact_path=\"model\",\n    \
-          \        input_example=input_example,\n            # Ship the catalog with\
-          \ the module so load_feature_set() works wherever the model is loaded.\n\
-          \            code_paths=[\n                feature_preprocessing.__file__,\n\
-          \                os.path.join(os.path.dirname(feature_preprocessing.__file__),\
+          \ stays a human step.\n        y_np = y_test.to_numpy()\n        aucpr =\
+          \ float(average_precision_score(y_np, proba))\n        brier = float(brier_score_loss(y_np,\
+          \ proba))\n        ece = float(ece_score(y_np, proba))\n        mlflow.log_metric(\"\
+          aucpr\", aucpr)\n        mlflow.log_metric(\"brier\", brier)\n        mlflow.log_metric(\"\
+          ece\", ece)\n\n        from validation import fairness as fairness_validation\n\
+          \        from validation import model_checks\n        from validation import\
+          \ report as validation_report\n        validation_report.log_to_mlflow(mlflow,\
+          \ validation_report.build_report(y_np, proba))\n        checks = model_checks.run(lambda\
+          \ frame: pipe.predict_proba(frame)[:, 1], X_test, y_np, proba)\n       \
+          \ model_checks.log_to_mlflow(mlflow, checks)\n\n        audit_cols = [c\
+          \ for c in (\"CODE_GENDER\",) if c in raw_df.columns]\n        audit_test\
+          \ = raw_df.loc[X_test.index, audit_cols] if audit_cols else None\n     \
+          \   fairness_report = fairness_validation.evaluate_fairness(y_np, proba,\
+          \ X_test, audit_df=audit_test)\n        protected_defs = [name for name,\
+          \ feat in Catalog.load().features.items() if feat.protected]\n        model_card_md\
+          \ = fairness_validation.render_model_card(\n            model_name=register_name,\n\
+          \            model_type=\"xgboost\",\n            feature_set_version=feature_set.version,\n\
+          \            feature_set_sha256=feature_set.digest,\n            n_features=len(features),\n\
+          \            protected_excluded=protected_defs,\n            dataset_digest=lineage[\"\
+          dataset\"][\"digest\"],\n            train_rows=len(X_train),\n        \
+          \    holdout_rows=len(X_test),\n            metrics_summary={\"auc\": auc,\
+          \ \"aucpr\": aucpr, \"brier\": brier, \"ece\": ece},\n            fairness_report=fairness_report,\n\
+          \            git_commit=lineage[\"code\"][\"git_commit\"],\n        )\n\
+          \        threshold_policy_md = fairness_validation.render_threshold_policy(y_np,\
+          \ proba, eval_threshold=decision_threshold)\n        fairness_validation.log_to_mlflow(mlflow,\
+          \ fairness_report, model_card_md, threshold_policy_md)\n\n        input_example\
+          \ = X_train.iloc[:1]\n        mlflow.sklearn.log_model(\n            sk_model=pipe,\n\
+          \            artifact_path=\"model\",\n            input_example=input_example,\n\
+          \            # Ship the catalog with the module so load_feature_set() works\
+          \ wherever the model is loaded.\n            code_paths=[\n            \
+          \    feature_preprocessing.__file__,\n                os.path.join(os.path.dirname(feature_preprocessing.__file__),\
           \ \"feature_catalog\"),\n                os.path.dirname(preprocessing.__file__),\n\
           \            ],\n            registered_model_name=register_name,\n    \
           \    )\n        mlflow.log_dict(feature_set.manifest(), \"model/feature_set.json\"\
@@ -471,40 +505,48 @@ deploymentSpec:
           ,\n            },\n            \"training_date\": pd.Timestamp.now().isoformat(),\n\
           \        }\n        # Run-root copy is what the current scoring service\
           \ and Bento builder read; the copy under\n        # serving/ travels with\
-          \ the bundle that replaces them.\n        with open(\"feast_metadata.yaml\"\
-          , \"w\") as f:\n            yaml.dump(feast_metadata, f, default_flow_style=False)\n\
-          \        mlflow.log_artifact(\"feast_metadata.yaml\")\n        with tempfile.TemporaryDirectory()\
+          \ the bundle that replaces them.\n        # A pipeline pod runs as a non-root\
+          \ user with a read-only working directory: write under a temp directory.\n\
+          \        meta_dir = tempfile.mkdtemp()\n        feast_metadata_file = os.path.join(meta_dir,\
+          \ \"feast_metadata.yaml\")\n        with open(feast_metadata_file, \"w\"\
+          ) as f:\n            yaml.dump(feast_metadata, f, default_flow_style=False)\n\
+          \        mlflow.log_artifact(feast_metadata_file)\n        with tempfile.TemporaryDirectory()\
           \ as workdir:\n            bundle = os.path.join(workdir, \"serving\")\n\
           \            manifest = export_serving_artifacts(\n                pipe,\
           \ X_test, bundle,\n                feature_set_sha256=feature_set.digest,\n\
-          \                feast_metadata_path=\"feast_metadata.yaml\",\n        \
-          \        reference_frame=X_train,\n            )\n            mlflow.log_artifacts(bundle,\
+          \                feast_metadata_path=feast_metadata_file,\n            \
+          \    reference_frame=X_train,\n            )\n            mlflow.log_artifacts(bundle,\
           \ artifact_path=\"serving\")\n        print(f\"Logged serving bundle ({manifest['n_features']}\
           \ features, {manifest['golden_rows']} golden rows)\")\n\n        # Log bootstrap\
           \ summary as artifact for detailed review\n        boot_summary = {\n  \
           \          \"n_bootstrap\": n_bootstrap,\n            \"ci_level\": ci_level,\n\
           \            \"decision_threshold\": decision_threshold,\n            \"\
-          metrics\": boot,\n        }\n        with open(\"bootstrap_metrics.yaml\"\
-          , \"w\") as f:\n            yaml.dump(boot_summary, f, default_flow_style=False)\n\
-          \        mlflow.log_artifact(\"bootstrap_metrics.yaml\")\n\n        print(f\"\
-          Logged feast_metadata.yaml with {len(features)} features\")\n        print(f\"\
+          metrics\": boot,\n        }\n        bootstrap_file = os.path.join(meta_dir,\
+          \ \"bootstrap_metrics.yaml\")\n        with open(bootstrap_file, \"w\")\
+          \ as f:\n            yaml.dump(boot_summary, f, default_flow_style=False)\n\
+          \        mlflow.log_artifact(bootstrap_file)\n\n        print(f\"Logged\
+          \ feast_metadata.yaml with {len(features)} features\")\n        print(f\"\
           Logged bootstrap_metrics.yaml ({n_bootstrap} iterations, {ci_level*100:.0f}%\
-          \ CI)\")\n\n        if alias:\n            client = mlflow.tracking.MlflowClient()\n\
-          \            version = next(\n                (v.version for v in client.search_model_versions(f\"\
-          name='{register_name}'\")\n                 if v.run_id == run.info.run_id),\n\
-          \                None,\n            )\n            if version is None:\n\
-          \                raise RuntimeError(f\"No registered version found for run\
-          \ {run.info.run_id}\")\n            for tag, value in {\n              \
-          \  \"dataset_digest\": lineage[\"dataset\"][\"digest\"],\n             \
-          \   \"git_commit\": lineage[\"code\"][\"git_commit\"],\n               \
-          \ \"feature_set_sha256\": feature_set.digest,\n                \"dbt_run_id\"\
-          : lineage[\"transform\"][\"dbt_run_id\"] or \"unknown\",\n             \
-          \   \"data_cutoff\": lineage[\"dataset\"][\"system_cutoff\"] or \"unknown\"\
-          ,\n            }.items():\n                client.set_model_version_tag(register_name,\
-          \ str(version), tag, str(value))\n            client.set_registered_model_alias(register_name,\
-          \ alias, version)\n            print(f\"Set alias '{alias}' -> version {version}\"\
-          )\n        else:\n            print(\"No alias set: model registered but\
-          \ not promoted\")\n        return run.info.run_id\n\n"
+          \ CI)\")\n\n        client = mlflow.tracking.MlflowClient()\n        version\
+          \ = next(\n            (v.version for v in client.search_model_versions(f\"\
+          name='{register_name}'\")\n             if v.run_id == run.info.run_id),\n\
+          \            None,\n        )\n        if version is None:\n           \
+          \ if alias:\n                raise RuntimeError(f\"No registered version\
+          \ found for run {run.info.run_id}\")\n        else:\n            version_tags\
+          \ = {\n                \"dataset_digest\": lineage[\"dataset\"][\"digest\"\
+          ],\n                \"git_commit\": lineage[\"code\"][\"git_commit\"],\n\
+          \                \"feature_set_sha256\": feature_set.digest,\n         \
+          \       \"dbt_run_id\": lineage[\"transform\"][\"dbt_run_id\"] or \"unknown\"\
+          ,\n                \"data_cutoff\": lineage[\"dataset\"][\"system_cutoff\"\
+          ] or \"unknown\",\n                model_checks.TAG: \"passed\" if checks[\"\
+          passed\"] else \"failed\",\n                **fairness_validation.tags_for_version(fairness_report),\n\
+          \            }\n            for tag, value in version_tags.items():\n  \
+          \              client.set_model_version_tag(register_name, str(version),\
+          \ tag, str(value))\n            if alias:\n                client.set_registered_model_alias(register_name,\
+          \ alias, version)\n                print(f\"Set alias '{alias}' -> version\
+          \ {version}\")\n            else:\n                print(f\"No alias set:\
+          \ model version {version} registered with governed lineage & fairness tags\"\
+          )\n        return run.info.run_id\n\n"
         image: credit-risk-kfp-trainer:dev
 pipelineInfo:
   name: credit-risk-training-pipeline

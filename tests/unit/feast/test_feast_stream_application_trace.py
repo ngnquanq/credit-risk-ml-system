@@ -20,7 +20,8 @@ import readiness_trace  # noqa: E402
 
 
 @pytest.fixture
-def exporter():
+def exporter(monkeypatch):
+    monkeypatch.setenv("OTEL_SDK_DISABLED", "false")
     exporter = InMemorySpanExporter()
     provider = TracerProvider(sampler=ALWAYS_ON)
     provider.add_span_processor(SimpleSpanProcessor(exporter))

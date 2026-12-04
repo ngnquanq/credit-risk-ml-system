@@ -26,7 +26,7 @@ variable "create_secret_containers" {
 }
 variable "azs" {
   type    = list(string)
-  default = ["us-east-1a", "us-east-1b"]
+  default = ["us-east-1a", "us-east-1b", "us-east-1c"]
 }
 variable "vpc_cidr" {
   type    = string

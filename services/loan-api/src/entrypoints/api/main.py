@@ -9,6 +9,8 @@ carry masked values, and the unmasked ones only come from ``identity:reveal`` wi
 """
 
 import asyncio
+import hashlib
+import json
 import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
@@ -25,7 +27,7 @@ from core.errors import RETRY_AFTER_SECONDS, is_data_rejected, is_dependency_una
 from core.log_setup import setup_logging
 from core.tracing import setup_tracing
 from decisions.reasons import applicant_reasons
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, status
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from identity import mask_citizen_id
@@ -34,6 +36,9 @@ from infrastructure.persistence.models import (
     ApplicationSubmission,
     HealthResponse,
     LoanApplicationResponse,
+)
+from infrastructure.persistence.models.sqlalchemy_models import (
+    ApplicationIdempotency as DbApplicationIdempotency,
 )
 from infrastructure.persistence.models.sqlalchemy_models import (
     ApplicationStatusLog as DbApplicationStatusLog,
@@ -114,7 +119,7 @@ app.add_middleware(
     # Portals call the API from their server (BFF, ADR-0012); browsers never send credentials here.
     allow_credentials=False,
     allow_methods=["GET", "POST"],
-    allow_headers=["Content-Type", "Authorization", "Accept-Language"],
+    allow_headers=["Content-Type", "Authorization", "Accept-Language", "Idempotency-Key"],
 )
 
 # Auto-instrument FastAPI with tracing
@@ -166,6 +171,7 @@ async def prometheus_metrics() -> Response:
 
 NOT_FOUND = "Application not found"
 NO_STORE = {"Cache-Control": "no-store"}
+IDEMPOTENCY_TTL = timedelta(hours=24)
 
 
 class PreSignedURLRequest(BaseModel):
@@ -185,7 +191,59 @@ class SubmissionResponse(BaseModel):
     status: str
 
 
-# Health check endpoint
+def _utc_aware(dt: datetime) -> datetime:
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+
+
+def _idempotency_request_hash(actor_sub: str, key: str, submission: ApplicationSubmission) -> str:
+    canonical = json.dumps(
+        {"actor_sub": actor_sub, "key": key, "payload": submission.model_dump(mode="json")},
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+    )
+    return hashlib.sha256(canonical.encode()).hexdigest()
+
+
+async def _lookup_idempotency(
+    db: AsyncSession, actor_sub: str, key: str, req_hash: str, now: datetime
+) -> Optional[SubmissionResponse]:
+    row = (
+        await db.execute(
+            select(DbApplicationIdempotency).where(
+                DbApplicationIdempotency.actor_sub == actor_sub,
+                DbApplicationIdempotency.idempotency_key == key,
+            ).with_for_update()
+        )
+    ).scalar_one_or_none()
+    if row is None:
+        return None
+    if _utc_aware(row.expires_at) <= now:
+        await db.delete(row)
+        await db.flush()
+        return None
+    if row.request_hash != req_hash:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Idempotency-Key was already used with a different request payload",
+        )
+    return SubmissionResponse(id=str(row.public_id), status=row.status)
+
+
+# Health check endpoints
+@app.get("/livez", include_in_schema=False)
+def liveness() -> dict[str, str]:
+    return {"status": "alive"}
+
+
+@app.get("/readyz", response_model=HealthResponse, include_in_schema=False)
+async def readiness(response: Response, db: AsyncSession = Depends(get_db)):
+    health = await health_check(db)
+    if health.status != "healthy":
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    return health
+
+
 @app.get("/health", response_model=HealthResponse, tags=["Health"])
 async def health_check(db: AsyncSession = Depends(get_db)):
     """Health check endpoint."""
@@ -297,10 +355,24 @@ async def get_presigned_url(
 # ---------------------------------------------------------------------------
 # Applications
 # ---------------------------------------------------------------------------
-@app.post("/api/v1/applications", response_model=SubmissionResponse, status_code=status.HTTP_201_CREATED,
-          tags=["Applications"])
+@app.post(
+    "/api/v1/applications",
+    response_model=SubmissionResponse,
+    status_code=status.HTTP_201_CREATED,
+    tags=["Applications"],
+    responses={
+        200: {
+            "model": SubmissionResponse,
+            "description": "Replayed the original response for this caller and Idempotency-Key",
+            "headers": {"Idempotency-Replayed": {"schema": {"type": "string", "enum": ["true"]}}},
+        },
+        409: {"description": "The key was reused with a different payload or the customer already has an application"},
+    },
+)
 async def create_loan_application(
     submission: ApplicationSubmission,
+    response: Response,
+    idempotency_key: Optional[str] = Header(default=None, alias="Idempotency-Key", max_length=128),
     workflow: SubmitLoanWorkflow = Depends(get_submit_loan_workflow),
     principal: Principal = Depends(get_principal),
     db: AsyncSession = Depends(get_db),
@@ -309,11 +381,31 @@ async def create_loan_application(
     uploads: DocumentUploads = Depends(get_document_uploads),
 ):
     """Create a loan application. Ownership comes from the verified caller, never from the body."""
+    idem_key: Optional[str] = None
+    if idempotency_key is not None:
+        idem_key = idempotency_key.strip()
+        if not idem_key:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Idempotency-Key header must not be empty",
+            )
+
     public_id = str(uuid.uuid4())
     resource = _new_application_resource(principal, public_id)
     await require_action(principal, Action.SUBMIT_APPLICATION, resource, audit,
                    {"channel": resource.channel, "branch_id": resource.branch_id,
                     "consent": submission.bureau_consent, "documents": sorted(submission.document_ids or {})})
+
+    now = datetime.now(timezone.utc)
+    req_hash: Optional[str] = None
+    if idem_key is not None:
+        req_hash = _idempotency_request_hash(principal.sub, idem_key, submission)
+        replayed = await _lookup_idempotency(db, principal.sub, idem_key, req_hash, now)
+        if replayed is not None:
+            response.status_code = status.HTTP_200_OK
+            response.headers["Idempotency-Replayed"] = "true"
+            return replayed
+
     await uploads.validate(
         submission.document_ids, require_identity=resource.channel == "self"
     )
@@ -321,6 +413,12 @@ async def create_loan_application(
     applicant = submission.applicant
     customer_ref = await identities.resolve_or_create(applicant.full_name, applicant.citizen_id, applicant.phone)
     if (await db.execute(select(DbLoanApplication.sk_id_curr).where(DbLoanApplication.sk_id_curr == customer_ref))).first():
+        if idem_key is not None and req_hash is not None:
+            replayed = await _lookup_idempotency(db, principal.sub, idem_key, req_hash, now)
+            if replayed is not None:
+                response.status_code = status.HTTP_200_OK
+                response.headers["Idempotency-Replayed"] = "true"
+                return replayed
         # One open application per customer (inherited from the data model; ADR-0014).
         raise HTTPException(status_code=status.HTTP_409_CONFLICT,
                             detail="This customer already has an application; please contact the branch")
@@ -337,12 +435,32 @@ async def create_loan_application(
 
         data = submission.model_dump(exclude={"applicant"})
         output = await workflow.execute(SubmitLoanInput(sk_id_curr=customer_ref, **data), ownership)
+        if idem_key is not None and req_hash is not None:
+            db.add(
+                DbApplicationIdempotency(
+                    actor_sub=principal.sub,
+                    idempotency_key=idem_key,
+                    request_hash=req_hash,
+                    public_id=public_id,
+                    status=output.status,
+                    created_at=now,
+                    expires_at=now + IDEMPOTENCY_TTL,
+                )
+            )
+        await db.commit()
     except Exception as e:
+        await db.rollback()
         if is_dependency_unavailable(e):
             logger.warning(f"Could not store loan application {public_id}: {type(e).__name__}")
             raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Service temporarily unavailable",
                                 headers={"Retry-After": str(RETRY_AFTER_SECONDS)}) from e
         if is_unique_violation(e):
+            if idem_key is not None and req_hash is not None:
+                replayed = await _lookup_idempotency(db, principal.sub, idem_key, req_hash, now)
+                if replayed is not None:
+                    response.status_code = status.HTTP_200_OK
+                    response.headers["Idempotency-Replayed"] = "true"
+                    return replayed
             raise HTTPException(status_code=status.HTTP_409_CONFLICT,
                                 detail="This customer already has an application; please contact the branch") from e
         if is_data_rejected(e):

@@ -4,7 +4,9 @@
                         Sequence fed from hc.feature_ready; the reply goes to hc.scoring. Accepts plain JSON
                         or a CloudEvent and answers with ``ce-*`` headers.
 - POST /v1/score        score raw model inputs sent in the request
-- GET  /healthz         liveness and readiness; reports the routed versions
+- GET  /healthz         reports the routed versions
+- GET  /livez           process liveness
+- GET  /readyz          champion bundle readiness
 - GET  /metrics         Prometheus metrics
 
 Run: ``uvicorn --factory scoring.app:build_app --host 0.0.0.0 --port 8080``.
@@ -13,7 +15,7 @@ Run: ``uvicorn --factory scoring.app:build_app --host 0.0.0.0 --port 8080``.
 from __future__ import annotations
 
 import asyncio
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from datetime import datetime, timezone
 import json
 import os
@@ -77,6 +79,7 @@ def create_app(
     """Build the app. With no arguments it wires the real Feast, S3 and Triton clients (all created lazily)."""
     settings = settings or ScoringSettings()
     policy = build_policy(settings)
+    owned_triton = None
     if engine is None:
         features = features or FeastFeatureSource(settings)
         if registry is None:
@@ -91,9 +94,11 @@ def create_app(
             registry = ModelRegistry(
                 RoutingWatcher(settings.routing_path), store, features, retry_seconds=settings.bundle_retry_seconds
             )
-        triton = triton or TritonScorer(settings.triton_url, settings.triton_model)
+        if triton is None:
+            owned_triton = triton = TritonScorer(settings.triton_url, settings.triton_model)
         engine = ScoringEngine(settings=settings, policy=policy, registry=registry, triton=triton, features=features)
-    assert registry is not None
+    if registry is None:
+        raise ValueError("A model registry is required with an injected scoring engine")
 
     async def _watch() -> None:
         while True:
@@ -119,8 +124,23 @@ def create_app(
             yield
         finally:
             task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
+            if owned_triton is not None:
+                await asyncio.to_thread(owned_triton.close)
 
     app = FastAPI(title="Credit Risk Scoring", lifespan=lifespan)
+
+    @app.get("/livez")
+    def liveness() -> dict[str, str]:
+        return {"status": "alive"}
+
+    @app.get("/readyz")
+    def readiness(response: Response) -> dict[str, str]:
+        if registry.bundle(registry.routing.champion) is None:
+            response.status_code = 503
+            return {"status": "unavailable"}
+        return {"status": "ready"}
 
     @app.get("/healthz")
     def health() -> dict:

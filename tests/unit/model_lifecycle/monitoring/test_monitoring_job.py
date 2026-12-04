@@ -76,6 +76,46 @@ def test_shadow_psi_and_agreement():
     assert run_report(make_events(scores))["shadow"]["status"] == "no_shadow"
 
 
+def test_shadow_swap_set_matrix_and_prometheus_exposition():
+    raw = []
+    # 60 APPROVE->APPROVE, 25 REJECT->APPROVE (high-risk swap), 15 APPROVE->REJECT, 20 UNDER_REVIEW->UNDER_REVIEW = 120 paired
+    specs = [
+        ("APPROVE", 0.10, "APPROVE", 0.12, 60),
+        ("REJECT", 0.45, "APPROVE", 0.18, 25),
+        ("APPROVE", 0.15, "REJECT", 0.42, 15),
+        ("UNDER_REVIEW", 0.30, "UNDER_REVIEW", 0.31, 20),
+    ]
+    idx = 0
+    for c_band, c_prob, s_band, s_prob, count in specs:
+        for _ in range(count):
+            raw.append({
+                "event_id": f"sw-{idx}",
+                "sk_id_curr": str(idx),
+                "band": c_band,
+                "probability": c_prob,
+                "model_version": "7",
+                "status": {"APPROVE": "approved", "REJECT": "rejected", "UNDER_REVIEW": "manual_review"}[c_band],
+                "reasons": ["score_band"],
+                "shadow": {"version": "8", "probability": s_prob, "band": s_band},
+            })
+            idx += 1
+    rep_out = run_report(raw)
+    sh = rep_out["shadow"]
+    assert sh["compared"] == 120
+    assert sh["band_agreement_rate"] == pytest.approx(80 / 120)
+    assert sh["reject_to_approve"] == 25
+    assert sh["reject_to_approve_rate"] == pytest.approx(25 / 120)
+    assert sh["approve_to_reject"] == 15
+    assert sh["approve_to_reject_rate"] == pytest.approx(15 / 120)
+    assert sh["swap_set"]["REJECT"]["APPROVE"] == 25
+    assert sh["swap_set"]["APPROVE"]["REJECT"] == 15
+    assert sh["swap_set"]["UNDER_REVIEW"]["UNDER_REVIEW"] == 20
+
+    text = prometheus.render(rep_out)
+    assert 'model_monitoring_shadow_swap_events{model_version="7",champion_band="REJECT",shadow_band="APPROVE"} 25' in text
+    assert 'model_monitoring_shadow_swap_events{model_version="7",champion_band="APPROVE",shadow_band="REJECT"} 15' in text
+
+
 def live_inputs(n, shift_amt=1.0, missing_age=0.05):
     frame = pd.DataFrame({
         "SK_ID_CURR": [str(i) for i in range(n)],

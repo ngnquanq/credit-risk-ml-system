@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import math
+from threading import Lock
 from typing import Any, Optional, Protocol
 
 import numpy as np
@@ -39,13 +40,21 @@ class TritonScorer:
         self._model = model
         self._url = url
         self._client = client
+        self._client_lock = Lock()
 
     def _get_client(self) -> Any:
-        if self._client is None:
-            import tritonclient.grpc as grpcclient
+        with self._client_lock:
+            if self._client is None:
+                import tritonclient.grpc as grpcclient
 
-            self._client = grpcclient.InferenceServerClient(url=self._url)
-        return self._client
+                self._client = grpcclient.InferenceServerClient(url=self._url)
+            return self._client
+
+    def close(self) -> None:
+        with self._client_lock:
+            if self._client is not None:
+                self._client.close()
+                self._client = None
 
     def infer(self, version: str, matrix: np.ndarray, timeout_s: float, want_shap: bool = True) -> TritonResult:
         import tritonclient.grpc as grpcclient
@@ -66,7 +75,7 @@ class TritonScorer:
             )
         except Exception as exc:  # grpc deadline, connection refused, model not loaded...
             text = str(exc)
-            cause = "timeout" if "Deadline" in text or "timed out" in text.lower() else "triton_error"
+            cause = "timeout" if "deadline" in text.lower() or "timed out" in text.lower() else "triton_error"
             raise TritonError(cause, text[:200]) from exc
         return parse_response(response, want_shap)
 

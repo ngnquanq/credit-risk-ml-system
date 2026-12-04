@@ -34,6 +34,17 @@ def render(report: Mapping[str, Any]) -> str:
     gauge("model_monitoring_score_psi_events", "Scored champion events used to calculate score PSI.", [({}, score.get("n"))])
     gauge("model_monitoring_shadow_psi", "PSI of shadow against champion probabilities.", [({}, shadow.get("psi"))])
     gauge("model_monitoring_shadow_band_agreement", "Share of events where shadow and champion chose the same band.", [({}, shadow.get("band_agreement_rate"))])
+    if isinstance(shadow.get("swap_set"), Mapping):
+        gauge(
+            "model_monitoring_shadow_swap_events",
+            "Paired shadow-vs-champion band counts (Siddiqi swap-set matrix).",
+            [
+                ({"champion_band": cb, "shadow_band": sb}, cnt)
+                for cb, row in shadow["swap_set"].items()
+                if isinstance(row, Mapping)
+                for sb, cnt in row.items()
+            ],
+        )
     gauge("model_monitoring_csi", "Characteristic stability index per model input.", [({"feature": r["feature"]}, r["csi"]) for r in csi.get("ranked", [])])
     gauge("model_monitoring_missing_rate", "Share of null values per model input in the monitored rows.", [({"feature": r["feature"]}, r["missing_rate"]) for r in csi.get("ranked", [])])
     gauge("model_monitoring_expected_missing_rate", "Baseline null share for each monitored input.",

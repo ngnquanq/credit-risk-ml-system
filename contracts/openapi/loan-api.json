@@ -377,6 +377,61 @@
         "title": "EducationType",
         "type": "string"
       },
+      "ErasureRequest": {
+        "properties": {
+          "confirm": {
+            "description": "Must be true: erasure cannot be undone",
+            "title": "Confirm",
+            "type": "boolean"
+          },
+          "reason": {
+            "description": "Why, e.g. the request reference; no personal data",
+            "maxLength": 500,
+            "minLength": 10,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "confirm"
+        ],
+        "title": "ErasureRequest",
+        "type": "object"
+      },
+      "ErasureResponse": {
+        "properties": {
+          "already_erased": {
+            "title": "Already Erased",
+            "type": "boolean"
+          },
+          "application_id": {
+            "title": "Application Id",
+            "type": "string"
+          },
+          "documents_deleted": {
+            "title": "Documents Deleted",
+            "type": "integer"
+          },
+          "erased": {
+            "default": true,
+            "title": "Erased",
+            "type": "boolean"
+          },
+          "notes_redacted": {
+            "title": "Notes Redacted",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "application_id",
+          "already_erased",
+          "documents_deleted",
+          "notes_redacted"
+        ],
+        "title": "ErasureResponse",
+        "type": "object"
+      },
       "FamilyStatus": {
         "enum": [
           "Single / not married",
@@ -563,6 +618,12 @@
               }
             ],
             "title": "Employment Start Date"
+          },
+          "erased": {
+            "default": false,
+            "description": "The applicant's personal data was erased (ADR-0027)",
+            "title": "Erased",
+            "type": "boolean"
           },
           "flag_email": {
             "title": "Flag Email",
@@ -1093,6 +1154,23 @@
         "parameters": [
           {
             "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "in": "header",
             "name": "authorization",
             "required": false,
             "schema": {
@@ -1119,6 +1197,26 @@
           "required": true
         },
         "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionResponse"
+                }
+              }
+            },
+            "description": "Replayed the original response for this caller and Idempotency-Key",
+            "headers": {
+              "Idempotency-Replayed": {
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
           "201": {
             "content": {
               "application/json": {
@@ -1128,6 +1226,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "409": {
+            "description": "The key was reused with a different payload or the customer already has an application"
           },
           "422": {
             "content": {
@@ -1383,6 +1484,75 @@
         "summary": "Attach Document",
         "tags": [
           "Documents"
+        ]
+      }
+    },
+    "/api/v1/applications/{application_id}/erasure": {
+      "post": {
+        "description": "Crypto-shred the person behind an application. Admin only; the decision record stays.",
+        "operationId": "erase_applicant_data_api_v1_applications__application_id__erasure_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "application_id",
+            "required": true,
+            "schema": {
+              "title": "Application Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErasureRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErasureResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Erase Applicant Data",
+        "tags": [
+          "Erasure"
         ]
       }
     },

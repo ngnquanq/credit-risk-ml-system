@@ -74,6 +74,14 @@ def test_msk_is_tls_scram_kms_and_no_topic_auto_creation():
     assert "secret_string_wo" in _block(text, 'resource "aws_secretsmanager_secret_version" "scram"')
     assert 'ephemeral "random_password" "scram"' in text
     assert "aws_msk_scram_secret_association" in text
+    assert "var.broker_count % length(var.client_subnet_ids) == 0" in cluster
+
+    target_text = _hcl(TARGET / "main.tf")
+    azs_block = _block(target_text, 'variable "azs"')
+    az_count = len(re.findall(r'"us-east-1[a-z]"', azs_block))
+    broker_block = _block(target_text, 'variable "msk_broker_count"')
+    default_brokers = int(re.search(r"default\s+=\s+(\d+)", broker_block).group(1))
+    assert az_count >= 3 and default_brokers % min(default_brokers, az_count) == 0
 
 
 def test_elasticache_is_non_cluster_with_tls_auth_and_the_emulator_port_workaround():

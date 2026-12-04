@@ -13,7 +13,7 @@ from audit.writer import AuditReader, AuditWriter, LoggingAuditWriter, PostgresA
 
 async def get_loan_repository(db: AsyncSession = Depends(get_db)) -> LoanRepository:
     """Dependency for LoanRepository."""
-    return PostgresLoanRepository(db)
+    return PostgresLoanRepository(db, insert_only=True)
 
 async def get_submit_loan_workflow(
     repo: LoanRepository = Depends(get_loan_repository),

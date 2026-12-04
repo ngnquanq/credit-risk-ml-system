@@ -14,7 +14,7 @@ from loguru import logger
 from opentelemetry.propagate import inject
 
 from core.log_setup import setup_logging
-from core.tracing import extract_or_create_trace_context, setup_tracing
+from core.tracing import extract_or_create_trace_context, join_consumer_trace, setup_tracing
 from infrastructure.external.dwh_client_ch import MART_TABLES, fetch_all_by_sk_id_curr, get_table_columns
 from infrastructure.external.clickhouse_errors import TRANSIENT_LOOKUP_ERRORS, is_transient_lookup_error  # noqa: F401
 from transport_security.kafka_security import kafka_client_config
@@ -156,19 +156,19 @@ class DWHFeaturesService:
             ("failed_at", datetime.now(timezone.utc).isoformat().encode("ascii")),
         ]
 
-    async def _process_single(self, sk_id_curr: str, parent_context):
+    async def _process_single(self, sk_id_curr: str, parent_context, links=None):
         async with self._semaphore:
-            with tracer.start_as_current_span("dwh_features_process", context=parent_context) as span:
+            with tracer.start_as_current_span("dwh_features_process", context=parent_context, links=links or ()) as span:
                 span.set_attribute("sk_id_curr", sk_id_curr)
                 dwh_features = await self.process_loan_application(sk_id_curr)
                 trace_headers = {}
                 inject(trace_headers)
                 return dwh_features, trace_headers
 
-    async def _lookup_with_retry(self, sk_id_curr: str, parent_context):
+    async def _lookup_with_retry(self, sk_id_curr: str, parent_context, links=None):
         for attempt in range(1, self.max_attempts + 1):
             try:
-                data, headers = await self._process_single(sk_id_curr, parent_context)
+                data, headers = await self._process_single(sk_id_curr, parent_context, links)
                 return data, headers, None, attempt
             except Exception as exc:
                 retry = is_transient_lookup_error(exc) and attempt < self.max_attempts
@@ -223,11 +223,11 @@ class DWHFeaturesService:
                 continue
 
             sk_id_curr = detail
-            parent_context = extract_or_create_trace_context(self._decoded_headers(message), sk_id_curr)
-            lookups.append((message, sk_id_curr, parent_context))
+            parent_context, links = join_consumer_trace(self._decoded_headers(message), sk_id_curr)
+            lookups.append((message, sk_id_curr, parent_context, links))
 
         results = await asyncio.gather(
-            *(self._lookup_with_retry(sk_id, context) for _, sk_id, context in lookups)
+            *(self._lookup_with_retry(sk_id, context, links) for _, sk_id, context, links in lookups)
         )
 
         transient = [error for _, _, error, _ in results if is_transient_lookup_error(error)]
@@ -236,7 +236,7 @@ class DWHFeaturesService:
             raise TransientLookupFailure(f"{len(transient)} lookups failed, first: {type(transient[0]).__name__}")
 
         outputs = []
-        for (message, sk_id_curr, _), (data, trace_headers, error, attempts) in zip(lookups, results):
+        for (message, sk_id_curr, _, _), (data, trace_headers, error, attempts) in zip(lookups, results):
             if error is not None:
                 logger.bind(event="dwh_error").error(
                     {"sk_id_curr": sk_id_curr, "error": str(error), "attempts": attempts}

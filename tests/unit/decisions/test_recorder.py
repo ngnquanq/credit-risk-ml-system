@@ -303,3 +303,22 @@ def test_postgres_writer_reads_the_latest_disposition():
     writer = PostgresStatusLogWriter(lambda: _Conn(Cur(log, False, False)))
     assert writer.latest_disposition("100002") == "approved"
     assert "ORDER BY created_at DESC, id DESC LIMIT 1" in log[0][0] and log[0][1] == ("100002",)
+
+
+def test_decisions_total_counter_tracks_inserted_reasons_and_ignores_duplicates(writer):
+    from core.metrics import DECISIONS_TOTAL
+
+    writer.known_applications.update({"100003", "100004"})
+    recorder = DecisionRecorder(writer)
+    thin_before = DECISIONS_TOTAL.labels(status="manual_review", reason="thin_file")._value.get()
+    band_before = DECISIONS_TOTAL.labels(status="approved", reason="score_band")._value.get()
+    timeout_before = DECISIONS_TOTAL.labels(status="manual_review", reason="features_incomplete")._value.get()
+
+    assert recorder.handle_decision(_decision("e-thin", status="manual_review", reasons=["thin_file"], score=None)) is RecordResult.INSERTED
+    assert recorder.handle_decision(_decision("e-thin", status="manual_review", reasons=["thin_file"], score=None)) is RecordResult.DUPLICATE
+    assert recorder.handle_decision({**_decision("e-app", status="approved"), "sk_id_curr": "100003"}) is RecordResult.INSERTED
+    assert recorder.handle_timeout({"event_id": "t-inc", "sk_id_curr": "100004", "missing_groups": ["dwh"]}) is RecordResult.INSERTED
+
+    assert DECISIONS_TOTAL.labels(status="manual_review", reason="thin_file")._value.get() == thin_before + 1
+    assert DECISIONS_TOTAL.labels(status="approved", reason="score_band")._value.get() == band_before + 1
+    assert DECISIONS_TOTAL.labels(status="manual_review", reason="features_incomplete")._value.get() == timeout_before + 1

@@ -162,3 +162,67 @@ def test_cli_refuses_the_author_and_a_repeat_signer(capsys):
     reasons = [json.loads(line)["reason"] for line in capsys.readouterr().out.splitlines()]
     assert "author" in reasons[0] and "different people" in reasons[1]
     assert not any(k.startswith("signoff.model_validation") for k in c.tags)
+
+
+def test_signoff_audit_events_chain_compatible_with_e13_verifier(capsys):
+    from datetime import datetime, timezone
+    from audit.chain import verify_chain
+
+    stored_rows: list[tuple[int, bytes, bytes, dict]] = []
+
+    class FakeCursor:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def execute(self, sql, params=None):
+            if "SELECT hash FROM audit_event" in sql:
+                self._last = (stored_rows[-1][2],) if stored_rows else None
+            elif "INSERT INTO audit_event" in sql:
+                (ts, sub, realm, roles, action, rtype, rid, outcome, trace_id, details_json, prev_h, row_h) = params
+                record = {
+                    "occurred_at": ts.astimezone(timezone.utc).isoformat(),
+                    "actor_sub": sub,
+                    "actor_realm": realm,
+                    "actor_roles": list(roles),
+                    "action": action,
+                    "resource_type": rtype,
+                    "resource_id": rid,
+                    "outcome": outcome,
+                    "trace_id": trace_id,
+                    "details": json.loads(details_json),
+                }
+                stored_rows.append((len(stored_rows) + 1, bytes(prev_h), bytes(row_h), record))
+
+        def fetchone(self):
+            return getattr(self, "_last", None)
+
+    class FakeConn:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def cursor(self):
+            return FakeCursor()
+
+    def sink(ev):
+        signoff.append_audit_event("postgresql://audit/test", ev, connect=lambda _dsn: FakeConn())
+
+    c = FakeMlflow()
+    assert signoff.main(["--version", "7", "--stage", "development", "--by", "owner"], client=c, audit_sink=sink) == 0
+    assert signoff.main(["--version", "7", "--stage", "model_validation", "--by", "owner"], client=c, audit_sink=sink) == 1
+    assert signoff.main(["--version", "7", "--stage", "model_validation", "--by", "validator"], client=c, audit_sink=sink) == 0
+    _ = capsys.readouterr()
+
+    assert len(stored_rows) == 3
+    assert [r[3]["outcome"] for r in stored_rows] == ["allowed", "denied", "allowed"]
+    assert [r[3]["action"] for r in stored_rows] == [
+        "model.signoff_recorded",
+        "model.signoff_refused",
+        "model.signoff_recorded",
+    ]
+    assert verify_chain(stored_rows) is None

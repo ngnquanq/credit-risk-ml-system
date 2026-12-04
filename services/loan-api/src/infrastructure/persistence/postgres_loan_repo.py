@@ -11,18 +11,20 @@ class PostgresLoanRepository(LoanRepository):
     Bridges the gap between pure Domain Entities and SQLAlchemy Models.
     """
     
-    def __init__(self, session: AsyncSession):
+    def __init__(self, session: AsyncSession, *, insert_only: bool = False):
         self.session = session
+        self.insert_only = insert_only
 
     async def save(self, application: LoanApplication) -> None:
         """
         Converts Domain Entity -> DB Model and saves it.
         """
-        # Check if exists to decide update vs insert (simplified)
-        existing_stmt = select(DbLoanApplication).where(DbLoanApplication.sk_id_curr == application.sk_id_curr)
-        result = await self.session.execute(existing_stmt)
-        db_model = result.scalar_one_or_none()
-        
+        db_model = None
+        if not self.insert_only:
+            existing_stmt = select(DbLoanApplication).where(DbLoanApplication.sk_id_curr == application.sk_id_curr)
+            result = await self.session.execute(existing_stmt)
+            db_model = result.scalar_one_or_none()
+
         # Flatten details: promote nested document_ids dict to top-level keys
         # e.g. {"document_ids": {"document_id_2": "doc_abc"}} 
         #   -> {"document_id_2": "doc_abc", ...}
@@ -54,4 +56,8 @@ class PostgresLoanRepository(LoanRepository):
             db_model = DbLoanApplication(**db_kwargs)
             self.session.add(db_model)
             
-        await self.session.commit()
+        if self.insert_only:
+            # The intake endpoint commits the application and its replay record together.
+            await self.session.flush()
+        else:
+            await self.session.commit()

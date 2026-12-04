@@ -20,6 +20,16 @@ Loan API -> PostgreSQL -> Debezium (CDC) -> Kafka -> Flink jobs and query consum
 
 Diagrams and the verified component views are in the [C4 model](docs/architecture/c4/README.md): [overview](docs/architecture/c4/docs/01-overview.md), [containers](docs/architecture/c4/docs/02-context-and-containers.md), [runtime sequences](docs/architecture/c4/docs/04-runtime-sequences.md), [data flow](docs/architecture/c4/docs/05-data-flow.md), [deployment](docs/architecture/c4/docs/06-deployment.md). The documentation follows one chain: [business outcomes](docs/01-business/business-outcomes.md) -> [epics](docs/02-product/epics.md) -> [C4 and domain model](docs/architecture/domain-model.md) -> [handoff packages](docs/03-handoff/README.md). Start at [`docs/README.md`](docs/README.md).
 
+## Architectural Trade-offs & Cost of Complexity
+
+Every infrastructure boundary in this repository exists to solve a specific failure or governance mode in regulated consumer lending, and each carries an explicit operational trade-off:
+
+| Choice | What it buys | What it costs & when NOT to use it |
+|---|---|---|
+| **CDC-only intake + async Kafka/Flink/Feast (`ADR-0019`, `E3`)** | Eliminates API dual-write drift; absorbs ClickHouse/bureau hiccups via offset rewind & DLQ; atomic Redis Lua scripts emit `hc.feature_ready` once across 3 async feature groups (`p95 = 3.86 s` at `100 req/s`). | Adds ~3 s end-to-end queuing/materialisation latency and stateful stream operations. **Do not use** for sub-100 ms card-present fraud authorisation (use synchronous pre-materialised online lookup + in-process inference instead). |
+| **Triton FIL + stateless bundle promoter (`ADR-0018`)** | Models ship as hash-verified data bundles (`xgboost.ubj` + frozen `preprocess.json`), never new container images; native FIL computes exact TreeSHAP adverse-action reasons in milliseconds; instant alias rollback. | Requires object-store bundle coordination and GPU/CPU Triton capacity. **Overkill** for a single low-QPS batch/REST scorecard where an in-process FastAPI worker suffices. |
+| **SR 11-7 governance, fail-safe policy & crypto-shredding (`ADR-0024`–`0027`)** | Thin/no-hit files (`< 2` bureau trades) and outages route to `manual_review` (never auto-approve); dual-key/three-key promotion (`fairness_review_required < 0.80` -> risk sign-off); GDPR/Decree-13 erasure shreds PII while preserving hash-chained E13 audit & decision records. | Higher manual-review volume on new-to-credit cohorts and stricter release ceremony than an ungoverned ML microservice. |
+
 ## Results
 
 | Measure                | Value                                                                                                                     | Source                                                                |
@@ -37,7 +47,7 @@ All load numbers come from one shared lab host (single-node Minikube) and are ca
 
 | Path              | Contents                                                                                                                                                                                                                                                     |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `services/`     | One folder per deployable: `loan-api`, `stream-features`, `feature-store`, `scoring`, `model-lifecycle` ([services/README.md](services/README.md))                                                                                                  |
+| `services/`     | One folder per deployable: `loan-api`, `stream-features`, `feature-store`, `scoring`, `model-lifecycle`, `warehouse-orchestration` ([services/README.md](services/README.md))                                                                     |
 | `contracts/`    | What services share: OpenAPI, topics, telemetry, `reason_map.json`, `feature_catalog/`                                                                                                                                                                   |
 | `libs/`         | Shared libraries: `awsconfig`, `observability`, `preprocessing`, `transport_security`                                                                                                                                                                |
 | `portals/`      | Next.js applicant and staff portals and their manifests                                                                                                                                                                                                      |
@@ -65,7 +75,7 @@ python services/model-lifecycle/training/train_register.py \
 jupyter notebook notebook/model_evaluation.ipynb
 ```
 
-Python 3.10 or newer (`requires-python` in `pyproject.toml`).
+Python 3.11 or newer (`requires-python` in `pyproject.toml`).
 
 ### Local stack without Kubernetes
 
@@ -153,7 +163,7 @@ Environments ([ADR-0021](docs/adr/0021-environments-dev-test-on-aws-emulator-pro
 | Where                                                   | What                                                                                                                                                                                                                 |
 | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`docs/README.md`](docs/README.md)                     | Reading order: why, what, how, build next                                                                                                                                                                            |
-| [`docs/adr/`](docs/adr/README.md)                      | Architecture decision records (0001 to 0022)                                                                                                                                                                         |
+| [`docs/adr/`](docs/adr/README.md)                      | Architecture decision records (0001 to 0029)                                                                                                                                                                         |
 | [`docs/architecture/`](docs/architecture/c4/README.md) | C4 model, [domain model](docs/architecture/domain-model.md), [model serving](docs/architecture/model-serving.md), [environments](docs/architecture/environments.md), [authn and authz](docs/architecture/authn-authz.md) |
 | [`docs/03-handoff/`](docs/03-handoff/README.md)        | Handoff packages per epic, load-test reports, emulator compatibility, test-env runbook                                                                                                                               |
 | [`docs/security/`](docs/security/threat-model.md)      | Threat model, key management, NIST mapping, CI gate                                                                                                                                                                  |

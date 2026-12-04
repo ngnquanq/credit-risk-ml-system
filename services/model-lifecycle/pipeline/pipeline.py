@@ -262,15 +262,16 @@ def train_and_register(
     import pandas as pd
     from sklearn.model_selection import train_test_split
     from sklearn.pipeline import Pipeline
-    from sklearn.metrics import roc_auc_score, precision_score, recall_score
+    from sklearn.metrics import average_precision_score, brier_score_loss, roc_auc_score, precision_score, recall_score
     from xgboost import XGBClassifier
     import mlflow
     import mlflow.sklearn
     import feature_preprocessing
     import preprocessing
-    from feature_preprocessing import build_preprocessor, load_feature_set, select_training_data
+    from feature_catalog.catalog import Catalog, load_set_status
+    from feature_preprocessing import build_preprocessor, ece_score, load_feature_set, select_training_data
     from serving_export import export_serving_artifacts
-    from lineage import stage_frame
+    from lineage import stage_frame, stage_holdout
     import sklearn
     import xgboost
 
@@ -348,10 +349,18 @@ def train_and_register(
         if payload_digest.hexdigest() != expected_sha256:
             raise ValueError("fetched training payload SHA256 does not match retraining_source.snapshot_sha256")
     feature_set = load_feature_set(cfg.get("feature_set_version"))
+    set_status = load_set_status(feature_set.version)
+    catalog_check = Catalog.load().check_set(feature_set.columns, set_status)
+    if not catalog_check.ok:
+        raise ValueError(
+            f"Feature set {feature_set.version} ({set_status}) fails the catalog check: "
+            f"unresolved={list(catalog_check.unresolved)} protected={list(catalog_check.protected_used)}"
+        )
     features = feature_set.columns
     cat_cols = feature_set.group("cat")
     num_cols = [column for column in features if column not in cat_cols]
-    X, y = select_training_data(pd.read_csv(data.path, low_memory=False), feature_set)
+    raw_df = pd.read_csv(data.path, low_memory=False)
+    X, y = select_training_data(raw_df, feature_set)
     X_train, X_test, y_train, y_test = train_test_split(
         X, y, test_size=0.2, random_state=42, stratify=y
     )
@@ -395,6 +404,9 @@ def train_and_register(
         lineage_frame["TARGET"] = y_train.to_numpy()
         lineage_root = Path(tempfile.mkdtemp(prefix="crq-lineage-"))
         lineage = stage_frame(lineage_frame, lineage_root)
+        holdout_frame = X_test.copy()
+        holdout_frame["TARGET"] = y_test.to_numpy()
+        lineage["holdout"] = stage_holdout(holdout_frame, lineage_root)
         lineage.update({
             "code": {"git_commit": os.environ.get("GIT_COMMIT", "unknown"),
                      "image_digest": os.environ.get("IMAGE_DIGEST", "unknown"),
@@ -413,6 +425,7 @@ def train_and_register(
         mlflow.log_dict(lineage, "lineage.json")
         mlflow.log_artifact(str(lineage_root / "profile.json"), artifact_path="lineage")
         mlflow.log_artifact(str(lineage_root / "training.parquet"), artifact_path="staging")
+        mlflow.log_artifact(str(lineage_root / "holdout.parquet"), artifact_path="staging")
         mlflow.set_tags({
             "dataset_digest": lineage["dataset"]["digest"],
             "git_commit": lineage["code"]["git_commit"],
@@ -440,8 +453,41 @@ def train_and_register(
             mlflow.log_metric(f"{metric_name}_ci_upper", stats["upper"])
 
         # Validation report; the model version tag validation.approved stays a human step.
+        y_np = y_test.to_numpy()
+        aucpr = float(average_precision_score(y_np, proba))
+        brier = float(brier_score_loss(y_np, proba))
+        ece = float(ece_score(y_np, proba))
+        mlflow.log_metric("aucpr", aucpr)
+        mlflow.log_metric("brier", brier)
+        mlflow.log_metric("ece", ece)
+
+        from validation import fairness as fairness_validation
+        from validation import model_checks
         from validation import report as validation_report
-        validation_report.log_to_mlflow(mlflow, validation_report.build_report(y_test.to_numpy(), proba))
+        validation_report.log_to_mlflow(mlflow, validation_report.build_report(y_np, proba))
+        checks = model_checks.run(lambda frame: pipe.predict_proba(frame)[:, 1], X_test, y_np, proba)
+        model_checks.log_to_mlflow(mlflow, checks)
+
+        audit_cols = [c for c in ("CODE_GENDER",) if c in raw_df.columns]
+        audit_test = raw_df.loc[X_test.index, audit_cols] if audit_cols else None
+        fairness_report = fairness_validation.evaluate_fairness(y_np, proba, X_test, audit_df=audit_test)
+        protected_defs = [name for name, feat in Catalog.load().features.items() if feat.protected]
+        model_card_md = fairness_validation.render_model_card(
+            model_name=register_name,
+            model_type="xgboost",
+            feature_set_version=feature_set.version,
+            feature_set_sha256=feature_set.digest,
+            n_features=len(features),
+            protected_excluded=protected_defs,
+            dataset_digest=lineage["dataset"]["digest"],
+            train_rows=len(X_train),
+            holdout_rows=len(X_test),
+            metrics_summary={"auc": auc, "aucpr": aucpr, "brier": brier, "ece": ece},
+            fairness_report=fairness_report,
+            git_commit=lineage["code"]["git_commit"],
+        )
+        threshold_policy_md = fairness_validation.render_threshold_policy(y_np, proba, eval_threshold=decision_threshold)
+        fairness_validation.log_to_mlflow(mlflow, fairness_report, model_card_md, threshold_policy_md)
 
         input_example = X_train.iloc[:1]
         mlflow.sklearn.log_model(
@@ -505,27 +551,32 @@ def train_and_register(
         print(f"Logged feast_metadata.yaml with {len(features)} features")
         print(f"Logged bootstrap_metrics.yaml ({n_bootstrap} iterations, {ci_level*100:.0f}% CI)")
 
-        if alias:
-            client = mlflow.tracking.MlflowClient()
-            version = next(
-                (v.version for v in client.search_model_versions(f"name='{register_name}'")
-                 if v.run_id == run.info.run_id),
-                None,
-            )
-            if version is None:
+        client = mlflow.tracking.MlflowClient()
+        version = next(
+            (v.version for v in client.search_model_versions(f"name='{register_name}'")
+             if v.run_id == run.info.run_id),
+            None,
+        )
+        if version is None:
+            if alias:
                 raise RuntimeError(f"No registered version found for run {run.info.run_id}")
-            for tag, value in {
+        else:
+            version_tags = {
                 "dataset_digest": lineage["dataset"]["digest"],
                 "git_commit": lineage["code"]["git_commit"],
                 "feature_set_sha256": feature_set.digest,
                 "dbt_run_id": lineage["transform"]["dbt_run_id"] or "unknown",
                 "data_cutoff": lineage["dataset"]["system_cutoff"] or "unknown",
-            }.items():
+                model_checks.TAG: "passed" if checks["passed"] else "failed",
+                **fairness_validation.tags_for_version(fairness_report),
+            }
+            for tag, value in version_tags.items():
                 client.set_model_version_tag(register_name, str(version), tag, str(value))
-            client.set_registered_model_alias(register_name, alias, version)
-            print(f"Set alias '{alias}' -> version {version}")
-        else:
-            print("No alias set: model registered but not promoted")
+            if alias:
+                client.set_registered_model_alias(register_name, alias, version)
+                print(f"Set alias '{alias}' -> version {version}")
+            else:
+                print(f"No alias set: model version {version} registered with governed lineage & fairness tags")
         return run.info.run_id
 
 

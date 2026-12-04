@@ -1,5 +1,5 @@
 # Builder stage
-FROM python:3.10-slim as builder
+FROM python:3.11-slim AS builder
 
 WORKDIR /build
 ENV PYTHONDONTWRITEBYTECODE=1
@@ -16,7 +16,7 @@ RUN pip install --no-cache-dir --upgrade pip && \
     pip install --no-cache-dir -r requirements.txt
 
 # Final runner stage
-FROM python:3.10-slim
+FROM python:3.11-slim
 
 WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 \
