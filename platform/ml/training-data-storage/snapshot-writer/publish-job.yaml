@@ -1,0 +1,48 @@
+# One-off Job: publish one controlled drill snapshot with the snapshot-writer identity. Not part of any kustomization.
+# Render and run with: make k8s-publish-drill-snapshot SNAPSHOT_ID=... CSV=... [DRILL_ID=...]
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: publish-drill-snapshot-@NAME@
+  namespace: training-data
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 50000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: publish
+          image: credit-warehouse-airflow:bi-lr3d
+          imagePullPolicy: IfNotPresent
+          command: [python, /work/@SCRIPT@]
+          env:
+            - {name: SNAPSHOT_ID, value: "@SNAPSHOT_ID@"}
+            - {name: DRILL_ID, value: "@DRILL_ID@"}
+            - {name: CSV_PATH, value: /work/payload}
+            - {name: PAYLOAD_PATH, value: /work/payload}
+            - {name: REPORT_PREFIX, value: "@REPORT_PREFIX@"}
+            - {name: REPORT_MODEL_VERSION, value: "@REPORT_MODEL_VERSION@"}
+            - {name: BUCKET, value: credit-risk-snapshots}
+            - {name: S3_ENDPOINT, value: "http://training-minio.training-data.svc.cluster.local:9000"}
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom: {secretKeyRef: {name: snapshot-writer-credentials, key: AWS_ACCESS_KEY_ID}}
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: snapshot-writer-credentials, key: AWS_SECRET_ACCESS_KEY}}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: work, mountPath: /work, readOnly: true}
+      volumes:
+        - name: work
+          configMap: {name: drill-snapshot-@NAME@}

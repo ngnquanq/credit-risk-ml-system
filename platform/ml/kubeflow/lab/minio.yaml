@@ -1,0 +1,22 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: minio
+spec:
+  template:
+    spec:
+      containers:
+        - name: minio
+          image: bitnamilegacy/minio:2025.7.23-debian-12-r3
+          imagePullPolicy: IfNotPresent
+          command: [/opt/bitnami/minio/bin/minio]
+          args: [server, /data]
+          env:
+            - name: MINIO_ACCESS_KEY
+              $patch: delete
+            - name: MINIO_SECRET_KEY
+              $patch: delete
+            - name: MINIO_ROOT_USER
+              valueFrom: {secretKeyRef: {name: mlpipeline-minio-artifact, key: accesskey}}
+            - name: MINIO_ROOT_PASSWORD
+              valueFrom: {secretKeyRef: {name: mlpipeline-minio-artifact, key: secretkey}}

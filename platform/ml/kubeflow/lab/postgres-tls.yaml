@@ -1,0 +1,27 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+spec:
+  template:
+    spec:
+      securityContext:
+        fsGroup: 70
+      volumes:
+        - name: postgres-tls
+          secret:
+            secretName: kfp-postgres-tls
+            defaultMode: 416
+      containers:
+        - name: postgres
+          args:
+            - -c
+            - ssl=on
+            - -c
+            - ssl_cert_file=/etc/postgres/tls/tls.crt
+            - -c
+            - ssl_key_file=/etc/postgres/tls/tls.key
+          volumeMounts:
+            - name: postgres-tls
+              mountPath: /etc/postgres/tls
+              readOnly: true

@@ -1,0 +1,156 @@
+# Kubeflow Pipelines standalone (no multi-user, no Istio) for the one-node lab, pipeline runs only:
+# no UI, no visualization server, no viewer controller, no cache server (runs set enable_caching=False).
+# Based on upstream's platform-agnostic environment, which is not vendored here (the folder name env/ is gitignored).
+# Databases: PostgreSQL for pipelines and metadata (the upstream default MySQL image is on Docker Hub).
+# Object store: the KFP-internal MinIO in this namespace on a MinIO image the lab already holds (gcr.io/ml-pipeline/minio is gone).
+# Install: make k8s-kubeflow-lab. Remove: make k8s-kubeflow-lab-delete.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: kubeflow
+resources:
+  - ../manifests/kustomize/base/installs/generic/postgres
+  - ../manifests/kustomize/base/metadata/overlays/postgres
+  - ../manifests/kustomize/third-party/argo/installs/namespace
+  - ../manifests/kustomize/third-party/minio/base
+  - ../manifests/kustomize/third-party/postgresql/base
+  - postgres-tls-certificate.yaml
+images:
+  - name: postgres
+    newName: postgres
+    newTag: 15-alpine
+patches:
+  - path: minio.yaml
+  - path: launcher.yaml
+  - path: postgres-tls.yaml
+  - path: postgres-client-ca.yaml
+  - target: {kind: ConfigMap, name: workflow-controller-configmap}
+    patch: |-
+      - op: replace
+        path: /data/executor
+        value: |
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            runAsUser: 1001
+            runAsNonRoot: true
+  - target: {kind: ConfigMap, name: pipeline-install-config}
+    patch: |-
+      - op: replace
+        path: /data/postgresHost
+        value: postgres-service
+      - op: replace
+        path: /data/dbHost
+        value: postgres-service
+      - op: replace
+        path: /data/dbType
+        value: pgx
+      - op: replace
+        path: /data/pipelineDb
+        value: mlpipeline_218
+  # The lab cannot fit two API-server replicas during a configuration restart.
+  - target: {kind: Deployment, name: ml-pipeline}
+    patch: |-
+      - op: add
+        path: /spec/strategy
+        value: {type: Recreate}
+      - op: replace
+        path: /spec/template/spec/containers/0/image
+        value: ghcr.io/kubeflow/kfp-api-server:2.18.3
+      - op: add
+        path: /spec/template/spec/containers/0/imagePullPolicy
+        value: IfNotPresent
+      - op: add
+        path: /spec/template/spec/containers/0/resources
+        value:
+          requests: {cpu: 100m, memory: 192Mi}
+          limits: {cpu: "1", memory: 512Mi}
+      # KFP maps DBDriverName to DBDRIVERNAME when reading environment overrides.
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: DBDRIVERNAME
+          valueFrom: {configMapKeyRef: {name: pipeline-install-config, key: dbType}}
+      # Use the same password source as the PostgreSQL deployment.
+      - op: test
+        path: /spec/template/spec/containers/0/env/7/name
+        value: DBCONFIG_POSTGRESQLCONFIG_PASSWORD
+      - op: replace
+        path: /spec/template/spec/containers/0/env/7/valueFrom/secretKeyRef
+        value: {name: postgres-secret, key: root_password}
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: DBCONFIG_POSTGRESQLCONFIG_EXTRAPARAMS, value: '{"sslmode":"verify-full","sslrootcert":"/etc/kfp/postgres-ca/ca.crt"}'}
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: OBJECTSTORECONFIG_HOST, value: minio-service.kubeflow.svc}
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: OBJECTSTORECONFIG_PORT, value: "9000"}
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: PIPELINE_RUN_AS_USER, value: "1001"}
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: V2_DRIVER_IMAGE, value: "ghcr.io/kubeflow/kfp-driver:2.18.3"}
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: V2_LAUNCHER_IMAGE, value: "ghcr.io/kubeflow/kfp-launcher:2.18.3"}
+  - target: {kind: Deployment, name: "postgres|metadata-postgres-db"}
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/resources
+        value:
+          requests: {cpu: 50m, memory: 64Mi}
+          limits: {cpu: 500m, memory: 256Mi}
+  - target: {kind: Deployment, name: "ml-pipeline-persistenceagent|workflow-controller"}
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/requests/memory
+        value: 128Mi
+  - target: {kind: Deployment, name: ml-pipeline-persistenceagent}
+    patch: |-
+      - op: add
+        path: /spec/strategy
+        value: {type: Recreate}
+  # Components a pipeline run does not need.
+  - target: {kind: Deployment, name: ml-pipeline-ui}
+    patch: |-
+      $patch: delete
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: ml-pipeline-ui
+  - target: {kind: Deployment, name: ml-pipeline-visualizationserver}
+    patch: |-
+      $patch: delete
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: ml-pipeline-visualizationserver
+  - target: {kind: Deployment, name: ml-pipeline-viewer-crd}
+    patch: |-
+      $patch: delete
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: ml-pipeline-viewer-crd
+  - target: {kind: Deployment, name: cache-server}
+    patch: |-
+      $patch: delete
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: cache-server
+  - target: {kind: Deployment, name: cache-deployer-deployment}
+    patch: |-
+      $patch: delete
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: cache-deployer-deployment
+  - target: {kind: Deployment, name: metadata-writer}
+    patch: |-
+      $patch: delete
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: metadata-writer

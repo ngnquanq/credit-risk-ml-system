@@ -1,0 +1,18 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kfp-launcher
+data:
+  defaultPipelineRoot: minio://mlpipeline/v2/artifacts
+  providers: |
+    minio:
+      default:
+        endpoint: minio-service.kubeflow.svc:9000
+        region: minio
+        disableSSL: true
+        forcePathStyle: true
+        credentials:
+          secretRef:
+            secretName: mlpipeline-minio-artifact
+            accessKeyKey: accesskey
+            secretKeyKey: secretkey
