@@ -13,7 +13,7 @@ advises using cloud storage for replicated stateful data instead of running it y
 Claim to test: for a small team, running the same credit risk platform on managed AWS services (target B) costs less operational
 effort at an acceptable price than running the open-source components on EKS (target A). Nothing in the posts assumes the answer.
 
-Same system, two targets: target A `eks-oss` (PostgreSQL, Kafka, Redis in cluster; S3, KMS from AWS) and target B `aws-managed`
+Same system, two targets: target A `eks-oss` (PostgreSQL, Kafka, Redis and MinIO in cluster; KMS from AWS) and target B `aws-managed`
 (RDS, MSK, ElastiCache, S3, Secrets Manager, KMS; ClickHouse, Keycloak, Triton on EKS).
 
 ## 2. Method

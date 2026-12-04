@@ -89,3 +89,11 @@ The lab BI recovery restored the reporting publisher and model monitoring from t
 The NotebookLM monitoring framework shared in the project conversation informs three additions. Put feature coverage and pipeline quality alongside PSI/CSI in the Data Science view. Show denominators, owner and an investigation link for SRE alerts. For management, reconcile the application-to-booking funnel and label vintage horizons by maturity. Shadow swap-set volumes can be reported when both scores exist. Realized outcomes for the counterfactual policy require a comparison design and sufficient observed outcomes.
 
 Post-reboot lab check: restarted the existing Minikube `mlops` profile and AWS Emulator container, then restored the Superset loopback forwards for ops-db and ClickHouse. The scoring Knative service, Loan API, decision recorder and Keycloak reported ready. Airflow's `status_history_bi` scheduled interval ending 09:35 UTC completed both source sync and validated mart publication.
+
+## Lab evidence update
+
+- [Drift and retraining](../architecture/drift-retraining-evidence.md) records both controlled scenarios and replay.
+- The MinIO database restore took 26 seconds, followed by verification at 37 seconds from start. Checksums and counts matched, and the audit chain verified. Recovery point under continuous writes and the erasure scenario remain open.
+- Fifty records across 53 bureau features matched between ClickHouse/dbt and the Flink UDF. Feast-to-scoring parity and a complete cross-service trace remain open.
+- The synthetic decision cohort reconciled 44,651 decisions across operational and reporting stores. Shadow coverage was 2,929 pairs out of 17,619 eligible automated champion decisions (16.6%).
+- Secure Kafka configuration passed render and unit checks. Staging traffic, TLS/SCRAM and ACL runtime behavior remain open.
