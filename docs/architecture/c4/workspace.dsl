@@ -173,7 +173,7 @@ workspace "Credit Risk Decisioning Platform" "Event-driven loan scoring: CDC -> 
 
                 scoring = container "Credit risk scoring service" "Loads the promoted model in Triton and serves risk predictions" "NVIDIA Triton Inference Server, XGBoost" {
                     properties {
-                        "source" "platform/ml/k8s/triton, services/model-lifecycle/promoter"
+                        "source" "platform/ml/triton, services/model-lifecycle/promoter"
                         "k8s" "Deployment triton in ns model-serving; promoter patches model routing after validation"
                     }
                     sRoutes = component "Scoring endpoints" "Receives the scoring request and serves the prediction" "Triton HTTP v2"
@@ -608,7 +608,7 @@ workspace "Credit Risk Decisioning Platform" "Event-driven loan scoring: CDC -> 
                         }
                     }
                     deploymentNode "ns kubeflow" "~15 images on first pull" "Namespace" {
-                        deploymentNode "Kubeflow Pipelines 2.14.3" "ml-pipeline, Argo workflow controller, metadata, minio" "Kustomize manifests" {
+                        deploymentNode "Kubeflow Pipelines 2.18.3" "ml-pipeline, Argo workflow controller, metadata, minio" "Kustomize manifests" {
                             containerInstance crs.kfp
                         }
                     }
@@ -723,6 +723,11 @@ workspace "Credit Risk Decisioning Platform" "Event-driven loan scoring: CDC -> 
                         containerInstance crs.chMart
                         containerInstance crs.flink
                     }
+                    deploymentNode "MinIO" "In-cluster object storage for documents, training snapshots and serving artifacts." "Kubernetes" {
+                        containerInstance crs.servingStore
+                        containerInstance crs.trainingStore
+                        containerInstance crs.docStore
+                    }
                     deploymentNode "Scoring and promotion" "Triton, promoter, Feast and Knative scoring path." "Kubernetes" {
                         containerInstance crs.scoring
                         containerInstance crs.routingConfig
@@ -732,11 +737,6 @@ workspace "Credit Risk Decisioning Platform" "Event-driven loan scoring: CDC -> 
                         containerInstance crs.outputSink
                         containerInstance crs.dlqSink
                     }
-                }
-                deploymentNode "Amazon S3" "Model and training artifacts." "AWS S3" {
-                    containerInstance crs.servingStore
-                    containerInstance crs.trainingStore
-                    containerInstance crs.docStore
                 }
                 infraKmsA = infrastructureNode "AWS KMS" "Encryption keys with rotation." "AWS"
                 infraSecretsA = infrastructureNode "AWS Secrets Manager" "Secrets delivered by External Secrets Operator using IRSA." "AWS"
@@ -858,39 +858,35 @@ workspace "Credit Risk Decisioning Platform" "Event-driven loan scoring: CDC -> 
         # Level 3 — components
         # ------------------------------------------------------------------
         component crs.api "L3-API" "Clean Architecture layers inside the Loan Application API." {
-            include *
-            exclude "element.tag==Planned"
+            include crs.api.routes crs.api.workflow crs.api.domain crs.api.repo crs.api.docAdapter crs.opsDb crs.docStore
             autoLayout lr 140 90
         }
         component crs.flink "L3-Flink" "The two PyFlink jobs and their UDFs." {
-            include *
+            include crs.flink.cdcJob crs.flink.cdcUdfs crs.flink.bureauJob crs.flink.bureauUdfs
             autoLayout tb 140 90
         }
         component crs.bureauConsumer "L3-Bureau-Service" "External bureau service internals." {
-            include *
+            include crs.bureauConsumer.bLoop crs.bureauConsumer.bExtract crs.bureauConsumer.bClient crs.bureauConsumer.bProducer crs.chExternal
             autoLayout tb 140 90
         }
         component crs.dwhConsumer "L3-DWH-Service" "DWH features service internals." {
-            include *
+            include crs.dwhConsumer.dLoop crs.dwhConsumer.dExtract crs.dwhConsumer.dClient crs.dwhConsumer.dFlatten crs.chMart
             autoLayout lr 140 90
         }
         component crs.feastStream "L3-Feast-Materialiser" "Micro-batching and 3-source completeness coordination." {
-            include *
-            exclude "element.tag==Planned"
+            include crs.feastStream.fConsumers crs.feastStream.fBuffers crs.feastStream.fWriter crs.feastStream.readiness crs.redis crs.tReady crs.tTimeout
             autoLayout lr 140 90
         }
         component crs.scoring "L3-Scoring-Service" "Inside the KServe predictor." {
-            include *
-            exclude "element.tag==Planned"
+            include crs.scoring.sRoutes crs.scoring.sFeast crs.scoring.sMapper crs.scoring.sPredict crs.scoring.sPolicy crs.scoring.sEvent
             autoLayout tb 140 90
         }
         component crs.kfp "L3-Training-Pipeline" "Kubeflow pipeline steps." {
-            include *
-            exclude "element.tag==Planned"
+            include crs.kfp.kFetch crs.kfp.kRay crs.kfp.kTrain crs.trainingStore crs.mlflow
             autoLayout lr 140 90
         }
         component crs.dbt "L3-dbt" "dbt layers." {
-            include *
+            include crs.dbt.stg crs.dbt.marts crs.chDwh crs.chMart
             autoLayout lr 140 90
         }
 
