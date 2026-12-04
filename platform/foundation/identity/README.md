@@ -53,8 +53,8 @@ sequenceDiagram
 ```
 
 - **Login checks.** `state` links the callback to its pending login. `nonce` binds the ID token to that login. PKCE binds the code exchange to the portal's original verifier. [OIDC flow implementation](../../../../portals/packages/auth/src/oidc.ts)
-- **Authentication.** The API checks RS256 signatures, the trusted issuer, the `credit-api` audience, expiration and application roles. Staff tokens must satisfy the configured `acr` requirement when it is enabled. [Token verifier](../../../../application/entrypoints/api/security.py)
-- **Authorization.** The API evaluates the requested action against the principal and the resource. A valid role can still be denied for a different applicant or branch. Some routes return 404 to avoid disclosing resource existence. [Application policy](../../../../application/authz/policy.py)
+- **Authentication.** The API checks RS256 signatures, the trusted issuer, the `credit-api` audience, expiration and application roles. Staff tokens must satisfy the configured `acr` requirement when it is enabled. [Token verifier](../../../../services/loan-api/src/entrypoints/api/security.py)
+- **Authorization.** The API evaluates the requested action against the principal and the resource. A valid role can still be denied for a different applicant or branch. Some routes return 404 to avoid disclosing resource existence. [Application policy](../../../../services/loan-api/src/authz/policy.py)
 - **Session lifecycle.** The portal refreshes the access token server-side when it approaches expiry and destroys the session if refresh fails. Logout clears the portal session and redirects to Keycloak's end-session endpoint. [Session implementation](../../../../portals/packages/auth/src/session.ts) · [Auth routes](../../../../portals/packages/auth/src/routes.ts)
 
 ## Deploy
@@ -77,4 +77,4 @@ The `crs-lending` theme extends Keycloak's `keycloak.v2` login theme. It uses th
 - Placeholder substitution in the realm import (`${STAFF_PORTAL_CLIENT_SECRET}`, `${SMTP_HOST}`). Set `SMTP_HOST` and `SMTP_PORT` on the StatefulSet, or point them at a local mail catcher for UAT.
 - The `mfa` ACR: the staff realm maps `mfa` to level of authentication 2, and the staff client requests it by default. Confirm that staff access tokens carry `"acr": "mfa"` after a TOTP sign-in; the API rejects staff tokens without it (`APP_OIDC_STAFF_REQUIRED_ACR`). If the browser flow does not raise the level, add a "Condition - Level of Authentication" step for level 2 with the OTP form.
 - `defaultRoles` in `customers.json`: on Keycloak 26 the default role is the composite `default-roles-customers`. Confirm that new users get `applicant`.
-- Test users per role for UAT are created by `scripts/uat/create_test_users.sh` (E16), with generated passwords stored in a Secret.
+- Test users per role for UAT are created by `scripts/uat/create_test_users.sh` ([E16 UAT and release](../../../../docs/02-product/epics.md#e16-uat-and-release-readiness)), with generated passwords stored in a Secret.
