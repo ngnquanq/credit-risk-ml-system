@@ -5,12 +5,19 @@ description: What is inside the services that have real structure.
 
 import Zoom from "../../../../components/Zoom.astro";
 
-Level 3 only matters for services with internal structure. The rest of the platform is off-the-shelf software, so it stops at level 2. Open a service to see its parts.
+Each view focuses on one service and the dependencies needed to read it. The [container views](/credit-risk-ml-system/architecture/c4/containers/) show how services connect across the platform.
+
+| Diagram element | Meaning |
+| --- | --- |
+| Box inside the service boundary | Component owned by that service. |
+| Box or database outside the boundary | A separate service or store that the component uses. |
+| Arrow | Dependency from caller to callee. It does not show execution order. |
+| Human actor | Shown in the [Context view](/credit-risk-ml-system/architecture/c4/context/) and [Runtime flows](/credit-risk-ml-system/architecture/c4/flows/), where their interactions are visible. |
 
 <details>
 <summary><strong>Loan API</strong>: routes, use cases, domain, adapters</summary>
 
-The FastAPI service is layered: entrypoints call workflows, workflows use ports defined in the domain, and infrastructure adapters (database, Kafka, warehouse) implement those ports.
+The diagram follows the submission path from FastAPI routes through the workflow and domain ports to PostgreSQL and object storage. Authorization and staff review are described in the [identity and access flow](/credit-risk-ml-system/security/authn-authz/).
 
 <Zoom src="L3-API.svg" alt="Loan API components" caption="Loan API components" />
 </details>
