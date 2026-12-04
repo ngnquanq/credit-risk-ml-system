@@ -173,7 +173,7 @@ workspace "Credit Risk Decisioning Platform" "Event-driven loan scoring: CDC -> 
 
                 scoring = container "Credit risk scoring service" "Loads the promoted model in Triton and serves risk predictions" "NVIDIA Triton Inference Server, XGBoost" {
                     properties {
-                        "source" "platform/ml/k8s/triton, services/model-lifecycle/promoter"
+                        "source" "platform/ml/triton, services/model-lifecycle/promoter"
                         "k8s" "Deployment triton in ns model-serving; promoter patches model routing after validation"
                     }
                     sRoutes = component "Scoring endpoints" "Receives the scoring request and serves the prediction" "Triton HTTP v2"
@@ -608,7 +608,7 @@ workspace "Credit Risk Decisioning Platform" "Event-driven loan scoring: CDC -> 
                         }
                     }
                     deploymentNode "ns kubeflow" "~15 images on first pull" "Namespace" {
-                        deploymentNode "Kubeflow Pipelines 2.14.3" "ml-pipeline, Argo workflow controller, metadata, minio" "Kustomize manifests" {
+                        deploymentNode "Kubeflow Pipelines 2.18.3" "ml-pipeline, Argo workflow controller, metadata, minio" "Kustomize manifests" {
                             containerInstance crs.kfp
                         }
                     }
@@ -723,6 +723,11 @@ workspace "Credit Risk Decisioning Platform" "Event-driven loan scoring: CDC -> 
                         containerInstance crs.chMart
                         containerInstance crs.flink
                     }
+                    deploymentNode "MinIO" "In-cluster object storage for documents, training snapshots and serving artifacts." "Kubernetes" {
+                        containerInstance crs.servingStore
+                        containerInstance crs.trainingStore
+                        containerInstance crs.docStore
+                    }
                     deploymentNode "Scoring and promotion" "Triton, promoter, Feast and Knative scoring path." "Kubernetes" {
                         containerInstance crs.scoring
                         containerInstance crs.routingConfig
@@ -732,11 +737,6 @@ workspace "Credit Risk Decisioning Platform" "Event-driven loan scoring: CDC -> 
                         containerInstance crs.outputSink
                         containerInstance crs.dlqSink
                     }
-                }
-                deploymentNode "Amazon S3" "Model and training artifacts." "AWS S3" {
-                    containerInstance crs.servingStore
-                    containerInstance crs.trainingStore
-                    containerInstance crs.docStore
                 }
                 infraKmsA = infrastructureNode "AWS KMS" "Encryption keys with rotation." "AWS"
                 infraSecretsA = infrastructureNode "AWS Secrets Manager" "Secrets delivered by External Secrets Operator using IRSA." "AWS"
