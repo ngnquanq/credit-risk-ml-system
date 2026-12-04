@@ -10,6 +10,7 @@ on:
       - "scripts/**"
       - "tests/**"
       - "pyproject.toml"
+      - "uv.lock"
       - ".github/workflows/test.yml"
   pull_request:
     branches: [master]
@@ -20,11 +21,12 @@ on:
       - "scripts/**"
       - "tests/**"
       - "pyproject.toml"
+      - "uv.lock"
       - ".github/workflows/test.yml"
 
 env:
   PYTHON_VERSION: "3.11"
-  PYTHONPATH: services/loan-api/src:services:contracts:libs:services/model-lifecycle:services/stream-features:services/feature-store
+  PYTHONPATH: .:services/loan-api/src:services:contracts:libs:services/model-lifecycle:services/stream-features:services/feature-store
 
 jobs:
   # ── Gate 0: Service boundaries (low coupling) ─────────────────────────
@@ -37,9 +39,10 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
-      - run: pip install import-linter
+      - run: python -m pip install uv==0.12.3
+      - run: uv sync --locked --extra test --python ${{ env.PYTHON_VERSION }}
       - name: A service must not import another service (use contracts/ instead)
-        run: lint-imports
+        run: uv run --no-sync lint-imports
 
   # ── Gate 1: Domain logic (pure business rules, zero I/O) ──────────────
   domain:
@@ -51,10 +54,11 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
-      - run: pip install -e ".[test]"
+      - run: python -m pip install uv==0.12.3
+      - run: uv sync --locked --extra test --python ${{ env.PYTHON_VERSION }}
       - name: Run domain + workflow tests
         run: |
-          pytest tests/unit/domain tests/unit/workflows \
+          uv run --no-sync python -m pytest tests/unit/domain tests/unit/workflows \
             --cov=domain.entities --cov=workflows \
             --cov-fail-under=90 \
             --tb=short -q
@@ -69,10 +73,11 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
-      - run: pip install -e ".[test]"
+      - run: python -m pip install uv==0.12.3
+      - run: uv sync --locked --extra test --python ${{ env.PYTHON_VERSION }}
       - name: Run schema tests
         run: |
-          pytest tests/unit/schemas \
+          uv run --no-sync python -m pytest tests/unit/schemas \
             --cov=infrastructure.persistence.models.pydantic_schemas \
             --cov-fail-under=90 \
             --tb=short -q
@@ -87,10 +92,11 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
-      - run: pip install -e ".[test]"
+      - run: python -m pip install uv==0.12.3
+      - run: uv sync --locked --extra test --python ${{ env.PYTHON_VERSION }}
       - name: Run scoring tests
         run: |
-          pytest tests/unit/scoring \
+          uv run --no-sync python -m pytest tests/unit/scoring \
             --cov=scoring \
             --cov-fail-under=80 \
             --tb=short -q
@@ -105,10 +111,11 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
-      - run: pip install -e ".[test]"
+      - run: python -m pip install uv==0.12.3
+      - run: uv sync --locked --extra test --python ${{ env.PYTHON_VERSION }}
       - name: Run infrastructure tests
         run: |
-          pytest tests/unit/infrastructure \
+          uv run --no-sync python -m pytest tests/unit/infrastructure \
             --cov=infrastructure.external \
             --cov=infrastructure.persistence \
             --cov-fail-under=80 \
@@ -124,10 +131,11 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
-      - run: pip install -e ".[test]"
+      - run: python -m pip install uv==0.12.3
+      - run: uv sync --locked --extra test --python ${{ env.PYTHON_VERSION }}
       - name: Run consumer tests
         run: |
-          pytest tests/unit/consumers tests/unit/flink tests/unit/feast \
+          uv run --no-sync python -m pytest tests/unit/consumers tests/unit/flink tests/unit/feast \
             --cov=entrypoints.bureau_consumer --cov=entrypoints.feature_consumer \
             --cov=feast_repo.stream_processor \
             --cov-fail-under=75 \
@@ -143,10 +151,11 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
-      - run: pip install -e ".[test]"
+      - run: python -m pip install uv==0.12.3
+      - run: uv sync --locked --extra test --python ${{ env.PYTHON_VERSION }}
       - name: Run integration tests
         run: |
-          pytest tests/integration tests/unit/api tests/unit/observability/test_api_probes.py \
+          uv run --no-sync python -m pytest tests/integration tests/unit/api tests/unit/observability/test_api_probes.py \
             --cov=entrypoints.api --cov=infrastructure.persistence \
             --cov-fail-under=70 \
             --tb=short -q
@@ -161,11 +170,11 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
-      - run: pip install -e ".[test]"
-      - run: pip install "boto3==1.44.12"
+      - run: python -m pip install uv==0.12.3
+      - run: uv sync --locked --extra test --python ${{ env.PYTHON_VERSION }}
       - name: Run lifecycle, deployment and recorder tests
         run: |
-          pytest tests/unit/model_lifecycle tests/unit/infra tests/unit/decisions tests/unit/training tests/unit/ops \
+          uv run --no-sync python -m pytest tests/unit/model_lifecycle tests/unit/infra tests/unit/decisions tests/unit/training tests/unit/ops \
             --cov=decisions --cov=promoter --cov=validation --cov=monitoring \
             --cov-fail-under=75 \
             --tb=short -q

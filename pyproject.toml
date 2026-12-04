@@ -46,6 +46,7 @@ training = [
     "optuna>=4",
 ]
 test = [
+    "boto3==1.44.12",
     "pytest>=7.0",
     "pytest-asyncio>=0.23",
     "pytest-mock>=3.12",
