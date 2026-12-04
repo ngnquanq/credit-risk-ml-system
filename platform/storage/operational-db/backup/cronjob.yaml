@@ -1,0 +1,138 @@
+# Daily logical backup of the operational Postgres (databases operations and audit, plus roles without passwords) to the
+# in-cluster MinIO bucket ops-db-backups. Credentials: Secret ops-db-backup-db (read-only database role backup_reader) and
+# Secret ops-db-backup-writer-credentials (MinIO identity that may only put objects). Both come from `make k8s-ops-db-backup`.
+# Retention is a bucket lifecycle rule (days set by the same target), so the writer never needs list or delete rights.
+# Runbook: docs/runbooks/ops-db-restore.md. The manifest.json is uploaded last: a backup without it is incomplete.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: ops-db-backup
+  namespace: data-services
+  labels: {app: ops-db-backup}
+spec:
+  schedule: "30 1 * * *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 1800
+      template:
+        metadata:
+          labels: {app: ops-db-backup}
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 70
+            runAsGroup: 70
+            fsGroup: 70
+            seccompProfile: {type: RuntimeDefault}
+          initContainers:
+            - name: dump
+              image: postgres:15-alpine
+              imagePullPolicy: IfNotPresent
+              env:
+                - name: PGHOST
+                  valueFrom: {configMapKeyRef: {name: shared-endpoints, key: OPS_DB_HOST}}
+                - name: PGUSER
+                  valueFrom: {secretKeyRef: {name: ops-db-backup-db, key: PGUSER}}
+                - name: PGPASSWORD
+                  valueFrom: {secretKeyRef: {name: ops-db-backup-db, key: PGPASSWORD}}
+              command:
+                - sh
+                - -ec
+                - |
+                  umask 027
+                  cd /work
+                  ts=$(date -u +%Y%m%dT%H%M%SZ)
+                  echo "$ts" > TS
+                  # table counts and newest timestamps just before the dump, for the manifest (the drill compares them)
+                  counts() {
+                    psql -d "$1" -Atc "select coalesce(json_object_agg(table_name, (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from %I.%I', table_schema, table_name), false, true, '')))[1]::text::bigint), '{}'::json) from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'"
+                  }
+                  ops_counts=$(counts operations)
+                  audit_counts=$(counts audit)
+                  newest_app=$(psql -d operations -Atc "select coalesce(max(created_at)::text, '') from loan_applications")
+                  newest_audit=$(psql -d audit -Atc "select coalesce(max(id)::text, '0') || ' ' || coalesce(max(occurred_at)::text, '') from audit_event")
+                  pg_dump -d operations -Fc -Z 6 -f operations.dump
+                  pg_dump -d audit -Fc -Z 6 -f audit.dump
+                  pg_dumpall -l operations --globals-only --no-role-passwords > globals.sql
+                  gzip -6 globals.sql
+                  sha256sum operations.dump audit.dump globals.sql.gz > SHA256SUMS
+                  size() { wc -c < "$1" | tr -d ' '; }
+                  sha() { sha256sum "$1" | cut -d' ' -f1; }
+                  cat > manifest.json <<MANIFEST
+                  {
+                    "format": "crs-ops-db-backup-1",
+                    "created_at": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
+                    "prefix": "$ts",
+                    "server_version": "$(psql -d operations -Atc 'show server_version')",
+                    "files": {
+                      "operations.dump": {"bytes": $(size operations.dump), "sha256": "$(sha operations.dump)"},
+                      "audit.dump": {"bytes": $(size audit.dump), "sha256": "$(sha audit.dump)"},
+                      "globals.sql.gz": {"bytes": $(size globals.sql.gz), "sha256": "$(sha globals.sql.gz)"}
+                    },
+                    "row_counts": {"operations": $ops_counts, "audit": $audit_counts},
+                    "newest": {"loan_applications.created_at": "$newest_app", "audit_event": "$newest_audit"}
+                  }
+                  MANIFEST
+                  echo "dumped $ts: operations $(size operations.dump) bytes, audit $(size audit.dump) bytes"
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: [ALL]}
+              resources:
+                requests: {cpu: 100m, memory: 128Mi}
+                limits: {cpu: "1", memory: 512Mi}
+              volumeMounts:
+                - {name: work, mountPath: /work}
+                - {name: tmp, mountPath: /tmp}
+          containers:
+            - name: upload
+              image: bitnamilegacy/minio:2025.7.23-debian-12-r3
+              imagePullPolicy: IfNotPresent
+              env:
+                - {name: HOME, value: /tmp}
+                - {name: MC_CONFIG_DIR, value: /tmp/.mc}
+                - name: DATA_MINIO_ENDPOINT
+                  valueFrom: {configMapKeyRef: {name: shared-endpoints, key: DATA_MINIO_ENDPOINT}}
+                - name: AWS_ACCESS_KEY_ID
+                  valueFrom: {secretKeyRef: {name: ops-db-backup-writer-credentials, key: AWS_ACCESS_KEY_ID}}
+                - name: AWS_SECRET_ACCESS_KEY
+                  valueFrom: {secretKeyRef: {name: ops-db-backup-writer-credentials, key: AWS_SECRET_ACCESS_KEY}}
+              command:
+                - sh
+                - -ec
+                - |
+                  cd /work
+                  export MC_HOST_backup="http://${AWS_ACCESS_KEY_ID}:${AWS_SECRET_ACCESS_KEY}@${DATA_MINIO_ENDPOINT}"
+                  ts=$(cat TS)
+                  # data first, the manifest last: a prefix without manifest.json is an incomplete backup
+                  for f in operations.dump audit.dump globals.sql.gz SHA256SUMS; do
+                    /opt/bitnami/minio-client/bin/mc cp --quiet "$f" "backup/ops-db-backups/$ts/$f"
+                  done
+                  /opt/bitnami/minio-client/bin/mc cp --quiet manifest.json "backup/ops-db-backups/$ts/manifest.json"
+                  cp manifest.json latest.json
+                  /opt/bitnami/minio-client/bin/mc cp --quiet latest.json backup/ops-db-backups/latest.json
+                  echo "uploaded ops-db-backups/$ts"
+              securityContext:
+                runAsUser: 1001
+                runAsGroup: 1001
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: [ALL]}
+              resources:
+                requests: {cpu: 50m, memory: 64Mi}
+                limits: {cpu: 500m, memory: 256Mi}
+              volumeMounts:
+                - {name: work, mountPath: /work}
+                - {name: tmp, mountPath: /tmp}
+          volumes:
+            - name: work
+              emptyDir: {sizeLimit: 2Gi}
+            - name: tmp
+              emptyDir: {sizeLimit: 64Mi}
