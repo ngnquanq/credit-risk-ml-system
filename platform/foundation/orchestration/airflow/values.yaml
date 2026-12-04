@@ -47,6 +47,8 @@ airflow:
     gitSync:
       enabled: false
   config:
+    api:
+      auth_backends: "airflow.api.auth.backend.session,airflow.api.auth.backend.basic_auth"
     core:
       load_examples: "False"
       dags_are_paused_at_creation: "True"
@@ -81,6 +83,16 @@ airflow:
       value: credit-risk-retraining
     - name: KFP_NAMESPACE
       value: kubeflow
+    - name: MLFLOW_TRACKING_URI
+      valueFrom: {configMapKeyRef: {name: shared-endpoints, key: MLFLOW_TRACKING_URI}}
+    - name: MLFLOW_S3_ENDPOINT_URL
+      valueFrom: {configMapKeyRef: {name: shared-endpoints, key: MODEL_REGISTRY_MINIO_URL}}
+    - name: OPS_DB_HOST
+      valueFrom: {configMapKeyRef: {name: shared-endpoints, key: OPS_DB_HOST}}
+    - name: OPS_DB_USER
+      valueFrom: {secretKeyRef: {name: ops-db-credentials, key: username}}
+    - name: OPS_DB_PASSWORD
+      valueFrom: {secretKeyRef: {name: ops-db-credentials, key: password}}
   extraEnvFrom: |-
     - secretRef:
         name: warehouse-airflow-secrets

@@ -17,8 +17,10 @@ from airflow.operators.python import get_current_context
 from retraining_logic import (
     build_policy_review_package,
     candidate_run_name,
-    confirmed_drift_reports,
+    confirmed_drift_report_pair,
+    evidence_revision,
     retraining_circuit_breaker,
+    retraining_evidence_revision,
     validate_feature_contract,
     validate_retraining_config,
     validate_drift_signal,
@@ -32,6 +34,86 @@ def _required(name: str) -> str:
     if not value:
         raise AirflowFailException(f"required configuration {name} is missing")
     return value
+
+
+def _record_retraining_audit(event: dict) -> None:
+    """Append a retraining audit event to ops-db (table provisioned by ops-db migrations).
+
+    Uses OPS_DB_* settings shared by operational services. The relation is
+    append-only and keyed by event_id to make Airflow task retries idempotent.
+    """
+    required = ("OPS_DB_HOST", "OPS_DB_USER", "OPS_DB_PASSWORD")
+    missing = [name for name in required if not os.getenv(name)]
+    if missing:
+        raise AirflowFailException(f"retraining audit configuration missing: {', '.join(missing)}")
+    event_id = event.get("event_id")
+    if not isinstance(event_id, str) or not re.fullmatch(r"[0-9a-f]{64}", event_id):
+        raise AirflowFailException("retraining audit event has no valid event_id")
+    try:
+        import psycopg2
+
+        with psycopg2.connect(
+            host=os.environ["OPS_DB_HOST"], port=os.getenv("OPS_DB_PORT", "5432"),
+            dbname=os.getenv("OPS_DB_NAME", "operations"), user=os.environ["OPS_DB_USER"],
+            password=os.environ["OPS_DB_PASSWORD"], sslmode=os.getenv("OPS_DB_SSLMODE", "prefer"),
+            connect_timeout=int(os.getenv("OPS_DB_CONNECT_TIMEOUT", "5")),
+        ) as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "INSERT INTO retraining_audit_event (event_id, occurred_at, event_type, model_version, "
+                    "evidence_revision, details) VALUES (%s, %s, %s, %s, %s, %s) "
+                    "ON CONFLICT (event_id) DO NOTHING",
+                    (event_id, event["occurred_at"], event["event_type"], event["model_version"],
+                     event["evidence_revision"], json.dumps(event.get("details", {}), sort_keys=True)),
+                )
+    except Exception as exc:
+        raise AirflowFailException("could not persist retraining audit event to ops-db") from exc
+
+
+def _submission_lock(run_name: str):
+    """Hold a Postgres advisory lock named by the run while it is looked up and created in KFP.
+
+    The helper's look-up-then-create is not atomic: two executions of the same task (a retry racing a slow attempt) could
+    both create a run. The second execution waits here, then finds the first one's run and reuses it.
+    """
+    import contextlib
+
+    @contextlib.contextmanager
+    def _held():
+        if not all(os.getenv(name) for name in ("OPS_DB_HOST", "OPS_DB_USER", "OPS_DB_PASSWORD")):
+            raise AirflowFailException("retraining submission lock configuration missing (OPS_DB_*)")
+        import psycopg2
+
+        connection = psycopg2.connect(
+            host=os.environ["OPS_DB_HOST"], port=os.getenv("OPS_DB_PORT", "5432"),
+            dbname=os.getenv("OPS_DB_NAME", "operations"), user=os.environ["OPS_DB_USER"],
+            password=os.environ["OPS_DB_PASSWORD"], sslmode=os.getenv("OPS_DB_SSLMODE", "prefer"),
+            connect_timeout=int(os.getenv("OPS_DB_CONNECT_TIMEOUT", "5")))
+        try:
+            connection.autocommit = True
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT pg_advisory_lock(hashtext(%s))", (f"retraining-submit:{run_name}",))
+            yield
+        finally:
+            connection.close()  # closing the session releases the lock
+
+    return _held()
+
+
+def _audit_event(event_type: str, model_version: str, revision: str, details: dict) -> dict:
+    canonical = json.dumps(
+        {"event_type": event_type, "model_version": model_version,
+         "evidence_revision": revision, "details": details},
+        sort_keys=True, separators=(",", ":"),
+    )
+    return {
+        "event_id": hashlib.sha256(canonical.encode("utf-8")).hexdigest(),
+        "occurred_at": datetime.now(timezone.utc).isoformat(),
+        "event_type": event_type,
+        "model_version": model_version,
+        "evidence_revision": revision,
+        "details": details,
+    }
 
 
 @dag(
@@ -68,9 +150,17 @@ def evaluate_credit_retraining():
                     if not obj["Key"].endswith(".json"):
                         continue
                     reports.append(json.loads(client.get_object(Bucket=bucket, Key=obj["Key"])["Body"].read()))
-            windows = confirmed_drift_reports(reports, model_version=model_version, now=datetime.now(timezone.utc))
+            pair = confirmed_drift_report_pair(reports, model_version=model_version, now=datetime.now(timezone.utc))
+            windows = [{"start": start.isoformat(), "end": end.isoformat(), "psi": psi}
+                       for start, end, psi in pair]
+            revision = evidence_revision(reports, model_version=model_version)
+            _record_retraining_audit(_audit_event(
+                "drift_evidence_accepted", model_version, revision,
+                {"windows": windows},
+            ))
             return {"model_version": model_version,
-                    "windows": [{"end": end.isoformat(), "psi": psi} for end, psi in windows]}
+                    "evidence_revision": revision,
+                    "windows": windows}
         except (ValueError, KeyError, TypeError) as exc:
             raise AirflowFailException(f"retraining signal rejected: {exc}") from exc
 
@@ -90,7 +180,7 @@ def evaluate_credit_retraining():
         try:
             resolved = json.loads(result.stdout.strip().splitlines()[-1])
             resolved["contract"] = validate_feature_contract(resolved["contract"], resolved["feature_manifest"])
-            return resolved
+            return {**resolved, "windows": drift["windows"], "evidence_revision": drift["evidence_revision"]}
         except (IndexError, KeyError, json.JSONDecodeError, ValueError) as exc:
             raise AirflowFailException(f"registered model feature contract rejected: {exc}") from exc
 
@@ -121,6 +211,10 @@ def evaluate_credit_retraining():
         boto3.client("s3", endpoint_url=endpoint).put_object(
             Bucket=bucket, Key=key, Body=json.dumps(package, sort_keys=True, default=str).encode(),
             ContentType="application/json")
+        _record_retraining_audit(_audit_event(
+            "policy_review_package_created", version, drift["evidence_revision"],
+            {"package_id": package["package_id"], "package_sha256": package["package_sha256"], "object_key": key},
+        ))
         print(json.dumps({"event": "policy_review_package", "model_version": version, "key": key,
                           "package_sha256": package["package_sha256"], "notify": package["notify"],
                           "policy_change": "none"}, sort_keys=True))
@@ -161,6 +255,8 @@ def evaluate_credit_retraining():
             "snapshot_id": snapshot["snapshot_id"],
             "snapshot_sha256": table["sha256"],
             "model_version": model["model_version"],
+            "evidence_revision": retraining_evidence_revision(model["model_version"], model["windows"], table["sha256"]),
+            "drift_evidence_revision": model["evidence_revision"],
             "model_name": model["model_name"],
             "model_run_id": model["run_id"],
             "created_at_utc": snapshot["created_at_utc"],
@@ -180,6 +276,12 @@ def evaluate_credit_retraining():
              "created_at_utc": snapshot["created_at_utc"], "new_labels": snapshot["new_labels"]},
             snapshot["champion_training"])
         print(json.dumps({"event": "retraining_gate", **decision}, sort_keys=True))
+        _record_retraining_audit(_audit_event(
+            "retraining_gate_evaluated", snapshot["model_version"], snapshot["evidence_revision"],
+            {"snapshot_id": snapshot["snapshot_id"], "snapshot_sha256": snapshot["snapshot_sha256"],
+             "drift_evidence_revision": snapshot["drift_evidence_revision"],
+             "allowed": decision["allowed"], "reasons": decision["reasons"]},
+        ))
         if not decision["allowed"]:
             raise AirflowSkipException("retraining blocked: " + "; ".join(decision["reasons"]))
         return snapshot
@@ -196,6 +298,7 @@ def evaluate_credit_retraining():
                 "model_name": snapshot["model_name"], "model_version": snapshot["model_version"],
                 "model_run_id": snapshot["model_run_id"], "snapshot_id": snapshot["snapshot_id"],
                 "snapshot_sha256": snapshot["snapshot_sha256"],
+                "evidence_revision": snapshot["evidence_revision"],
             }
         except (json.JSONDecodeError, ValueError) as exc:
             raise AirflowFailException(f"retraining config rejected: {exc}") from exc
@@ -233,22 +336,33 @@ def evaluate_credit_retraining():
         }
         run_name = candidate_run_name(params)
         if dry_run:
+            _record_retraining_audit(_audit_event(
+                "candidate_dry_run_built", snapshot["model_version"], snapshot["evidence_revision"],
+                {"run_name": run_name, "snapshot_id": snapshot["snapshot_id"]},
+            ))
             return f"dry-run:{run_name}"
         _required("KFP_ENDPOINT")
         helper = os.getenv("KFP_SUBMIT_HELPER", "/opt/airflow/dags/kfp_submit.py")
         python = os.getenv("KFP_CLIENT_PYTHON", "/opt/kfp-venv/bin/python")
-        result = subprocess.run(
-            # Reviewed: argv is operator deploy config (KFP helper), not request data; no shell.
-            [python, helper],  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args
-            input=json.dumps({"run_name": run_name, "params": params}),
-            text=True,
-            capture_output=True,
-            check=False,
-        )
+        with _submission_lock(run_name):
+            result = subprocess.run(
+                # Reviewed: argv is operator deploy config (KFP helper), not request data; no shell.
+                [python, helper],  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args
+                input=json.dumps({"run_name": run_name, "params": params}),
+                text=True,
+                capture_output=True,
+                check=False,
+            )
         if result.returncode != 0:
-            raise AirflowFailException(f"KFP candidate submission failed (exit {result.returncode})")
+            tail = (result.stderr or "").strip().splitlines()[-1:] or [""]
+            raise AirflowFailException(f"KFP candidate submission failed (exit {result.returncode}): {tail[0][:200]}")
         try:
-            return json.loads(result.stdout.strip().splitlines()[-1])["run_id"]
+            run_id = json.loads(result.stdout.strip().splitlines()[-1])["run_id"]
+            _record_retraining_audit(_audit_event(
+                "candidate_submitted", snapshot["model_version"], snapshot["evidence_revision"],
+                {"run_id": run_id, "run_name": run_name, "snapshot_id": snapshot["snapshot_id"]},
+            ))
+            return run_id
         except (IndexError, KeyError, json.JSONDecodeError) as exc:
             raise AirflowFailException("KFP candidate submission returned an invalid response") from exc
 

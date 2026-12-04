@@ -6,7 +6,8 @@ from kfp.dsl import component, Input, Output, Dataset
 
 
 @component(
-    base_image="python:3.11-slim",
+    # CRQ_KFP_FETCH_IMAGE: a lab with no route to Docker Hub reuses the trainer image (same Python) for the fetch step.
+    base_image=os.environ.get("CRQ_KFP_FETCH_IMAGE", "python:3.11-slim"),
     packages_to_install=["boto3==1.40.26"],
 )
 def fetch_minio_snapshot(
@@ -472,15 +473,18 @@ def train_and_register(
         }
         # Run-root copy is what the current scoring service and Bento builder read; the copy under
         # serving/ travels with the bundle that replaces them.
-        with open("feast_metadata.yaml", "w") as f:
+        # A pipeline pod runs as a non-root user with a read-only working directory: write under a temp directory.
+        meta_dir = tempfile.mkdtemp()
+        feast_metadata_file = os.path.join(meta_dir, "feast_metadata.yaml")
+        with open(feast_metadata_file, "w") as f:
             yaml.dump(feast_metadata, f, default_flow_style=False)
-        mlflow.log_artifact("feast_metadata.yaml")
+        mlflow.log_artifact(feast_metadata_file)
         with tempfile.TemporaryDirectory() as workdir:
             bundle = os.path.join(workdir, "serving")
             manifest = export_serving_artifacts(
                 pipe, X_test, bundle,
                 feature_set_sha256=feature_set.digest,
-                feast_metadata_path="feast_metadata.yaml",
+                feast_metadata_path=feast_metadata_file,
                 reference_frame=X_train,
             )
             mlflow.log_artifacts(bundle, artifact_path="serving")
@@ -493,9 +497,10 @@ def train_and_register(
             "decision_threshold": decision_threshold,
             "metrics": boot,
         }
-        with open("bootstrap_metrics.yaml", "w") as f:
+        bootstrap_file = os.path.join(meta_dir, "bootstrap_metrics.yaml")
+        with open(bootstrap_file, "w") as f:
             yaml.dump(boot_summary, f, default_flow_style=False)
-        mlflow.log_artifact("bootstrap_metrics.yaml")
+        mlflow.log_artifact(bootstrap_file)
 
         print(f"Logged feast_metadata.yaml with {len(features)} features")
         print(f"Logged bootstrap_metrics.yaml ({n_bootstrap} iterations, {ci_level*100:.0f}% CI)")
@@ -600,7 +605,8 @@ def training_pipeline(
     ).set_caching_options(False)
     kubernetes.use_secret_as_env(
         train,
-        secret_name=os.getenv("KFP_TRAINING_CREDENTIALS_SECRET", "training-s3-credentials"),
+        # The model registry's object store has its own keys: set KFP_REGISTRY_CREDENTIALS_SECRET where it is not the snapshot store.
+        secret_name=os.getenv("KFP_REGISTRY_CREDENTIALS_SECRET") or os.getenv("KFP_TRAINING_CREDENTIALS_SECRET", "training-s3-credentials"),
         secret_key_to_env={
             "AWS_ACCESS_KEY_ID": "AWS_ACCESS_KEY_ID",
             "AWS_SECRET_ACCESS_KEY": "AWS_SECRET_ACCESS_KEY",

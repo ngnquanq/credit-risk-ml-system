@@ -54,6 +54,10 @@ def _inspect_model(request: dict) -> dict:
 def main() -> int:
     request = json.load(sys.stdin)
     if request.get("action") == "inspect_model":
+        # The model registry's object store has its own keys; the DAG's own AWS_* belong to the snapshot store.
+        if os.getenv("REGISTRY_AWS_ACCESS_KEY_ID") and os.getenv("REGISTRY_AWS_SECRET_ACCESS_KEY"):
+            os.environ["AWS_ACCESS_KEY_ID"] = os.environ["REGISTRY_AWS_ACCESS_KEY_ID"]
+            os.environ["AWS_SECRET_ACCESS_KEY"] = os.environ["REGISTRY_AWS_SECRET_ACCESS_KEY"]
         print(json.dumps(_inspect_model(request), sort_keys=True))
         return 0
     from kfp import Client
@@ -66,7 +70,7 @@ def main() -> int:
     page_token = ""
     while True:
         experiments = client.list_experiments(page_size=100, page_token=page_token, namespace=namespace)
-        experiment = next((item for item in experiments.experiments if item.display_name == experiment_name), None)
+        experiment = next((item for item in (experiments.experiments or []) if item.display_name == experiment_name), None)
         if experiment is not None:
             break
         page_token = experiments.next_page_token or ""
@@ -84,7 +88,7 @@ def main() -> int:
             page_token=page_token,
             namespace=namespace,
         )
-        existing = next((run for run in result.runs if run.display_name == run_name), None)
+        existing = next((run for run in (result.runs or []) if run.display_name == run_name), None)
         if existing is not None:
             print(json.dumps({"run_id": existing.run_id, "run_name": run_name, "created": False}))
             return 0

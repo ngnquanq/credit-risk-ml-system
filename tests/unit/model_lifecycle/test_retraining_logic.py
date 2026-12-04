@@ -12,6 +12,8 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "services" / "warehouse-orchestration"))
 from retraining_logic import (  # noqa: E402
     confirmed_drift_reports,
+    evidence_revision,
+    retraining_evidence_revision,
     FEATURE_SETS,
     validate_drift_signal,
     validate_feature_contract,
@@ -86,6 +88,29 @@ def test_two_fresh_reports_require_same_champion_minimum_rows_and_spacing():
     }}]
     with pytest.raises(ValueError, match="non-overlapping"):
         confirmed_drift_reports(overlapping, model_version="v1", now=now)
+
+
+def test_evidence_revision_is_order_independent_and_content_sensitive():
+    reports = [
+        {"model_version": "v1", "window": {"from": "a", "to": "b"}, "score_psi": {"psi": 0.25}},
+        {"model_version": "v1", "window": {"from": "c", "to": "d"}, "score_psi": {"psi": 0.26}},
+        {"model_version": "v2", "window": {"from": "x", "to": "y"}},
+    ]
+    revision = evidence_revision(reports, model_version="v1")
+    assert len(revision) == 64
+    assert evidence_revision(list(reversed(reports)), model_version="v1") == revision
+    changed = [{**reports[0], "score_psi": {"psi": 0.27}}, reports[1], reports[2]]
+    assert evidence_revision(changed, model_version="v1") != revision
+    with pytest.raises(ValueError, match="missing"):
+        evidence_revision(reports, model_version="v3")
+
+
+def test_retraining_revision_tracks_window_boundaries_and_snapshot_checksum():
+    windows = [{"start": "a", "end": "b", "psi": 0.26}, {"start": "b", "end": "c", "psi": 0.27}]
+    revision = retraining_evidence_revision("v1", windows, "a" * 64)
+    assert retraining_evidence_revision("v1", windows, "b" * 64) != revision
+    assert retraining_evidence_revision("v2", windows, "a" * 64) != revision
+    assert retraining_evidence_revision("v1", [windows[0], {**windows[1], "end": "d"}], "a" * 64) != revision
 
 
 def test_manifest_and_labeled_snapshot_verify_integrity_and_classes():

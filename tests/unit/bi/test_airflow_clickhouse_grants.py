@@ -26,3 +26,15 @@ def test_every_reporting_mart_has_scoped_airflow_publication_grants():
         ))
     }
     assert targets == set(marts)
+
+
+def test_airflow_reads_the_policy_review_evidence_and_nothing_else_in_model_monitoring():
+    """The retraining DAG builds its policy review package from these two tables; the grant is read-only."""
+    template = ROOT / "platform/analytics/data-warehouse/warehouse-airflow.users.xml"
+    queries = [node.text for node in ET.parse(template).findall(".//query")]
+    reads = {q for q in queries if q.startswith("GRANT SELECT ON model_monitoring.")}
+    assert reads == {
+        "GRANT SELECT ON model_monitoring.model_score_bin_edges",
+        "GRANT SELECT ON model_monitoring.policy_strategy_curve",
+        "GRANT SELECT ON model_monitoring.policy_recommendation",
+    }

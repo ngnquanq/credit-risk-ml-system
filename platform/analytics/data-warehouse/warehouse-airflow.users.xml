@@ -13,6 +13,8 @@
         <query>GRANT CREATE DATABASE ON application_mart.*</query>
         <query>GRANT CREATE DATABASE, CREATE TABLE ON model_monitoring.*</query>
         <query>GRANT SELECT ON model_monitoring.model_score_bin_edges</query>
+        <query>GRANT SELECT ON model_monitoring.policy_strategy_curve</query>
+        <query>GRANT SELECT ON model_monitoring.policy_recommendation</query>
         <query>GRANT ALTER ADD COLUMN ON model_monitoring.model_monitoring_summary_daily</query>
         <query>GRANT CREATE TABLE, SELECT, INSERT, DROP TABLE, ALTER TABLE ON application_mart.mart_status_history_daily</query>
         <query>GRANT CREATE TABLE, SELECT, INSERT, DROP TABLE, ALTER TABLE ON application_mart.mart_decision_reporting_daily</query>

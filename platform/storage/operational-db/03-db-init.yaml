@@ -30,6 +30,7 @@ data:
     \i /schemas/017_file_coverage.sql
     \i /schemas/018_override_uniqueness.sql
     \i /schemas/019_applicant_erasure.sql
+    \i /schemas/020_retraining_audit_event.sql
 
     -- Create CDC publication for Debezium
     CREATE PUBLICATION debezium_pub FOR TABLE loan_applications;
@@ -736,6 +737,7 @@ data:
         'Governance override log: model recommendation against the person''s disposition. Codes and role only; only underwriters can record a review decision (authz policy), so the role is constant.';
 
     GRANT SELECT ON reporting.override_log TO crs_superset_reader;
+
   015_reporting_unavailable_reasons.sql: |
     -- BI: count every "no score" review as scoring unavailable. The scoring engine writes `model_unavailable`
     -- when no model version can be loaded; 012 only counted `scoring_unavailable` and `dead_letter`, so the
@@ -768,6 +770,7 @@ data:
     FROM events AS e
     JOIN public.loan_applications AS a ON a.sk_id_curr = e.sk_id_curr
     GROUP BY e.decision_date, a.channel, COALESCE(a.branch_id, 'unassigned');
+
   016_review_outcomes.sql: |
     -- BI: how underwriters decide referrals relative to the model's lean.
     -- Automated recommendations rarely get reversed (nobody can reverse an approve or reject), so Siddiqi overrides are
@@ -914,6 +917,7 @@ data:
         'Governance override log: model recommendation against the person''s disposition, plus referrals decided against the side the score leaned to (kind). Codes and role only; only underwriters can record a review decision (authz policy), so the role is constant.';
 
     GRANT SELECT ON reporting.override_log TO crs_superset_reader;
+
   017_file_coverage.sql: |
     -- Decision file rules (ADR-0024): how complete the model inputs were and what bureau file the applicant has.
     -- decision_reporting_feed gains three trailing columns (existing columns keep position and meaning; codes and numbers only):
@@ -1000,6 +1004,7 @@ data:
 
     COMMENT ON VIEW decision_reporting_feed IS
         'Reporting-safe source feed over automated recommendations and final human dispositions; raw features, applicant identifiers and free text excluded; reason codes validated as codes; application_ref is an opaque pairing key; approve_below and reject_above are the policy bands of an automated decision; bureau_segment, feature_coverage and missing_groups describe the file the decision was made on.';
+
   018_override_uniqueness.sql: |
     BEGIN;
     -- An application can have only one recorded override, including across concurrent API workers.
@@ -1067,6 +1072,7 @@ data:
        OR (p.recommendation = 'manual_review' AND p.model_lean = 'reject' AND p.final_disposition = 'approved')
        OR (p.recommendation = 'manual_review' AND p.model_lean = 'approve' AND p.final_disposition = 'rejected');
     COMMIT;
+
   019_applicant_erasure.sql: |
     -- ADR-0027: right to erasure by crypto-shredding. An erased applicant keeps the identity row as a tombstone
     -- (opaque customer_ref, when, by whom) so decisions, scores, reason codes and audit rows stay keyed and reportable;
@@ -1092,3 +1098,16 @@ data:
             AND phone_enc IS NULL AND citizen_id_last3 IS NULL AND phone_last3 IS NULL AND key_id IS NULL)
     );
     COMMIT;
+
+  020_retraining_audit_event.sql: |
+    CREATE TABLE IF NOT EXISTS retraining_audit_event (
+        event_id text PRIMARY KEY CHECK (event_id ~ '^[0-9a-f]{64}$'),
+        occurred_at timestamptz NOT NULL,
+        event_type text NOT NULL,
+        model_version text NOT NULL,
+        evidence_revision text NOT NULL CHECK (evidence_revision ~ '^[0-9a-f]{64}$'),
+        details jsonb NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS retraining_audit_event_revision_idx
+        ON retraining_audit_event (evidence_revision, occurred_at);

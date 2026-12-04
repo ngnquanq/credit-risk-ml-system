@@ -102,12 +102,12 @@ def confirmed_drift_windows(
     return eligible
 
 
-def confirmed_drift_reports(
+def confirmed_drift_report_pair(
     reports: Iterable[Mapping[str, Any]],
     *,
     model_version: str,
     now: datetime,
-) -> list[tuple[datetime, float]]:
+) -> list[tuple[datetime, datetime, float]]:
     """Require two durable monitoring reports with enough scores and PSI >= 0.25."""
     current = now.astimezone(timezone.utc)
     eligible = []
@@ -153,14 +153,43 @@ def confirmed_drift_reports(
         age = (current - timestamp).total_seconds()
         if 0 <= age <= MAX_SIGNAL_AGE_SECONDS and count >= MIN_EVENTS and value >= PSI_THRESHOLD:
             eligible.append((start, timestamp, value))
-    eligible.sort()
-    if not any(
-        second[0] >= first[1]
-        for i, first in enumerate(eligible)
-        for second in eligible[i + 1 :]
-    ):
-        raise ValueError("score drift is not confirmed in two fresh, non-overlapping monitoring windows with healthy input evidence")
-    return [(end, value) for _start, end, value in eligible]
+    eligible.sort(key=lambda window: (window[1], window[0], window[2]), reverse=True)
+    for second in eligible:
+        for first in eligible:
+            if first[1] <= second[0]:
+                return [first, second]
+    raise ValueError("score drift is not confirmed in two fresh, non-overlapping monitoring windows with healthy input evidence")
+
+
+def confirmed_drift_reports(
+    reports: Iterable[Mapping[str, Any]], *, model_version: str, now: datetime,
+) -> list[tuple[datetime, float]]:
+    return [(end, psi) for _, end, psi in confirmed_drift_report_pair(
+        reports, model_version=model_version, now=now,
+    )]
+
+
+def retraining_evidence_revision(model_version: str, windows: list[dict], snapshot_sha256: str) -> str:
+    boundaries = [[window["start"], window["end"]] for window in windows]
+    canonical = json.dumps([model_version, boundaries, snapshot_sha256], separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def evidence_revision(reports: Iterable[Mapping[str, Any]], *, model_version: str) -> str:
+    """Fingerprint the exact accepted report evidence for a model version.
+
+    Reports are canonicalized and sorted so S3 listing order cannot change the
+    revision. The revision changes whenever any report content changes.
+    """
+    matching = [report for report in reports if report.get("model_version") == model_version]
+    if not matching:
+        raise ValueError("cannot revise missing monitoring evidence")
+    encoded = sorted(
+        json.dumps(report, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+        for report in matching
+    )
+    canonical = json.dumps(encoded, separators=(",", ":"), ensure_ascii=True)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 def validate_snapshot_manifest(manifest: Mapping[str, Any], *, expected_id: str | None = None) -> dict:
@@ -362,6 +391,13 @@ def choose_disjoint_snapshots(manifests: Iterable[Mapping[str, Any]]) -> tuple[d
 MIN_NEW_LABELS = 100
 
 
+# Champions registered before this instant were trained before the training lineage recorded the data checksum
+# (dataset.source_file_sha256). Like v1's grandfathering in ADR-0026 they may be judged on the declared labels alone; a
+# champion trained later without the checksum is refused.
+LINEAGE_CHECKSUM_REQUIRED_FROM = datetime(2026, 12, 4, tzinfo=timezone.utc)
+GRANDFATHERED = "champion_lineage_grandfathered"
+
+
 def retraining_circuit_breaker(snapshot: Mapping[str, Any], champion: Mapping[str, Any]) -> dict:
     """Allow supervised retraining only on NEW outcome labels; otherwise block and say why.
 
@@ -369,46 +405,66 @@ def retraining_circuit_breaker(snapshot: Mapping[str, Any], champion: Mapping[st
     drift alone never retrains. The published snapshot must declare ``new_labels`` (count of outcomes observed after the
     champion's training data, ``outcomes_through_utc``), differ in checksum from the champion's training file and be newer
     than the champion's training run. ``drill_id`` marks a snapshot that is explicitly new labelled data for a drill.
-    ``champion`` carries ``source_file_sha256`` and ``trained_at_utc`` from the registered version's lineage.
+    ``champion`` carries ``source_file_sha256`` and ``trained_at_utc`` from the registered version's lineage, and may
+    carry ``recorded_sha256`` (other known training checksums).
+
+    A champion trained before LINEAGE_CHECKSUM_REQUIRED_FROM with no recorded checksum is grandfathered: the snapshot then
+    needs at least one declared label, an outcome cutoff after the training time and a checksum unlike any recorded one,
+    and the decision notes ``champion_lineage_grandfathered``. A later champion without the checksum is refused.
     """
     reasons: list[str] = []
+    notes: list[str] = []
     declared = snapshot.get("new_labels")
-    count = None
-    if not isinstance(declared, Mapping):
-        reasons.append("the published snapshot does not declare new outcome labels (new_labels)")
-    else:
-        count = declared.get("count")
-        if not isinstance(count, int) or isinstance(count, bool) or count < MIN_NEW_LABELS:
-            reasons.append(f"fewer than {MIN_NEW_LABELS} new outcome labels declared (count={count!r})")
-        through = declared.get("outcomes_through_utc")
-        try:
-            observed = datetime.fromisoformat(str(through).replace("Z", "+00:00"))
-            if observed.tzinfo is None:
-                raise ValueError
-        except ValueError:
-            reasons.append("new_labels.outcomes_through_utc is missing or has no timezone")
-            observed = None
-    champion_digest = champion.get("source_file_sha256")
-    if not isinstance(champion_digest, str) or not re.fullmatch(r"[0-9a-f]{64}", champion_digest):
-        reasons.append("the champion's training data checksum is unknown, so newness cannot be shown")
-    elif champion_digest == snapshot.get("sha256"):
-        reasons.append("the snapshot is the champion's own training data (same checksum)")
     trained = None
     try:
         trained = datetime.fromisoformat(str(champion.get("trained_at_utc")).replace("Z", "+00:00"))
         if trained.tzinfo is None:
             raise ValueError
     except ValueError:
+        trained = None
         reasons.append("the champion's training time is unknown, so newness cannot be shown")
+    champion_digest = champion.get("source_file_sha256")
+    has_digest = isinstance(champion_digest, str) and re.fullmatch(r"[0-9a-f]{64}", champion_digest) is not None
+    grandfathered = False
+    if not has_digest and trained is not None:
+        if trained < LINEAGE_CHECKSUM_REQUIRED_FROM:
+            grandfathered = True
+            notes.append(GRANDFATHERED)
+        else:
+            reasons.append("the champion's training data checksum is missing and it was trained after lineage became mandatory")
+    elif not has_digest:
+        reasons.append("the champion's training data checksum is unknown, so newness cannot be shown")
+    elif champion_digest == snapshot.get("sha256"):
+        reasons.append("the snapshot is the champion's own training data (same checksum)")
+    recorded = {d for d in champion.get("recorded_sha256") or [] if isinstance(d, str)}
+    if snapshot.get("sha256") in recorded:
+        reasons.append("the snapshot checksum matches a recorded training checksum of the champion")
+    count = None
+    observed = None
+    if not isinstance(declared, Mapping):
+        reasons.append("the published snapshot does not declare new outcome labels (new_labels)")
+    else:
+        count = declared.get("count")
+        minimum = 1 if grandfathered else MIN_NEW_LABELS
+        if not isinstance(count, int) or isinstance(count, bool) or count < minimum:
+            reasons.append(f"fewer than {minimum} new outcome labels declared (count={count!r})")
+        try:
+            observed = datetime.fromisoformat(str(declared.get("outcomes_through_utc")).replace("Z", "+00:00"))
+            if observed.tzinfo is None:
+                raise ValueError
+        except ValueError:
+            observed = None
+            reasons.append("new_labels.outcomes_through_utc is missing or has no timezone")
     if trained is not None:
         created = datetime.fromisoformat(str(snapshot["created_at_utc"]).replace("Z", "+00:00"))
         if created <= trained:
             reasons.append("the snapshot is not newer than the champion's training run")
-        if isinstance(declared, Mapping) and observed is not None and observed <= trained:
+        if observed is not None and observed <= trained:
             reasons.append("no outcome in the snapshot was observed after the champion was trained")
     return {
         "allowed": not reasons,
         "reasons": reasons,
+        "notes": notes,
         "snapshot_id": snapshot.get("snapshot_id"),
         "snapshot_sha256": snapshot.get("sha256"),
         "new_label_count": count if isinstance(count, int) and not isinstance(count, bool) else None,
