@@ -1,0 +1,72 @@
+# Webhook target of the drift routes: logs each routed alert as one JSON line (queue, SME message) and the raw payload.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: drift-receiver
+spec:
+  replicas: 1
+  selector:
+    matchLabels: &labels {app: drift-receiver}
+  template:
+    metadata:
+      labels: *labels
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: receiver
+          image: python:3.12.7-slim
+          imagePullPolicy: IfNotPresent
+          command: [python, -u, /app/receiver.py, "8080"]
+          env:
+            - name: DRIFT_AIRFLOW_URL
+              valueFrom:
+                configMapKeyRef: {name: drift-airflow-endpoint, key: url, optional: true}
+          ports:
+            - {name: http, containerPort: 8080}
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+          resources:
+            requests: {cpu: 10m, memory: 24Mi}
+            limits: {cpu: 100m, memory: 64Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: app, mountPath: /app, readOnly: true}
+            - {name: airflow-authorization, mountPath: /var/run/drift-airflow, readOnly: true}
+      volumes:
+        - name: app
+          configMap: {name: drift-receiver}
+        - name: airflow-authorization
+          secret: {secretName: drift-airflow-authorization, optional: true}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: drift-receiver
+  labels: {app: drift-receiver}
+spec:
+  selector: {app: drift-receiver}
+  ports:
+    - {name: http, port: 8080, targetPort: http}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: drift-receiver
+spec:
+  podSelector:
+    matchLabels: {app: drift-receiver}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: alertmanager}
+      ports:
+        - {port: 8080}

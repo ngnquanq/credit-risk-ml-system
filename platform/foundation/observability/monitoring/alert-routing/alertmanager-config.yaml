@@ -1,0 +1,58 @@
+# Routing of the model monitoring alerts, one queue per signal (docs/03-handoff/lab-drift-retraining-drill-2026-12-02.md):
+#   input defect                          -> data engineering; suppresses every other model alert for the same version
+#   feature drift with a stable score     -> model owner ticket
+#   sustained score drift                 -> model owner and credit risk manager (policy review package)
+#   challenger disagreement               -> validation
+# The operator scopes this resource to its namespace: the alerts carry namespace="monitoring" from the Pushgateway scrape.
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: AlertmanagerConfig
+metadata:
+  name: model-drift-routing
+spec:
+  route:
+    receiver: unrouted  # anything else in this namespace keeps the stack's own handling; this resource adds no delivery for it
+    groupBy: [alertname, model_version]
+    groupWait: 30s
+    groupInterval: 5m
+    repeatInterval: 12h
+    routes:
+      - receiver: data-engineering
+        matchers: [{name: alertname, value: CreditRiskInputQuality}]
+      - receiver: model-owner
+        matchers: [{name: alertname, value: CreditRiskFeatureDrift}]
+      - receiver: model-owner-credit-risk
+        matchers: [{name: alertname, value: CreditRiskScoreDrift}]
+      - receiver: validation
+        matchers: [{name: alertname, value: CreditRiskChallengerDisagreement}]
+      - receiver: model-owner
+        matchers: [{name: alertname, value: ModelMonitoringDrift}]
+      - receiver: data-engineering
+        matchers: [{name: alertname, value: ModelMonitoringReportStale}]
+  inhibitRules:
+    # Broken inputs make every other number about the window untrustworthy.
+    - sourceMatch: [{name: alertname, value: CreditRiskInputQuality}]
+      targetMatch: [{name: alertname, value: CreditRiskScoreDrift}]
+      equal: [model_version]
+    - sourceMatch: [{name: alertname, value: CreditRiskInputQuality}]
+      targetMatch: [{name: alertname, value: CreditRiskFeatureDrift}]
+      equal: [model_version]
+    - sourceMatch: [{name: alertname, value: CreditRiskInputQuality}]
+      targetMatch: [{name: alertname, value: CreditRiskChallengerDisagreement}]
+      equal: [model_version]
+    - sourceMatch: [{name: alertname, value: CreditRiskInputQuality}]
+      targetMatch: [{name: alertname, value: ModelMonitoringDrift}]
+      equal: [model_version]
+    # A moved score already carries the feature story to the model owner and the credit risk manager.
+    - sourceMatch: [{name: alertname, value: CreditRiskScoreDrift}]
+      targetMatch: [{name: alertname, value: CreditRiskFeatureDrift}]
+      equal: [model_version]
+  receivers:
+    - name: unrouted
+    - name: data-engineering
+      webhookConfigs: [{url: "http://drift-receiver.monitoring.svc:8080/data-engineering", sendResolved: true}]
+    - name: model-owner
+      webhookConfigs: [{url: "http://drift-receiver.monitoring.svc:8080/model-owner", sendResolved: true}]
+    - name: model-owner-credit-risk
+      webhookConfigs: [{url: "http://drift-receiver.monitoring.svc:8080/model-owner-credit-risk", sendResolved: true}]
+    - name: validation
+      webhookConfigs: [{url: "http://drift-receiver.monitoring.svc:8080/validation", sendResolved: true}]

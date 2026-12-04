@@ -37,7 +37,14 @@ spec:
           annotations:
             runbook_url: https://github.com/ngnquanq/credit-risk-ml-system/blob/master/docs/runbooks/score-psi-breach.md
             summary: "Champion {{ $labels.model_version }} score drift requires retraining evaluation"
-            description: "PSI is {{ $value }} with at least 100 scored events; the Airflow gate verifies two reports and labeled snapshot quality before candidate training."
+            description: "PSI is {{ $value }} with at least 100 scored events; two non-overlapping reports make it sustained; that sends a policy review package. Retraining needs new labelled outcomes."
+            psi: '{{ $value | printf "%.3f" }}'
+            events: '{{ with query (printf "model_monitoring_score_psi_events{model_version=\"%s\"}" $labels.model_version) }}{{ . | first | value | printf "%.0f" }}{{ end }}'
+            approval_rate: '{{ with query (printf "model_monitoring_approval_rate{model_version=\"%s\"}" $labels.model_version) }}{{ . | first | value | printf "%.3f" }}{{ end }}'
+            manual_review_rate: '{{ with query (printf "model_monitoring_manual_review_rate{model_version=\"%s\"}" $labels.model_version) }}{{ . | first | value | printf "%.3f" }}{{ end }}'
+            mean_probability: '{{ with query (printf "model_monitoring_mean_probability{model_version=\"%s\"}" $labels.model_version) }}{{ . | first | value | printf "%.4f" }}{{ end }}'
+            direction: 'mean probability {{ with query (printf "model_monitoring_mean_probability{model_version=\"%s\"}" $labels.model_version) }}{{ . | first | value | printf "%.4f" }}{{ end }} (compare the baseline on the dashboard)'
+            top_csi: '{{ range query (printf "topk(3, model_monitoring_csi{model_version=\"%s\"})" $labels.model_version) }}{{ .Labels.feature }}={{ .Value | printf "%.2f" }} {{ end }}'
         - alert: CreditRiskFeatureDrift
           expr: |
             (model_monitoring_csi{job="model_monitoring"} >= 0.25)
@@ -47,6 +54,13 @@ spec:
           annotations:
             runbook_url: https://github.com/ngnquanq/credit-risk-ml-system/blob/master/docs/runbooks/score-psi-breach.md
             summary: "Feature {{ $labels.feature }} drifted for model {{ $labels.model_version }}"
+            psi: '{{ $value | printf "%.3f" }}'
+            events: '{{ with query (printf "model_monitoring_score_psi_events{model_version=\"%s\"}" $labels.model_version) }}{{ . | first | value | printf "%.0f" }}{{ end }}'
+            approval_rate: '{{ with query (printf "model_monitoring_approval_rate{model_version=\"%s\"}" $labels.model_version) }}{{ . | first | value | printf "%.3f" }}{{ end }}'
+            manual_review_rate: '{{ with query (printf "model_monitoring_manual_review_rate{model_version=\"%s\"}" $labels.model_version) }}{{ . | first | value | printf "%.3f" }}{{ end }}'
+            mean_probability: '{{ with query (printf "model_monitoring_mean_probability{model_version=\"%s\"}" $labels.model_version) }}{{ . | first | value | printf "%.4f" }}{{ end }}'
+            direction: 'score stable (no CreditRiskScoreDrift firing)'
+            top_csi: '{{ range query (printf "topk(3, model_monitoring_csi{model_version=\"%s\"})" $labels.model_version) }}{{ .Labels.feature }}={{ .Value | printf "%.2f" }} {{ end }}'
         - alert: CreditRiskInputQuality
           expr: |
             (
@@ -59,3 +73,18 @@ spec:
           annotations:
             runbook_url: https://github.com/ngnquanq/credit-risk-ml-system/blob/master/docs/runbooks/feature-coverage-drop.md
             summary: "Model {{ $labels.model_version }} has an input quality finding"
+            events: '{{ with query (printf "model_monitoring_score_psi_events{model_version=\"%s\"}" $labels.model_version) }}{{ . | first | value | printf "%.0f" }}{{ end }}'
+            approval_rate: '{{ with query (printf "model_monitoring_approval_rate{model_version=\"%s\"}" $labels.model_version) }}{{ . | first | value | printf "%.3f" }}{{ end }}'
+            manual_review_rate: '{{ with query (printf "model_monitoring_manual_review_rate{model_version=\"%s\"}" $labels.model_version) }}{{ . | first | value | printf "%.3f" }}{{ end }}'
+            direction: 'input defect, not a score direction'
+            top_csi: '{{ range query (printf "topk(3, model_monitoring_csi{model_version=\"%s\"})" $labels.model_version) }}{{ .Labels.feature }}={{ .Value | printf "%.2f" }} {{ end }}'
+        - alert: CreditRiskChallengerDisagreement
+          expr: |
+            (model_monitoring_shadow_band_agreement{job="model_monitoring"} < 0.8)
+            and on(model_version) (model_monitoring_events{job="model_monitoring"} >= 100)
+            and on(job) (time() - push_time_seconds{job="model_monitoring"} <= 108000)
+          for: 5m
+          labels: {severity: warning, owner: model, tier: "2"}
+          annotations:
+            runbook_url: https://github.com/ngnquanq/credit-risk-ml-system/blob/master/docs/runbooks/score-psi-breach.md
+            summary: "Challenger agrees with champion {{ $labels.model_version }} on only {{ $value | printf \"%.2f\" }} of the decision bands"
