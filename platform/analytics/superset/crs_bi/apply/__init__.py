@@ -12,7 +12,7 @@ import sys
 from ..contract import CH, DATASETS, OPS
 from ..dashboards import ALL
 from .common import connect, log, register_dataset
-from .objects import apply_dashboard
+from .objects import apply_dashboard, retire_dashboards
 from .security import apply_rls, apply_roles
 
 
@@ -26,6 +26,7 @@ def provision():
     db.session.commit()
     for dash in ALL:
         apply_dashboard(dash, datasets, security_manager)
+    retire_dashboards({spec.uuid for dash in ALL for spec in dash.charts()})
     apply_rls(datasets)
     db.session.commit()
     log("done")

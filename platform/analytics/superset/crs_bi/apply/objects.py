@@ -68,3 +68,27 @@ def apply_dashboard(dash, datasets, sm):
     db.session.flush()
     log(f"dashboard {dash.slug}: {len(charts)} charts")
     return row
+
+
+# Dashboards this project provisioned earlier and has replaced; provisioning removes them so no role keeps seeing them.
+# crs-credit-decisions: the first single-page dashboard, replaced by the four role dashboards (user decision 2026-12-04).
+RETIRED_SLUGS = ("crs-credit-decisions",)
+
+
+def retire_dashboards(current_chart_uuids):
+    """Delete each retired dashboard and the charts that belonged only to it (never a chart of a current dashboard)."""
+    from superset.extensions import db
+    from superset.models.dashboard import Dashboard
+
+    for slug in RETIRED_SLUGS:
+        row = db.session.query(Dashboard).filter_by(slug=slug).one_or_none()
+        if row is None:
+            continue
+        orphans = [c for c in row.slices if c.uuid not in current_chart_uuids and len(c.dashboards) == 1]
+        row.slices = []
+        db.session.flush()
+        for chart in orphans:
+            db.session.delete(chart)
+        db.session.delete(row)
+        db.session.flush()
+        log(f"retired dashboard {slug} and {len(orphans)} charts only it used")
