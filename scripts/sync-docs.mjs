@@ -53,6 +53,8 @@ const ASSETS = join(SITE, "public/docs-assets");
 
 /** docs/ path -> site slug (files live under src/content/docs/synced; the slug sets the URL). */
 export const PAGES = {
+  "blog/01-two-ways-to-run-a-credit-risk-platform-on-aws.md": "architecture/aws-deployment-comparison",
+  "architecture/drift-retraining-evidence.md": "ml/drift-retraining-drill",
   "01-business/business-outcomes.md": "delivery/business-outcomes",
   "01-business/business-constraints.md": "delivery/business-constraints",
   "01-business/data-definition.md": "ml/data-definition",

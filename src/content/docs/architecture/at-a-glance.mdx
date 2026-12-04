@@ -7,27 +7,45 @@ import { CardGrid, LinkCard } from "@astrojs/starlight/components";
 
 A loan application becomes a decision in a chain of small, independent steps connected by events. This page shows the chain once. The pages after it zoom in, one level at a time, and you can stop at whatever depth you need.
 
-## The system in one picture
+## Application to decision
 
-<pre class="mermaid">{`flowchart LR
-  P[Applicant or staff portals] --> API[Loan API]
-  API --> PG[(PostgreSQL)] --> CDC[Debezium CDC] --> K[[Kafka]]
-  K --> F[Flink and query consumers] --> FS[Feast and Redis]
-  FS --> RC[Readiness coordinator · 3/3]
-  RC -->|hc.feature_ready| S[Scoring service]
-  S --> T[Triton FIL]
-  T -->|hc.scoring| REC[Decision recorder]
-  REC --> PG
-  RC -. "hard timeout" .-> REC
-  REC -. "review band or failure" .-> UW[Underwriter review]
-  classDef added fill:#fdecee,stroke:#c8102e,color:#111;
-  class P,REC,UW added;`}</pre>
+<pre class="mermaid">{`flowchart TD
+  P["Portal and identity check"] --> A["Submit application and attach documents"]
+  A --> D["Save application in PostgreSQL"]
+  D --> F["Debezium and Kafka feed Flink and Feast"]
+  F --> R{"Features ready?"}
+  R -->|Ready| S["Scoring service calls Triton and publishes the result"]
+  S --> O["Recorder stores the decision"]
+  R -. Hard timeout .-> O
+  O -. Review required .-> U["Underwriter decides and records reasons"]
+`}</pre>
 
-The current path is event-driven after intake: the API writes PostgreSQL, Debezium publishes changes, consumers and Flink build three feature groups, and the readiness coordinator emits one `hc.feature_ready` event when all three arrive. A hard timeout emits `hc.feature_timeout`; the decision recorder routes that application to `manual_review`. Scoring runs through Triton with a named model version and emits `hc.scoring`. The recorder enforces one automated decision per application; failures use dead-letter topics. Dashed edges show conditional routes.
+Documents go to object storage. The applicant reads the recorded status and applicant-facing reasons in the portal. The staff portal supports manual review, and staff decisions leave an audit record. [Runtime flows](/credit-risk-ml-system/architecture/c4/flows/)
 
-Deployable services are kept cohesive and share contracts across boundaries. The current repository still has shared orchestration in the monorepo Makefile and shared platform layers. [ADR-0015](/credit-risk-ml-system/decisions/0015-services-layout/) records the accepted service boundary and its known exceptions; [ADR-0017](/credit-risk-ml-system/decisions/0017-platform-foundation-layout/) describes the shared foundation. Neither decision claims that every cross-service dependency has been removed.
+## Decision data to reporting
 
-The repository currently carries two AWS target trees on one application trunk. A cross-target dependency review found direct `aws-managed` Kustomize references into `eks-oss` for several services and platform resources, alongside shared service code, contracts and Makefile orchestration. The proposed direction is to extract neutral shared bases and helpers, then compose target-owned overlays; it has not been applied. [ADR-0020](/credit-risk-ml-system/decisions/0020-deployment-targets/) also remains marked **Proposed**, so the target-separation approach is not an approved decision.
+<pre class="mermaid">{`flowchart TD
+  P["Recorded decisions in PostgreSQL"] --> W["Airflow sync and dbt transforms"]
+  S["Champion and shadow scoring events"] --> W
+  W --> C["ClickHouse reporting marts"]
+  C --> B["Superset operational and risk views"]
+`}</pre>
+
+Paired coverage divides matched champion and challenger outcomes by eligible automated champion decisions. Approval comparisons use the matched cohort. Booking and delinquency require observed outcomes and sufficient follow-up. [Delivery evidence](/credit-risk-ml-system/delivery/delivery-reconciliation/)
+
+## Drift to candidate
+
+<pre class="mermaid">{`flowchart TD
+  M["Model monitoring reports"] --> A["Prometheus and Alertmanager"]
+  A --> D["Airflow verifies sustained drift"]
+  D --> G{"Eligible new outcome labels?"}
+  G -. No .-> P["Policy review package"]
+  G -->|Yes| K["Kubeflow trains a candidate"]
+  K --> R["MLflow registers an unaliased candidate"]
+  R -. Shadow validation and two sign-offs .-> S["Eligible for promotion"]
+`}</pre>
+
+Training requires healthy input evidence and new outcome labels. The review package preserves the evidence behind the decision. [Lab drill](/credit-risk-ml-system/ml/drift-retraining-drill/)
 
 ## How to read the C4 pages
 
@@ -44,16 +62,3 @@ The C4 model describes the system at several levels. Each level answers one ques
   <LinkCard title="Environments" description="Lab/test and production target matrix, including emulator limits." href="/credit-risk-ml-system/architecture/environments/" />
   <LinkCard title="Delivery reconciliation" description="Evidence currently available and acceptance work remaining across outcomes O1–O8." href="/credit-risk-ml-system/delivery/delivery-reconciliation/" />
 </CardGrid>
-
-## The event chain in text
-
-```text
-Loan application -> PostgreSQL -> Debezium (CDC) -> Kafka hc.applications.public.loan_applications
-  |- Flink CDC job ----------------------------------> hc.application_features
-  |- bureau service (ClickHouse) -> hc.application_ext_raw -> Flink bureau job -> hc.application_ext
-  '- DWH service (ClickHouse marts) -----------------> hc.application_dwh
-       -> Feast materialiser -> Redis -> hc.feature_ready
-       -> readiness coordinator -> hc.feature_ready -> Knative Sequence -> scoring service -> Triton FIL -> hc.scoring -> decision recorder
-```
-
-Why each technology was chosen is recorded in the [decisions](/credit-risk-ml-system/decisions/).

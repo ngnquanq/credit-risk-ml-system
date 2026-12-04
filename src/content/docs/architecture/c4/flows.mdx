@@ -70,10 +70,10 @@ An underwriter never decides an application they entered themselves, and every l
 
 <pre class="mermaid">{`flowchart LR
   A([Application]) --> Q{Features complete<br/>and scoring available?}
-  Q -- yes --> B{Score band}
-  B -- below 0.25 --> OK[Approve]
-  B -- 0.25 to 0.35 --> RV[Manual review]
-  B -- above 0.35 --> NO[Reject]
+  Q -- yes --> B{Policy decision band}
+  B -- approval band --> OK[Approve]
+  B -- review band --> RV[Manual review]
+  B -- rejection band --> NO[Reject]
   Q -- no --> RV
   classDef review fill:#fdecee,stroke:#c8102e,color:#111;
   class RV review;`}</pre>

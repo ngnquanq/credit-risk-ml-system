@@ -199,6 +199,8 @@ export default defineConfig({
               ["architecture/domain-model", "Domain model"],
               ["architecture/model-serving", "Model serving · Triton"],
               ["architecture/environments", "Deployment environments"],
+              ["architecture/aws-deployment-comparison", "AWS deployment comparison"],
+              ["ml/drift-retraining-drill", "Drift and retraining evidence"],
               ["architecture/authn-authz", "Authentication and authorization"],
               ["architecture/model-bundling-pipeline", "Model bundling pipeline"],
             ]),
