@@ -23,30 +23,53 @@ The structure pages show what exists. These pages show what happens, in order.
   API-->>P: the application's id
   P-->>U: confirmation`}</pre>
 
-**Part 2 · Features, score and decision.**
+## Scoring and decision recording
+
+| Symbol | Meaning |
+| --- | --- |
+| Person | Human actor. The applicant reads their result and the underwriter resolves referred cases. |
+| Participant | A service, event broker or database. The label identifies its role. |
+| Solid arrowhead | Service call or database interaction in the direction shown. |
+| Open arrowhead | Asynchronous Kafka publication or delivery. |
+| Dashed arrow | A response to a call. |
+| `alt` | Mutually exclusive runtime paths. Only the matching branch runs. |
 
 <pre class="mermaid">{`sequenceDiagram
   autonumber
-  participant DB as Database
+  participant R as Readiness coordinator
   participant K as Kafka
-  participant F as Features
-  participant RY as Readiness coordinator
-  participant S as Scoring service
-  participant TR as Triton FIL
-  participant R as Recorder
-  DB-->>K: change event
-  K->>F: three branches build features
-  F->>RY: feature group arrived
-  RY->>RY: atomically claim first 3/3 transition
-  RY->>K: hc.feature_ready
-  K->>S: invoke scoring
-  S->>TR: infer named model version
-  TR-->>S: probability and SHAP contributions
-  S->>K: hc.scoring
-  K->>R: recorder reads the result
-  R->>DB: status by decision band`}</pre>
+  participant S as Knative scoring service
+  participant T as Triton FIL
+  participant D as Decision recorder
+  participant P as PostgreSQL ops-db
+  actor U as Underwriter
+  actor A as Applicant
+  participant API as Portal and Loan API
+  alt Feature groups ready
+    R-)K: Publish hc.feature_ready
+    K-)S: Dispatch the ready event
+    S->>T: Infer with the routed model version
+    alt Inference succeeds
+      T-->>S: Probability and contributions
+      S-)K: Publish hc.scoring via KafkaSink
+    else Scoring fails
+      S-)K: Send failure to the scoring dead-letter path
+    end
+  else Hard timeout
+    R-)K: Publish hc.feature_timeout
+  end
+  K-)D: Deliver score, timeout or failure event
+  D->>P: Record one automated outcome
+  opt Manual review required
+    U->>API: Submit a review decision and reason
+    API->>P: Record the review outcome
+  end
+  A->>API: Request application status
+  API->>P: Read recorded decision
+  API-->>A: Return status and applicant-facing reasons
+`}</pre>
 
-The recorder stores one automated outcome per application. The applicant reads the decision and plain-language reasons, never the score. If features do not become ready by the hard timeout, `hc.feature_timeout` routes the application to manual review. A duplicate readiness or scoring event does not create a second automated decision.
+Readiness and scoring events are asynchronous. The recorder commits its Kafka offset after the status write. Timeout and scoring failure lead to manual review. Review actions and decision events have an audit trail.
 
 ## Review and audit
 
