@@ -11,15 +11,52 @@ Each view focuses on one service and the dependencies needed to read it. The [co
 | --- | --- |
 | Box inside the service boundary | Component owned by that service. |
 | Box or database outside the boundary | A separate service or store that the component uses. |
-| Arrow | Dependency from caller to callee. It does not show execution order. |
+| Arrow in the focused flow | Interaction in the direction shown. |
+| Arrow in a generated C4 diagram | Dependency from caller to callee. |
 | Human actor | Shown in the [Context view](/credit-risk-ml-system/architecture/c4/context/) and [Runtime flows](/credit-risk-ml-system/architecture/c4/flows/), where their interactions are visible. |
 
+## Loan API · Submission
+
+<pre class="mermaid">{`flowchart TD
+  A(["Applicant"]) -->|Submits via portal| R["HTTP routes · FastAPI"]
+  subgraph API["Loan API"]
+    R --> W["Submit loan workflow"]
+    W -->|Uses repository port| P["PostgreSQL adapter"]
+    R -->|Requests an upload URL| D["Document adapter"]
+  end
+  P --> DB[("Operational PostgreSQL")]
+  D --> OS[("Document storage")]
+`}</pre>
+
 <details>
-<summary><strong>Loan API</strong>: routes, use cases, domain, adapters</summary>
+<summary>Generated C4 component diagram</summary>
 
 The diagram follows the submission path from FastAPI routes through the workflow and domain ports to PostgreSQL and object storage. Authorization and staff review are described in the [identity and access flow](/credit-risk-ml-system/security/authn-authz/).
 
 <Zoom src="L3-API.svg" alt="Loan API components" caption="Loan API components" />
+</details>
+
+## Scoring service · Inference
+
+<pre class="mermaid">{`flowchart TD
+  K["Knative · Feature-ready event"] --> R["Scoring endpoint"]
+  subgraph S["Scoring service"]
+    R --> F["Fetch and map online features"]
+    F --> P["Predict with routed model"]
+    P --> D["Apply decision policy"]
+    D --> E["Build response CloudEvent"]
+  end
+  F -->|Reads| O[("Feast online store")]
+  P -->|Calls| T["Triton inference server"]
+  E -->|Returns to Knative| K2["KafkaSink publishes the outcome"]
+`}</pre>
+
+<details>
+<summary>Generated C4 component diagram</summary>
+
+Loads the registered model, reads the features, and returns a score.
+
+<Zoom src="L3-Scoring-Service.svg" alt="Scoring service components" caption="Scoring service" />
 </details>
 
 <details>
@@ -45,14 +82,6 @@ Two Python services look up an applicant in ClickHouse and publish the result to
 Writes the three feature groups to Redis and tracks which groups have arrived for each application.
 
 <Zoom src="L3-Feast-Materialiser.svg" alt="Feast materialiser components" caption="Feast materialiser" />
-</details>
-
-<details>
-<summary><strong>Scoring service</strong></summary>
-
-Loads the registered model, reads the features, and returns a score.
-
-<Zoom src="L3-Scoring-Service.svg" alt="Scoring service components" caption="Scoring service" />
 </details>
 
 <details>
