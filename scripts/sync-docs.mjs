@@ -53,6 +53,13 @@ const ASSETS = join(SITE, "public/docs-assets");
 
 /** docs/ path -> site slug (files live under src/content/docs/synced; the slug sets the URL). */
 export const PAGES = {
+  "README.md": "guide/documentation-index",
+  "architecture/codebase-guide.md": "guide/codebase",
+  "03-handoff/current-state.md": "delivery/current-state",
+  "03-handoff/lab-bi-recovery.md": "ops/lab-bi-recovery",
+  "03-handoff/aws-emulator-capabilities.md": "ops/aws-emulator-capabilities",
+  "security/configuration-and-secrets.md": "security/configuration-and-secrets",
+  "security/key-management.md": "security/key-management",
   "blog/01-two-ways-to-run-a-credit-risk-platform-on-aws.md": "architecture/aws-deployment-comparison",
   "architecture/drift-retraining-evidence.md": "ml/drift-retraining-drill",
   "01-business/business-outcomes.md": "delivery/business-outcomes",
@@ -125,6 +132,11 @@ export const PAGES = {
   "adr/0021-environments-dev-test-on-aws-emulator-prod-on-aws.md": "decisions/0021-environments",
   "adr/0022-key-and-certificate-management.md": "decisions/0022-key-certificate-management",
   "adr/0023-model-monitoring-without-evidently.md": "decisions/0023-model-monitoring",
+  "adr/0024-bureau-segment-and-input-coverage-rules.md": "decisions/0024-bureau-segment-and-input-coverage-rules",
+  "adr/0025-controlled-human-overrides.md": "decisions/0025-controlled-human-overrides",
+  "adr/0026-dual-key-promotion.md": "decisions/0026-dual-key-promotion",
+  "adr/0027-applicant-erasure-by-crypto-shredding.md": "decisions/0027-applicant-erasure-by-crypto-shredding",
+  "adr/0029-scale-kafka-consumers-on-lag.md": "decisions/0029-scale-kafka-consumers-on-lag",
 };
 
 const escapeHtml = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");

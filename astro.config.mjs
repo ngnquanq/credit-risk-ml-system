@@ -141,7 +141,17 @@ export default defineConfig({
       components: { Footer: "./src/components/Footer.astro" },
       lastUpdated: false,
       sidebar: [
-        { label: "Start here", items: [{ label: "Overview", link: "/" }] },
+        {
+          label: "Start here",
+          items: [
+            { label: "Overview", link: "/" },
+            ...slugs([
+              ["guide/codebase", "Codebase guide"],
+              ["delivery/current-state", "Current state and release evidence"],
+              ["guide/documentation-index", "Documentation index"],
+            ]),
+          ],
+        },
         {
           // Curated guide pages complement the synced master documentation and preserve established URLs.
           label: "Project guide",
@@ -248,6 +258,11 @@ export default defineConfig({
             ["decisions/0021-environments", "0021 · Environments"],
             ["decisions/0022-key-certificate-management", "0022 · Keys and certificates"],
             ["decisions/0023-model-monitoring", "0023 · Model monitoring"],
+            ["decisions/0024-bureau-segment-and-input-coverage-rules"],
+            ["decisions/0025-controlled-human-overrides"],
+            ["decisions/0026-dual-key-promotion"],
+            ["decisions/0027-applicant-erasure-by-crypto-shredding"],
+            ["decisions/0029-scale-kafka-consumers-on-lag"],
           ]),
         },
         {
