@@ -53,6 +53,9 @@ const ASSETS = join(SITE, "public/docs-assets");
 
 /** docs/ path -> site slug (files live under src/content/docs/synced; the slug sets the URL). */
 export const PAGES = {
+  "blog/README.md": "blog",
+  "blog/02-score-to-decision.md": "blog/score-to-decision",
+  "03-handoff/reviewer-guide.md": "reference/reviewer-guide",
   "learn/README.md": "learn",
   "learn/first-lab.md": "learn/first-lab",
   "README.md": "guide/documentation-index",

@@ -142,6 +142,21 @@ export default defineConfig({
       lastUpdated: false,
       sidebar: [
         {
+          label: "Blog",
+          items: slugs([
+            ["blog", "Engineering blog"],
+            ["blog/score-to-decision", "From score to decision"],
+            ["architecture/aws-deployment-comparison", "Two ways to deploy on AWS"],
+          ]),
+        },
+        {
+          label: "Review the project",
+          items: slugs([
+            ["reference/reviewer-guide", "Reviewer’s guide"],
+            ["report", "Technical report (draft)"],
+          ]),
+        },
+        {
           label: "Learn",
           items: slugs([
             ["learn", "Learning path"],
