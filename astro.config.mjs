@@ -142,10 +142,15 @@ export default defineConfig({
       lastUpdated: false,
       sidebar: [
         {
-          label: "Blog",
+          label: "Engineering blog",
           items: slugs([
             ["blog", "Engineering blog"],
             ["blog/score-to-decision", "From score to decision"],
+            ["blog/streaming-features", "Streaming features"],
+            ["blog/model-training-and-serving", "Training and serving"],
+            ["blog/drift-and-incident-response", "Drift and incident response"],
+            ["blog/security-and-recovery", "Security and recovery"],
+            ["blog/reporting-and-business-impact", "Reporting and business impact"],
             ["architecture/aws-deployment-comparison", "Two ways to deploy on AWS"],
           ]),
         },

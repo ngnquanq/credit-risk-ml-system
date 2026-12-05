@@ -55,6 +55,11 @@ const ASSETS = join(SITE, "public/docs-assets");
 export const PAGES = {
   "blog/README.md": "blog",
   "blog/02-score-to-decision.md": "blog/score-to-decision",
+  "blog/03-streaming-features.md": "blog/streaming-features",
+  "blog/04-model-training-and-serving.md": "blog/model-training-and-serving",
+  "blog/05-drift-and-incident-response.md": "blog/drift-and-incident-response",
+  "blog/06-security-and-recovery.md": "blog/security-and-recovery",
+  "blog/07-reporting-and-business-impact.md": "blog/reporting-and-business-impact",
   "03-handoff/reviewer-guide.md": "reference/reviewer-guide",
   "learn/README.md": "learn",
   "learn/first-lab.md": "learn/first-lab",
