@@ -1,6 +1,6 @@
 # Documentation
 
-New to the project? Start with the [self-paced learning path](learn/README.md).
+Start with the [self-paced learning path](learn/README.md), read a case study in the [engineering blog](blog/README.md), or use the [reviewer’s guide](03-handoff/reviewer-guide.md) to evaluate the project.
 
 Read top-down: why → what → how it is built → what to build next.
 
