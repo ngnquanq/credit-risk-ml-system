@@ -31,6 +31,14 @@ Service on the lab needs an external IP (kourier stays `<pending>`).
 
 Exit codes of the e2e script: 0 passed, 1 a check failed, 3 Flink has no running jobs (nothing was submitted).
 
+For the `eks-oss` lab that uses in-cluster MinIO for documents, the presigned upload URL may name a Kubernetes-only service. From the lab host, forward that service to loopback before running the smoke:
+
+```bash
+kubectl -n data-services port-forward --address 127.0.0.1 svc/data-minio-server 19000:9000
+```
+
+In a second terminal run `UPLOAD_BASE=http://127.0.0.1:19000 make test-env-e2e TARGET=eks-oss ENV=test`. The override changes the upload origin for the smoke client and preserves the signed form fields. Stop the forward after the run.
+
 The same smoke entry point supports both targets. Run `make test-env-e2e TARGET=eks-oss ENV=test` or `make test-env-e2e TARGET=aws-managed ENV=test` after the selected overlay is active. Export the lab applicant portal client secret before running. The check reads Kafka offsets through the deployed feature consumer, refuses a mismatched broker, and records runtime image IDs and ready Triton model versions in the JSON. Save each result separately and compare image IDs and model versions before comparing behavior. In the managed emulator run, PostgreSQL and Redis remain in-cluster.
 
 ## Flink is a user step
