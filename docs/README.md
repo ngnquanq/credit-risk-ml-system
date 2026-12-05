@@ -1,5 +1,7 @@
 # Documentation
 
+New to the project? Start with the [self-paced learning path](learn/README.md).
+
 Read top-down: why → what → how it is built → what to build next.
 
 | Step | Path | What it is |
