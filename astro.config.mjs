@@ -142,6 +142,13 @@ export default defineConfig({
       lastUpdated: false,
       sidebar: [
         {
+          label: "Learn",
+          items: slugs([
+            ["learn", "Learning path"],
+            ["learn/first-lab", "Guided lab"],
+          ]),
+        },
+        {
           label: "Start here",
           items: [
             { label: "Overview", link: "/" },
