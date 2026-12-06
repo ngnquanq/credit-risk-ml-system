@@ -2,6 +2,8 @@
 
 STRIDE per trust boundary for the target design ([E11 Identity and access](../02-product/epics.md#e11-identity-and-access)–[E15](../02-product/epics.md#e15-resilience-and-failover)). Reviewed at every release ([checklist 3.1](../release/checklist.md#3-security)). Status: **Designed** = the mitigation is in a handoff package; **Built** = implemented and tested; **Accepted** = a written risk acceptance.
 
+Start with the [security and recovery walkthrough](../blog/06-security-and-recovery.md) for three examples from the loan journey. Then use the map below to locate a trust boundary, the threat table to find the control, and the ownership table to find the verification check.
+
 ## 1. Data flow and trust boundaries
 
 ```mermaid
@@ -77,7 +79,61 @@ flowchart LR
 | T27 | TB1→TB4 | Tampering | Uploads of executables or huge files, or attaching someone else's document | Presigned POST policy pins key, type and size (10 MB); document ids must carry the caller's HMAC prefix and exist; CSP `connect-src` allows only the storage origin; 90-day expiry | [E12 Portals](../02-product/epics.md#e12-staff-and-applicant-portals), ADR-0014 | Implemented |
 | T28 | TB4 | Denial of service | A dead dependency (warehouse) exhausts the shared thread pool and stalls unrelated requests | Warehouse and storage calls on their own executors with connect, query and borrow timeouts; no half-built connection pool | [E15 Resilience and failover](../02-product/epics.md#e15-resilience-and-failover) | Implemented |
 
-## 3. Assumptions
+## 3. Diagram and control ownership
+
+Open the [editable ten-page draw.io workspace](../../assets/threat-model/credit-risk-platform.drawio) or start with the [overview](../../assets/threat-model/01-overview.svg). Each map entry references a threat above and preserves its recorded implementation status. Owners are accountable roles for review.
+
+| Threat | View | Flow | Review owner |
+|---|---|---|---|
+| T01 | [02-applicant](../../assets/threat-model/02-applicant.svg) | F01 | Platform |
+| T02 | [03-staff](../../assets/threat-model/03-staff.svg) | F06 | Identity |
+| T03 | [02-applicant](../../assets/threat-model/02-applicant.svg) | F03 | Loan API |
+| T04 | [03-staff](../../assets/threat-model/03-staff.svg) | F03 | Loan API |
+| T05 | [03-staff](../../assets/threat-model/03-staff.svg) | F03 | Credit Risk |
+| T06 | [03-staff](../../assets/threat-model/03-staff.svg) | F03 | Credit Risk |
+| T07 | [02-applicant](../../assets/threat-model/02-applicant.svg) | F02 | Portal |
+| T08 | [02-applicant](../../assets/threat-model/02-applicant.svg) | F02 | Portal |
+| T09 | [02-applicant](../../assets/threat-model/02-applicant.svg) | F03 | Loan API |
+| T10 | [03-staff](../../assets/threat-model/03-staff.svg) | F04 | Audit |
+| T11 | [03-staff](../../assets/threat-model/03-staff.svg) | F04 | Audit |
+| T12 | [02-applicant](../../assets/threat-model/02-applicant.svg) | F07 | Storage |
+| T13 | [08-telemetry](../../assets/threat-model/08-telemetry.svg) | F04 | Observability |
+| T14 | [09-supply](../../assets/threat-model/09-supply.svg) | F06 | Platform |
+| T15 | [04-streaming](../../assets/threat-model/04-streaming.svg) | F02 | Streaming |
+| T16 | [05-scoring](../../assets/threat-model/05-scoring.svg) | F07/F08 | Scoring |
+| T17 | [02-applicant](../../assets/threat-model/02-applicant.svg) | F01 | Platform |
+| T18 | [09-supply](../../assets/threat-model/09-supply.svg) | F02 | Release Engineering |
+| T19 | [06-model](../../assets/threat-model/06-model.svg) | F04/F05 | Model Risk |
+| T20 | [06-model](../../assets/threat-model/06-model.svg) | F02 | Model Risk |
+| T21 | [03-staff](../../assets/threat-model/03-staff.svg) | F03 | Loan API |
+| T22 | [03-staff](../../assets/threat-model/03-staff.svg) | F03 | Credit Risk |
+| T23 | [03-staff](../../assets/threat-model/03-staff.svg) | F03 | Credit Risk |
+| T24 | [02-applicant](../../assets/threat-model/02-applicant.svg) | F02 | Portal |
+| T25 | [03-staff](../../assets/threat-model/03-staff.svg) | F03/F04 | Loan API |
+| T26 | [04-streaming](../../assets/threat-model/04-streaming.svg) | F01 | Data Engineering |
+| T27 | [02-applicant](../../assets/threat-model/02-applicant.svg) | F07 | Storage |
+| T28 | [04-streaming](../../assets/threat-model/04-streaming.svg) | F04 | Loan API |
+
+### Priority verification
+
+| Review item | Evidence or acceptance check |
+|---|---|
+| Portal certificate and T17 intake throttling | Verify the hostname and CA from a default browser trust configuration, then check HTTP redirect and 429 handling. The portal certificate binding remains open. |
+| T03, T04, T05 and T23 authorization | [API access-control tests](../../tests/integration/api/test_access_control.py). Verify wrong owner and wrong branch are denied and separation of duties is enforced. |
+| T11 audit integrity | [Audit tests](../../tests/unit/audit/test_audit.py). Verify write-role limits and hash-chain verification. External immutable anchoring remains a follow-up. |
+| T13 telemetry and artifacts | Check a synthetic identity marker in log and registry exports. Validate masking and artifact contents before asserting coverage. |
+| T15 Kafka transport | Check the configured TLS and ACLs per target. Preserve test versus production scope. |
+| T16 scoring fallback | Check the [lab drill record](../03-handoff/delivery-reconciliation.md) and match accepted IDs to manual review statuses without approvals from missing scores. |
+| T19 model promotion | [Dual-key tests](../../tests/unit/training/test_dual_key.py). Verify refusal without the required approvals and preserve current routing. |
+| Restore and erasure | [Replay tests](../../tests/unit/ops/test_replay_erasures.py). Verify replay is idempotent and keep document-bearing restore open until demonstrated. |
+
+### Open review gaps
+
+- [Applicant intake](../../assets/threat-model/02-applicant.svg): validate browser trust and review the scope of plaintext upstream and session hops.
+- [BI reporting](../../assets/threat-model/07-reporting.svg): confirm effective dataset grants and row visibility with the viewer roles.
+- [Recovery](../../assets/threat-model/10-recovery.svg): reconcile an erased case with documents after restore and verify access and object version handling.
+
+## 4. Assumptions
 
 - Single-node Minikube; a node compromise is out of scope.
 - The `staff` realm stands in for a corporate directory, and the internal ingress allow-list stands in for a VPN or zero-trust proxy.
