@@ -96,9 +96,10 @@ ol.references li { margin-bottom: 0.6rem; }
   color: var(--sl-color-white); cursor: pointer; }
 .zoom-bar button:last-child { margin-left: auto; background: var(--crs-red); border-color: var(--crs-red); color: #fff; }
 .zoom-note { color: var(--sl-color-gray-3); font-size: var(--sl-text-sm); }
-.zoom-stage { flex: 1; overflow: auto; padding: 1rem; background: #fff; cursor: grab; }
+.zoom-stage { flex: 1; overflow: auto; padding: 1rem; background: var(--sl-color-bg); cursor: grab; }
 .zoom-stage.grabbing { cursor: grabbing; }
-.zoom-stage > * { display: block; margin: 0 auto; background: #fff; }
+.zoom-stage > * { display: block; margin: 0 auto; }
+.zoom-stage > img { background: #fff; }
 body.zoom-open { overflow: hidden; }
 
 /* A visible "Expand" label on every diagram; the whole block is clickable. */

@@ -1,43 +1,47 @@
 ---
 title: Deployment
-description: Current lab deployment and static Terraform/Kubernetes views of the two AWS target configurations.
+description: Where workloads run.
 ---
 
 import Zoom from "../../../../components/Zoom.astro";
 
-The deployment views separate the current Minikube lab from two production target configurations. The production diagrams represent static Terraform and manifest review; production runtime operation has not been verified.
+<Zoom src="/credit-risk-ml-system/docs-assets/architecture/c4/presentation/c4-deployment.svg" alt="Lab and AWS deployment configurations" />
 
-<pre class="mermaid">{`flowchart LR
-  E["Entry<br/>ingress, API,<br/>portals, Keycloak"] --> D["Data services<br/>PostgreSQL, Kafka,<br/>Debezium, Flink"] --> F["Feature store<br/>Feast, Redis,<br/>readiness coordinator"] --> S["Scoring<br/>Knative, scoring service,<br/>Triton FIL"]
-  C[("Warehouse<br/>ClickHouse")] --> D
-  T["Training<br/>model lifecycle"] --> M["Registry<br/>MLflow"] --> V["Promoter + immutable<br/>model bundles in MinIO"] --> S
-  O["Observability<br/>Prometheus, Grafana,<br/>Elasticsearch, Kibana"] -.-> D
-  O -.-> S`}</pre>
+Where workloads run.
 
-## Reading it
+**Legend.** A numbered row is a runtime step. Letters mark independent or conditional paths. An arrow in a row points from the caller or publisher to its destination. Unnumbered rows describe responsibilities.
 
-- **Top row** follows an application: entry, data services, feature store, scoring.
-- **Middle row** is the model path: the model lifecycle registers a bundle, a stateless promoter validates and copies it to MinIO, Triton loads an explicit version, and the promoter updates scoring routing after parity checks.
-- **Observability** includes Prometheus/Grafana and optional centralized logging. The model lifecycle monitoring job checks data and prediction drift signals, shadow comparisons and decision mix.
+## Current lab
 
-The lab uses Minikube with an AWS Emulator API. The AWS targets share the application and manifest trunk while selecting different data services. The `eks-oss` and `aws-managed` views are static configuration evidence, not proof of a live production deployment. See the [environment matrix](/credit-risk-ml-system/architecture/environments/) and [ADR-0020](/credit-risk-ml-system/decisions/0020-deployment-targets/).
+- **Minikube** · Runs application, Kafka, data and ML services.
+- **AWS Emulator** · Supplies selected AWS APIs.
 
-## Deployment order and sizes
+## AWS production configurations
 
-The order the namespaces must come up in, their ports and resource limits are in the [deployment reference](/credit-risk-ml-system/architecture/reference/deployment/). The first deployment run is walked through phase by phase in [Full stack deployment](/credit-risk-ml-system/guide/full-stack-deployment/).
+- **eks-oss** · Runs open-source data services in EKS.
+- **aws-managed** · Uses RDS, MSK and ElastiCache with EKS.
+- **Verification** · Both AWS views describe configuration.
 
-## Deployment views
+## Lab bring-up
 
-<Zoom src="Deploy-Lab.svg" alt="Current lab deployment with Minikube and the AWS Emulator API" caption="Lab · Minikube and AWS Emulator" />
-
-<Zoom src="Deploy-EKS-OSS.svg" alt="EKS open-source production target configuration" caption="Production target · eks-oss (static configuration review; runtime unverified)" />
-
-<Zoom src="Deploy-AWS-Managed.svg" alt="AWS managed production target configuration" caption="Production target · aws-managed (static configuration review; runtime unverified)" />
+- **1. Infrastructure** · Start Minikube and emulator.
+- **2. Workloads** · Apply the test target.
+- **3. Streaming** · Submit Flink jobs.
+- **4. Smoke** · Check submission through persisted decision.
 
 <details>
-<summary>Additional Minikube and target-topology views</summary>
+<summary>Full Structurizr reference views</summary>
 
-<Zoom src="Deploy-Minikube-All.svg" alt="All-namespace Minikube view" caption="Additional Minikube view · all namespaces" />
-<Zoom src="Deploy-Minikube-RealTime.svg" alt="Minikube real-time path view" caption="Additional Minikube view · real-time path" />
-<Zoom src="T-Deploy-Target.svg" alt="Target topology" caption="Target topology for production: separate edge, internal, core, ML and identity zones" />
+<Zoom src="Deploy-Lab.svg" alt="Current lab deployment with Minikube and the AWS Emulator API" />
+
+<Zoom src="Deploy-EKS-OSS.svg" alt="EKS open-source production target configuration" />
+
+<Zoom src="Deploy-AWS-Managed.svg" alt="AWS managed production target configuration" />
+
+<Zoom src="Deploy-Minikube-All.svg" alt="All-namespace Minikube view" />
+
+<Zoom src="Deploy-Minikube-RealTime.svg" alt="Minikube real-time path view" />
+
+<Zoom src="T-Deploy-Target.svg" alt="Target topology" />
+
 </details>

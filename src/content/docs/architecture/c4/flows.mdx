@@ -1,119 +1,73 @@
 ---
 title: Runtime flows
-description: How an application travels from submission to decision, and what happens when something fails.
+description: Follow each stage in order.
 ---
 
 import Zoom from "../../../../components/Zoom.astro";
 
-The structure pages show what exists. These pages show what happens, in order.
+Follow each stage in order.
 
-## From submission to decision
+**Legend.** A numbered row is a runtime step. Letters mark independent or conditional paths. An arrow in a row points from the caller or publisher to its destination. Unnumbered rows describe responsibilities.
 
-**Part 1 · The application comes in.**
+<pre class="mermaid">{`flowchart TD
+  A(["1. Applicant"]) -->|"Submits"| B["2. Portal and API"]
+  B -->|"Commits"| C[("3. PostgreSQL")]
+  C -->|"Feeds CDC and features"| D["4–5. Kafka, Flink and Feast"]
+  D -->|"Ready: request score"| E["6–9. Scoring and Triton"]
+  E -->|"Publish and record"| F[("10. Decision in PostgreSQL")]
+`}</pre>
 
-<pre class="mermaid">{`sequenceDiagram
-  autonumber
-  actor U as Applicant or officer
-  participant P as Portal
-  participant API as Loan API
-  participant DB as Database
-  U->>P: fill in the application
-  P->>API: submit with the user's token
-  API->>DB: store it, identity kept apart
-  API-->>P: the application's id
-  P-->>U: confirmation`}</pre>
+In this summary, rounded nodes are people, boxes are service groups, and cylinders are stores. The timeout and failure paths appear below.
+
+## Kafka and feature readiness
+
+<Zoom src="/credit-risk-ml-system/docs-assets/architecture/c4/presentation/kafka-feature-readiness.svg" alt="Kafka CDC fans out into three parallel feature groups, then Feast emits readiness or timeout." />
 
 ## Scoring and decision recording
 
-| Symbol | Meaning |
-| --- | --- |
-| Person | Human actor. The applicant reads their result and the underwriter resolves referred cases. |
-| Participant | A service, event broker or database. The label identifies its role. |
-| Solid arrowhead | Service call or database interaction in the direction shown. |
-| Open arrowhead | Asynchronous Kafka publication or delivery. |
-| Dashed arrow | A response to a call. |
-| `alt` | Mutually exclusive runtime paths. Only the matching branch runs. |
+<Zoom src="/credit-risk-ml-system/docs-assets/architecture/c4/presentation/scoring-decision-recording.svg" alt="Readiness triggers scoring, and the recorder persists a decision or manual review." />
 
-<pre class="mermaid">{`sequenceDiagram
-  autonumber
-  participant R as Readiness coordinator
-  participant K as Kafka
-  participant S as Knative scoring service
-  participant T as Triton FIL
-  participant D as Decision recorder
-  participant P as PostgreSQL ops-db
-  actor U as Underwriter
-  actor A as Applicant
-  participant API as Portal and Loan API
-  alt Feature groups ready
-    R-)K: Publish hc.feature_ready
-    K-)S: Dispatch the ready event
-    S->>T: Infer with the routed model version
-    alt Inference succeeds
-      T-->>S: Probability and contributions
-      S-)K: Publish hc.scoring via KafkaSink
-    else Scoring fails
-      S-)K: Send failure to the scoring dead-letter path
-    end
-  else Hard timeout
-    R-)K: Publish hc.feature_timeout
-  end
-  K-)D: Deliver score, timeout or failure event
-  D->>P: Record one automated outcome
-  opt Manual review required
-    U->>API: Submit a review decision and reason
-    API->>P: Record the review outcome
-  end
-  A->>API: Request application status
-  API->>P: Read recorded decision
-  API-->>A: Return status and applicant-facing reasons
-`}</pre>
+## Submission
 
-Readiness and scoring events are asynchronous. The recorder commits its Kafka offset after the status write. Timeout and scoring failure lead to manual review. Review actions and decision events have an audit trail.
+- **1. Applicant → Portal** · Submits application.
+- **2. Portal → API** · Sends authenticated request.
+- **3. API → PostgreSQL** · Commits application.
 
-## Review and audit
+## After commit
 
-<pre class="mermaid">{`sequenceDiagram
-  autonumber
-  actor UW as Underwriter
-  participant P as Staff portal
-  participant API as Loan API
-  participant A as Audit trail
-  UW->>P: open the review queue
-  P->>API: applications waiting for review
-  API->>A: record who looked, allowed or denied
-  UW->>P: evidence first, then the model explanation
-  UW->>P: decide, with a written reason
-  P->>API: record the decision
-  API->>A: append an event, hash chained`}</pre>
+- **4A. API → Portal** · Confirms submission.
+- **4B. Debezium → Kafka** · Publishes CDC independently.
+- **5. Flink and consumers → Feast** · Produce applicant, bureau and history groups in parallel.
 
-An underwriter never decides an application they entered themselves, and every look, allowed or denied, leaves a record.
+## If features arrive
 
-## When something fails
+- **6. Coordinator → Knative** · Dispatches the ready event.
+- **7. Scoring service → Feast** · Reads the feature values.
+- **8. Scoring service → Triton** · Requests prediction.
+- **9. KafkaSink → Kafka** · Publishes the scoring service outcome.
+- **10. Recorder → PostgreSQL** · Persists the decision.
 
-<pre class="mermaid">{`flowchart LR
-  A([Application]) --> Q{Features complete<br/>and scoring available?}
-  Q -- yes --> B{Policy decision band}
-  B -- approval band --> OK[Approve]
-  B -- review band --> RV[Manual review]
-  B -- rejection band --> NO[Reject]
-  Q -- no --> RV
-  classDef review fill:#fdecee,stroke:#c8102e,color:#111;
-  class RV review;`}</pre>
+## If a step fails
 
-A failure never turns into an automatic approval: missing features or an unavailable scoring service send the case to a person.
+- **6T. Incomplete features** · Coordinator emits a hard-timeout event.
+- **8F. Scoring fails** · Knative sends exhausted retries to the dead-letter path.
+- **9F. Recorder → PostgreSQL** · Records manual review for either failure.
 
-The readiness coordinator reports soft timeouts and emits one hard-timeout event for incomplete feature sets. Operational signals include readiness ready/duplicate/timeout counters, pending coordination set size, recorder lag, decision dead-letter depth, and applications still submitted after the expected decision window. Model monitoring separately checks prediction and feature drift, shadow outcomes and decision mix.
+## Read or review the result
 
-## Full detail
+- **11A. Applicant → API** · Reads recorded status.
+- **11B. Underwriter → Staff portal** · Resolves a referred case.
+- **12B. API → Audit store** · Records the review action.
 
 <details>
-<summary>Generated views of the added flows</summary>
+<summary>Full Structurizr reference views</summary>
 
-<Zoom src="T-D11-Staff-Submit.svg" alt="Staff submits an application" caption="Staff submits an application" />
-<Zoom src="T-D12-Applicant-Self-Service.svg" alt="Applicant self-service" caption="Applicant self-service" />
-<Zoom src="T-D13-Review-and-Audit.svg" alt="Review and audit" caption="Review and audit" />
-<Zoom src="T-D15-Scoring-Outage.svg" alt="Scoring outage" caption="Scoring outage" />
+<Zoom src="T-D11-Staff-Submit.svg" alt="Staff submits an application" />
+
+<Zoom src="T-D12-Applicant-Self-Service.svg" alt="Applicant self-service" />
+
+<Zoom src="T-D13-Review-and-Audit.svg" alt="Review and audit" />
+
+<Zoom src="T-D15-Scoring-Outage.svg" alt="Scoring outage" />
+
 </details>
-
-All nine original sequences (submission, feature engineering, scoring, document upload, warehouse bootstrap, training, promotion, cold start, load test) are in the [sequence reference](/credit-risk-ml-system/architecture/reference/runtime-sequences/).

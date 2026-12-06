@@ -56,7 +56,7 @@ function zoomViewer() {
         injectScript(
           "page",
           `
-          let overlay;
+          let overlay, active;
           function build() {
             overlay = document.createElement("div");
             overlay.className = "zoom-overlay";
@@ -76,24 +76,41 @@ function zoomViewer() {
             window.addEventListener("mouseup", () => { drag = null; stage.classList.remove("grabbing"); });
             window.addEventListener("mousemove", (e) => { if (drag) { stage.scrollLeft = drag[2] - (e.clientX - drag[0]); stage.scrollTop = drag[3] - (e.clientY - drag[1]); } });
           }
-          function natural(node) {
-            if (node instanceof SVGElement) { const vb = node.viewBox.baseVal; return vb && vb.width ? vb.width : node.getBoundingClientRect().width; }
-            return node.naturalWidth || node.getBoundingClientRect().width;
-          }
           function apply(mode) {
-            const node = overlay.querySelector(".zoom-stage").firstElementChild;
-            if (!node) return;
-            node.style.maxWidth = "none";
-            node.style.height = "auto";
-            node.style.width = mode === "fit" ? "100%" : (natural(node) * Number(mode)) + "px";
-          }
-          function close() { overlay.hidden = true; overlay.querySelector(".zoom-stage").replaceChildren(); document.body.classList.remove("zoom-open"); }
-          function open(source) {
-            if (!overlay) build();
-            const copy = source.cloneNode(true);
-            copy.removeAttribute("id");
+            if (!active) return;
             const stage = overlay.querySelector(".zoom-stage");
-            stage.replaceChildren(copy);
+            const { node, width, height } = active;
+            const padding = getComputedStyle(stage);
+            const availableWidth = stage.clientWidth - parseFloat(padding.paddingLeft) - parseFloat(padding.paddingRight);
+            const availableHeight = stage.clientHeight - parseFloat(padding.paddingTop) - parseFloat(padding.paddingBottom);
+            const scale = mode === "fit" ? Math.min(availableWidth / width, availableHeight / height, 1) : Number(mode);
+            node.style.maxWidth = "none";
+            node.style.width = width * scale + "px";
+            node.style.height = height * scale + "px";
+          }
+          function close() {
+            if (!active) return;
+            const { node, marker, style } = active;
+            marker.replaceWith(node);
+            if (style === null) node.removeAttribute("style");
+            else node.setAttribute("style", style);
+            active = null;
+            overlay.hidden = true;
+            document.body.classList.remove("zoom-open");
+          }
+          function open(node) {
+            if (active) return;
+            const box = node instanceof SVGElement ? node.viewBox.baseVal : null;
+            const rect = node.getBoundingClientRect();
+            const width = box?.width || node.naturalWidth || rect.width;
+            const height = box?.height || node.naturalHeight || rect.height;
+            if (!width || !height) return;
+            if (!overlay) build();
+            const marker = document.createComment("diagram position");
+            node.before(marker);
+            active = { node, marker, width, height, style: node.getAttribute("style") };
+            const stage = overlay.querySelector(".zoom-stage");
+            stage.append(node);
             overlay.hidden = false;
             document.body.classList.add("zoom-open");
             apply("fit");
@@ -111,7 +128,8 @@ function zoomViewer() {
             else if (figure && figure.querySelector("img")) open(figure.querySelector("img"));
             else if (img) open(img);
           });
-          document.addEventListener("keydown", (e) => { if (e.key === "Escape" && overlay && !overlay.hidden) close(); });
+          window.addEventListener("resize", () => apply("fit"));
+          document.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
           `,
         );
       },
@@ -148,24 +166,10 @@ export default defineConfig({
             ["blog/score-to-decision", "From score to decision"],
             ["blog/streaming-features", "Streaming features"],
             ["blog/model-training-and-serving", "Training and serving"],
-            ["blog/drift-and-incident-response", "Drift and incident response"],
-            ["blog/security-and-recovery", "Security and recovery"],
             ["blog/reporting-and-business-impact", "Reporting and business impact"],
+            ["blog/drift-and-incident-response", "Testing, drift and incidents"],
+            ["blog/security-and-recovery", "Security and recovery"],
             ["architecture/aws-deployment-comparison", "Two ways to deploy on AWS"],
-          ]),
-        },
-        {
-          label: "Review the project",
-          items: slugs([
-            ["reference/reviewer-guide", "Reviewer’s guide"],
-            ["report", "Technical report (draft)"],
-          ]),
-        },
-        {
-          label: "Learn",
-          items: slugs([
-            ["learn", "Learning path"],
-            ["learn/first-lab", "Guided lab"],
           ]),
         },
         {
@@ -222,6 +226,19 @@ export default defineConfig({
               ["guide/license"],
             ]),
           ],
+        },
+        {
+          label: "Component guide",
+          items: slugs([
+            ["architecture/component-guide", "Overview"],
+            ["architecture/component-guide/intake", "Intake, identity and review"],
+            ["architecture/component-guide/streaming", "Streaming and feature readiness"],
+            ["architecture/component-guide/scoring", "Scoring and decision recording"],
+            ["architecture/component-guide/reporting", "Reporting and business impact"],
+            ["architecture/component-guide/model-lifecycle", "Training, promotion and drift"],
+            ["architecture/component-guide/security-recovery", "Security and recovery"],
+            ["architecture/component-guide/platform-operations", "Deployment and operations"],
+          ]),
         },
         {
           label: "Architecture (C4)",

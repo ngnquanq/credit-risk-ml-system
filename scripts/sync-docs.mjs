@@ -13,7 +13,7 @@
  * pages become site links, links to anything else in the repo go to GitHub, images are copied
  * to public/, and ```mermaid fences become <pre class="mermaid"> for the client-side renderer.
  */
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readdirSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, normalize, posix, relative, resolve } from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -53,6 +53,14 @@ const ASSETS = join(SITE, "public/docs-assets");
 
 /** docs/ path -> site slug (files live under src/content/docs/synced; the slug sets the URL). */
 export const PAGES = {
+  "architecture/components/README.md": "architecture/component-guide",
+  "architecture/components/intake.md": "architecture/component-guide/intake",
+  "architecture/components/streaming.md": "architecture/component-guide/streaming",
+  "architecture/components/scoring.md": "architecture/component-guide/scoring",
+  "architecture/components/reporting.md": "architecture/component-guide/reporting",
+  "architecture/components/model-lifecycle.md": "architecture/component-guide/model-lifecycle",
+  "architecture/components/security-recovery.md": "architecture/component-guide/security-recovery",
+  "architecture/components/platform-operations.md": "architecture/component-guide/platform-operations",
   "blog/README.md": "blog",
   "blog/02-score-to-decision.md": "blog/score-to-decision",
   "blog/03-streaming-features.md": "blog/streaming-features",
@@ -226,19 +234,22 @@ for (const [doc, slug] of Object.entries(PAGES)) {
 }
 // These C4 views are presented through site-only Zoom components rather than
 // image links in the source Markdown, so copy them explicitly.
-for (const image of [
-  "architecture/c4/docs/images/Deploy-Lab.svg",
-  "architecture/c4/docs/images/Deploy-EKS-OSS.svg",
-  "architecture/c4/docs/images/Deploy-AWS-Managed.svg",
-  "architecture/c4/docs/images/L3-Feast-Materialiser.svg",
-  "architecture/c4/docs/images/L3-Scoring-Service.svg",
-  "architecture/c4/docs/images/L3-Training-Pipeline.svg",
-]) {
+const c4Images = "architecture/c4/docs/images";
+for (const file of readdirSync(join(SOURCE, c4Images)).filter(name => name.endsWith(".svg"))) {
+  const image = posix.join(c4Images, file);
   const from = join(SOURCE, image);
   if (!existsSync(from)) continue;
   const to = join(ASSETS, image);
   mkdirSync(dirname(to), { recursive: true });
   cpSync(from, to);
+}
+const c4Presentation = "architecture/c4/presentation";
+if (existsSync(join(SOURCE, c4Presentation))) {
+  cpSync(join(SOURCE, c4Presentation), join(ASSETS, c4Presentation), { recursive: true });
+}
+const editableC4 = "architecture/c4/editable";
+if (existsSync(join(SOURCE, editableC4))) {
+  cpSync(join(SOURCE, editableC4), join(ASSETS, editableC4), { recursive: true });
 }
 const sha = SOURCE_SHA;
 writeFileSync(join(SITE, "src/synced-meta.json"), JSON.stringify({ sha, syncedAt: new Date().toISOString() }, null, 2));

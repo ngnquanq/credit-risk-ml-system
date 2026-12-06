@@ -10,12 +10,6 @@ hero:
       link: /credit-risk-ml-system/blog/
       icon: right-arrow
       variant: primary
-    - text: Review the project
-      link: /credit-risk-ml-system/reference/reviewer-guide/
-      variant: secondary
-    - text: Try the guided lab
-      link: /credit-risk-ml-system/learn/first-lab/
-      variant: secondary
     - text: View on GitHub
       link: https://github.com/ngnquanq/credit-risk-ml-system
       icon: external
@@ -26,22 +20,32 @@ import { Card, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
 This site is generated from the committed project documentation. The technical report is a draft, and its comparative fairness results remain pending until the documented training and evaluation runs are complete.
 
-## What makes it different
+## Architecture characteristics
+
+These pillars describe the qualities the design prioritizes. The [release evidence](/credit-risk-ml-system/delivery/current-state/) records the checks completed in the lab.
 
 <CardGrid>
-  <Card title="Decisions, not just scores" icon="approve-check">
-    A three-band policy (approve, review, reject) and an idempotent decision recorder. When features are missing or scoring fails, the system never approves automatically: it routes the application to a person.
+  <Card title="Reliability" icon="approve-check">
+    Keep every application traceable to one recorded decision. Refer cases to a reviewer when required data or scoring is unavailable.
   </Card>
-  <Card title="Explanations for each audience" icon="comment">
-    Reasons come from SHAP and are mapped through a feature catalog. Applicants read plain-language reasons. Underwriters see the score and each feature's contribution. Loan officers never see weights they could coach against.
+  <Card title="Performance and scalability" icon="rocket">
+    Keep decisions timely as applications arrive faster. Measure end-to-end decision latency and backlog to identify the capacity limit.
   </Card>
-  <Card title="Fairness by construction" icon="setting">
-    A versioned feature catalog tags protected attributes and their proxies. Training refuses a feature set that uses them unless the set is explicitly marked legacy.
+  <Card title="Security and auditability" icon="seti:lock">
+    Protect applicant data and decision authority through defense in depth. Identity and access controls, network isolation, encryption, vulnerability management and audit trails address different failure modes.
   </Card>
-  <Card title="Security and audit as features" icon="seti:lock">
-    Two Keycloak realms, a permission matrix as code, maker–checker reviews, and four-eyes changes to the decision policy. Personal data is encrypted per field and kept out of the event stream, and every access lands in a hash-chained audit trail.
+  <Card title="Recoverability" icon="setting">
+    Restore service and decision records after disruption. Recovery drills check data integrity and verify that previously erased records stay erased after replay.
+  </Card>
+  <Card title="Testability" icon="magnifier">
+    Verify that model, data and policy changes still produce the intended decisions. Tests cover feature parity, serving and the application-to-decision flow.
+  </Card>
+  <Card title="Explainability" icon="comment">
+    Give applicants understandable reasons and reviewers the evidence to assess a decision. Record the model and policy used so decisions can be examined later.
   </Card>
 </CardGrid>
+
+Terminology follows [Richards and Ford’s discussion of architecture characteristics](https://www.oreilly.com/library/view/fundamentals-of-software/9781098175504/ch06.html). Explainability is specific to the credit-decisioning domain.
 
 ## The pipeline in one picture
 
@@ -62,11 +66,13 @@ This site is generated from the committed project documentation. The technical r
 ## Read next
 
 <CardGrid>
-  <LinkCard title="Technical report (draft)" description="Does removing the protected attribute make a credit model fairer, and what does it cost?" href="/credit-risk-ml-system/report/" />
-  <LinkCard title="System overview (C4)" description="Context, containers and components, generated from one Structurizr model." href="/credit-risk-ml-system/architecture/at-a-glance/" />
-  <LinkCard title="Model serving" description="Immutable model bundles, Triton, the promoter, parity checks and routing." href="/credit-risk-ml-system/architecture/model-serving/" />
-  <LinkCard title="Environments" description="How the lab, emulator and two AWS deployment targets differ." href="/credit-risk-ml-system/architecture/environments/" />
-  <LinkCard title="Readiness and decision delivery" description="Exactly-once readiness, timeout routing and idempotent decision recording." href="/credit-risk-ml-system/delivery/e3-readiness/" />
-  <LinkCard title="ADR-0014 · Personal data" description="Why identity data is kept apart and encrypted, and why URLs carry only opaque ids." href="/credit-risk-ml-system/decisions/0014-personal-data-and-opaque-ids/" />
-  <LinkCard title="Threat model" description="STRIDE threats per trust boundary, each with its mitigation and status." href="/credit-risk-ml-system/security/threat-model/" />
+  <LinkCard title="Engineering blog" description="Follow the design decisions behind the platform." href="/credit-risk-ml-system/blog/" />
+  <LinkCard title="Project guide" description="Start with the business problem and project goals." href="/credit-risk-ml-system/guide/business-objective/" />
+  <LinkCard title="Architecture (C4)" description="See how the platform fits together." href="/credit-risk-ml-system/architecture/at-a-glance/" />
+  <LinkCard title="Decisions (ADRs)" description="Browse the decisions and their trade-offs." href="/credit-risk-ml-system/decisions/" />
+  <LinkCard title="Security and audit" description="Start with sign-in, access controls and permissions." href="/credit-risk-ml-system/security/authn-authz/" />
+  <LinkCard title="Machine learning" description="Open the draft report and evaluation protocol." href="/credit-risk-ml-system/report/" />
+  <LinkCard title="Delivery" description="Review the expected business outcomes." href="/credit-risk-ml-system/delivery/business-outcomes/" />
+  <LinkCard title="Operations" description="Start with resilience and failover." href="/credit-risk-ml-system/ops/e15-resilience-failover/" />
+  <LinkCard title="References" description="Find the sources behind the project." href="/credit-risk-ml-system/references/" />
 </CardGrid>

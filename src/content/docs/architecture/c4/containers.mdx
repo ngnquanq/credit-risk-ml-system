@@ -1,67 +1,64 @@
 ---
-title: "Level 2 · Containers"
-description: The deployable parts of the platform, by plane, with a zoomable full view of each.
+title: Containers
+description: How the main services connect.
 ---
 
-import { Tabs, TabItem } from "@astrojs/starlight/components";
 import Zoom from "../../../../components/Zoom.astro";
 
-Level 2 opens the box. A container here is something that runs on its own: a service, a database, a job. Start with the map below, then open the plane you care about.
+<Zoom src="/credit-risk-ml-system/docs-assets/architecture/c4/presentation/platform-overview.svg" alt="Application through reporting" />
 
-## Map by plane
+<Zoom src="/credit-risk-ml-system/docs-assets/architecture/c4/presentation/kafka-feature-readiness.svg" alt="Feature readiness" />
 
-<pre class="mermaid">{`flowchart LR
-  P[Portals] --> API[Loan API] --> DB[(PostgreSQL)] --> CDC[Debezium] --> K[[Kafka]]
-  K --> FE["Flink and query<br/>consumers"] --> FS["Feast + Redis<br/>readiness"]
-  FS -->|3/3| SC[Scoring service] --> TR[Triton FIL] -->|hc.scoring| REC[Decision recorder]
-  ID[Sign-in] -.-> P
-  API --> AUD[(Audit trail)]
-  WH[(Warehouse)] --> FE
-  WH --> ML["Model<br/>lifecycle"]
-  ML -->|immutable bundle + routing| TR
-  REC --> DB
-  classDef added fill:#fdecee,stroke:#c8102e,color:#111;
-  class P,ID,AUD,REC added;`}</pre>
+How the main services connect.
 
-The map shows the current event path. Readiness coordination emits `hc.feature_ready` once when all three feature groups arrive, or `hc.feature_timeout` when they do not arrive before the hard timeout. The recorder makes the automated decision idempotent and sends failures to dead-letter topics. Shared observability components sit beside the service planes.
+**Legend.** A numbered row is a runtime step. Letters mark independent or conditional paths. An arrow in a row points from the caller or publisher to its destination. Unnumbered rows describe responsibilities.
 
-## Zoom into one plane
+## Intake and features
 
-Each tab gives one sentence and the full generated view. Click a view to enlarge it.
+- **Portal → Loan API** · Submits application.
+- **Loan API → PostgreSQL** · Commits application.
+- **Debezium → Kafka** · Publishes committed change.
+- **Flink and consumers → Feast** · Produce feature groups.
 
-<Tabs>
-  <TabItem label="Intake">
-    Requests come in through the ingress to the Loan API, which validates them and writes the application to the operational database.
-    <Zoom src="L2-1-Intake.svg" alt="Intake plane" caption="Intake plane" />
-  </TabItem>
-  <TabItem label="Features">
-    Three branches turn one change event into three groups of features: the application itself, the credit bureau history, and the lender's own history.
-    <Zoom src="L2-2-Feature-Pipeline.svg" alt="Feature pipeline plane" caption="Feature pipeline plane" />
-  </TabItem>
-  <TabItem label="Scoring">
-    When all three feature groups are present, an event triggers the model, which returns a score on a Kafka topic.
-    <Zoom src="L2-3-Scoring.svg" alt="Scoring plane" caption="Scoring plane" />
-  </TabItem>
-  <TabItem label="Warehouse">
-    ClickHouse holds the bureau and history data; dbt builds the marts that the feature services and training read.
-    <Zoom src="L2-4-Warehouse.svg" alt="Warehouse plane" caption="Warehouse plane" />
-  </TabItem>
-  <TabItem label="Models">
-    Models are trained, registered, and promoted as immutable bundles; Triton loads explicit model versions and scoring routing selects the approved version.
-    <Zoom src="L2-5-Model-Lifecycle.svg" alt="Model lifecycle plane" caption="Model lifecycle plane" />
-  </TabItem>
-  <TabItem label="Ops">
-    Prometheus metrics, Grafana dashboards and centralized logs; model monitoring also checks PSI/CSI, shadow comparison and decision mix.
-    <Zoom src="L2-6-Ops.svg" alt="Operations plane" caption="Operations plane" />
-  </TabItem>
-  <TabItem label="Kafka">
-    Which service writes and which services read each topic.
-    <Zoom src="L2-7-Kafka-Topology.svg" alt="Kafka topology" caption="Kafka topology" />
-  </TabItem>
-  <TabItem label="All">
-    All planes together. It is deliberately dense; enlarge it and pan, or use the plane tabs.
-    <Zoom src="L2-All.svg" alt="All containers" caption="All containers" />
-  </TabItem>
-</Tabs>
+## Scoring and reporting
 
-Each container's technology, workload, owner and source file is in the [container catalogue](/credit-risk-ml-system/architecture/reference/context-and-containers/).
+- **Feast coordinator → Knative** · Signals readiness.
+- **Scoring service → Triton** · Requests prediction.
+- **Knative KafkaSink → Kafka** · Publishes hc.scoring.
+- **Recorder → PostgreSQL** · Records outcome.
+- **Airflow and dbt → ClickHouse** · Publish reporting marts.
+
+## Reporting and publication
+
+<Zoom src="L2-8-Reporting.svg" alt="Reporting and publication" />
+
+[Code walkthrough](/credit-risk-ml-system/architecture/component-guide/reporting/)
+
+<details>
+<summary>Full Structurizr reference views</summary>
+
+<Zoom src="L2-1-Intake.svg" alt="Intake plane" />
+
+<Zoom src="L2-2-Feature-Pipeline.svg" alt="Feature pipeline plane" />
+
+<Zoom src="L2-3-Scoring.svg" alt="Scoring plane" />
+
+<Zoom src="L2-4-Warehouse.svg" alt="Warehouse plane" />
+
+<Zoom src="L2-5-Model-Lifecycle.svg" alt="Model lifecycle plane" />
+
+<Zoom src="L2-6-Ops.svg" alt="Operations plane" />
+
+<Zoom src="L2-7-Feature-Topics.svg" alt="Kafka feature topics" />
+
+<Zoom src="L2-7-Decision-Topics.svg" alt="Kafka decision topics" />
+
+<details>
+<summary>Complete Kafka topology</summary>
+
+<Zoom src="L2-7-Kafka-Topology.svg" alt="Kafka topology" />
+</details>
+
+<Zoom src="L2-All.svg" alt="All containers" />
+
+</details>

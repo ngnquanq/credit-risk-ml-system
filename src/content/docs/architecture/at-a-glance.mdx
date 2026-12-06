@@ -7,6 +7,14 @@ import { CardGrid, LinkCard } from "@astrojs/starlight/components";
 
 A loan application becomes a decision in a chain of small, independent steps connected by events. This page shows the chain once. The pages after it zoom in, one level at a time, and you can stop at whatever depth you need.
 
+import Zoom from "../../../components/Zoom.astro";
+
+## Platform overview
+
+<Zoom src="/credit-risk-ml-system/docs-assets/architecture/c4/presentation/platform-overview.svg" alt="The numbered application-to-reporting flow, with training, exception handling and monitoring branches." />
+
+[Editable draw.io source](/credit-risk-ml-system/docs-assets/architecture/c4/presentation/platform-overview.drawio)
+
 ## Application to decision
 
 <pre class="mermaid">{`flowchart TD
