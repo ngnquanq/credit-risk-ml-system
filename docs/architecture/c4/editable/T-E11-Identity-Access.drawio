@@ -1,0 +1,146 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net">
+  <diagram id="T-E11-Identity-Access" name="T-E11-Identity-Access">
+    <mxGraphModel page="1" pageWidth="3255" pageHeight="1930">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="ent0006" value="Credit Risk Decisioning Platform&#10;[Software System]" style="rounded=1;fillColor=none;strokeColor=#8da2bc;dashed=1;verticalAlign=top;spacingTop=5;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="705.86" y="487.735" width="2535.16" height="839" />
+        </mxCell>
+        <mxCell id="ent0007" value="1 Intake (ns: api-gateway)" style="rounded=1;fillColor=none;strokeColor=#8da2bc;dashed=1;verticalAlign=top;spacingTop=5;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1373.66" y="763.735" width="1052.53" height="170" />
+        </mxCell>
+        <mxCell id="ent0010" value="12 Identity and portals (ns: identity, portals)" style="rounded=1;fillColor=none;strokeColor=#8da2bc;dashed=1;verticalAlign=top;spacingTop=5;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="729.86" y="961.735" width="2387.75" height="341" />
+        </mxCell>
+        <mxCell id="ent0016" value="13 Audit (ns: api-gateway)" style="rounded=1;fillColor=none;strokeColor=#8da2bc;dashed=1;verticalAlign=top;spacingTop=5;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="2763.52" y="553.735" width="376" height="180" />
+        </mxCell>
+        <mxCell id="ent0018" value="2 Operational data (ns: data-services)" style="rounded=1;fillColor=none;strokeColor=#8da2bc;dashed=1;verticalAlign=top;spacingTop=5;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="2686.02" y="757.735" width="531" height="180" />
+        </mxCell>
+        <mxCell id="ent0008" value="Ingress controller&#10;[Container: ingress-nginx]&#10;&#10;Routes web and API traffic" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1389.66" y="809.495" width="284.385" height="108.469" />
+        </mxCell>
+        <mxCell id="ent0009" value="Loan Application API&#10;[Container: Python, FastAPI]&#10;&#10;Accepts applications, issues upload URLs" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1978.71" y="809.495" width="431.475" height="108.469" />
+        </mxCell>
+        <mxCell id="ent0009-icon-0" value="" style="shape=image;aspect=fixed;image=data:image/svg+xml,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij48cGF0aCBkPSJNNTYuODEzIDEyNy41ODZjLTEuOTAzLS4yMjctMy44OTktLjUyLTQuNDM0LS42NTJhNDguMDc4IDQ4LjA3OCAwIDAwLTIuMzc1LS41IDM2LjA0MiAzNi4wNDIgMCAwMS0yLjcwMy0uNjMzYy00LjE0NS0xLjE4OC00LjQ0Mi0xLjI4NS03LjU2Ny0yLjU2My0yLjg3NS0xLjE3Mi04LjE3Mi0zLjkxLTkuOTg0LTUuMTU2LS40OTYtLjM0NC0uOTYtLjYyMS0xLjAzMS0uNjIxLS4wNyAwLTEuMjMtLjgxNi0yLjU3OC0xLjgxMy04LjU3LTYuMzQzLTE1LjAwNC0xNC4wNDMtMTkuNjUzLTIzLjUyNy0uOC0xLjYyOS0xLjQ1My0zLjA3NC0xLjQ1My0zLjIxIDAtLjEzNC0uMTQ0LS41MDUtLjMyLS44MTctLjM2My0uNjQ5LS44OC0yLjA0Ny0xLjI5Ny0zLjQ5MmEyMC4wNDcgMjAuMDQ3IDAgMDAtLjYyNS0xLjgxM2MtLjE5NS0uNDYtLjM1Mi0xLjAyLS4zNTItMS4yNDYgMC0uMjI3LS4xOTUtLjk2NS0uNDMzLTEuNjQ1LS4yMzgtLjY3NS0uNDMtMS40NzItLjQzLTEuNzcgMC0uMjk2LS4xODctMS4zMi0uNDE4LTIuMjc2Qy41OTggNzMuNDkyIDAgNjcuMzc5IDAgNjMuOTUzYzAtMy40MjIuNTk4LTkuNTM1IDEuMTYtMTEuODk0LjIzLS45NTcuNDE4LTIgLjQxOC0yLjMyIDAtLjMyMS4xNDUtLjk1LjMyLTEuNC4xOC0uNDQ4LjQxLTEuMjUzLjUxNi0xLjc4OC4xMS0uNTM1LjM2LTEuNDU3LjU2My0yLjA1NWwuNTktMS43MjZjLjQzMy0xLjI5My44MzUtMi4zODcgMS4wMjctMi44MTMuMTEtLjIzOC41MzktMS4yMS45NTctMi4xNi42NzYtMS41MzUgMi4xMjUtNC40MyAyLjk3Mi01Ljk0NS4zMDktLjU1NS40MjYtLjczOSAyLjA5OC0zLjM1MiAyLjY0OS00LjE0OCA3LjE3Ni05LjMwOSAxMS4zOS0xMi45ODggMS40ODUtMS4yOTcgNi40NDYtNS4wNjMgNi42NjktNS4wNjMuMDYyIDAgLjUzLS4yODEgMS4wNDMtLjYyNSAxLjM0Ny0uOTAyIDIuNjY4LTEuNjY4IDQuMzktMi41MzFhNTMuMDYgNTMuMDYgMCAwMDEuODM2LS45NTNjLjI4NS0uMTY0LjgyLS40MSAzLjU2Ny0xLjY0LjYwNS0uMjcgMS4yNTctLjUxNiAzLjEzNi0xLjE3My40MTQtLjE0NCAxLjI0Ni0uNDQ5IDEuODQtLjY3Mi41OTgtLjIyMiAxLjMwMS0uNDA2IDEuNTYzLS40MDYuMjU4IDAgLjkzNy0uMTggMS41MDgtLjQwMi41Ny0uMjIzIDEuNjA1LS40NzcgMi4zMDQtLjU2My42OTYtLjA4MiAxLjYyMS0uMjc3IDIuMDU1LS40My40My0uMTQ4IDEuNjEtLjM0IDIuNjIxLS40MjVhNzIuNTcyIDcyLjU3MiAwIDAwMy45NDEtLjQ2NWMyLjY4OC0uMzk0IDguNTMyLS4zOTQgMTEuMTkyIDBhNzUuMDIgNzUuMDIgMCAwMDMuNzgxLjQ0NWMuOTUzLjA3OSAyLjE2OC4yNzggMi43MDMuNDQyLjUzNS4xNiAxLjQ2MS4zNiAyLjA1NS40MzMuNTk0LjA3OSAxLjU5NC4zMjUgMi4yMjIuNTUxLjYzLjIzIDEuMzQ0LjQxNCAxLjU5LjQxNHMuNzU0LjEzNyAxLjEyNS4zMDljLjM3NS4xNjggMS4xNjguNDQ5IDEuNzY2LjYyNS41OTQuMTggMS42MTMuNTM1IDIuMjcuNzk3LjY1Mi4yNjEgMS41MjcuNjA1IDEuOTQ1Ljc2MS43Ny4yOSA2LjQ2IDMuMTM3IDcuMjM0IDMuNjIyIDYuMjgxIDMuOTE3IDkuNTEyIDYuNDc2IDEzLjg1NiAxMC45NjQgNS4yMzggNS40MTQgOC43MTUgMTAuNTcgMTIuMjU0IDE4LjE2LjI1LjUzNi42MzIgMS4zMjkuODUxIDEuNzU4LjIxNS40MzQuMzk1Ljk0Mi4zOTUgMS4xMyAwIC4xOS4xOC43Ni40MDIgMS4yNjkuNjAyIDEuMzgzIDEuMTE3IDIuOTU3IDEuMzYgNC4xNi4xMi41OS4zNDMgMS4zMi40OTUgMS42MjEuMTUzLjMuMzMyIDEuMDYzLjQwMyAxLjY4OC4wNy42MjQuMjc3IDEuNjQ4LjQ1MyAyLjI2OSAxLjAyIDMuNTMxIDEuNTI3IDEzLjkzNC45MSAxOC41MzUtLjE4MyAxLjM2Ny0uMzkgMy4wMi0uNDYgMy42NzItLjExOCAxLjExNy0uNzA4IDQuMDA0LTEuMjEyIDUuOTQ1bC0uNTIgMi4wNTVjLS45OCAzLjk1Ny0zLjQwMiA5LjU5NC02LjM1OSAxNC44MDktMS4xNzIgMi4wNy01LjEwMSA3LjY2OC01Ljg0MyA4LjMyNC0uMDY3LjA1OC0uMzk5LjQ1LS43MzUuODYzLS4zMzYuNDE4LTEuNDE0IDEuNTg2LTIuMzkgMi41OTQtNC4zMDEgNC40NDEtNy43NyA3LjE4Ny0xMy44NiAxMC45NjktLjcyMi40NDktNi44NDcgMy40NDEtNy45OTIgMy45MDYtLjU5NC4yMzgtMS41ODYuNjQtMi4yMDMuODktLjYxMy4yNDctMS4yOTcuNDU0LTEuNTEyLjQ1OC0uMjE1LjAwMy0uNzgxLjE5NS0xLjI1OC40MjUtLjQ3Ni4yMy0xLjA4Mi40MjItMS4zNTEuNDI2LS4yNjYuMDA0LTEuMDQzLjE5Mi0xLjcyNy40MTgtLjY4My4yMy0xLjYzMy40NzctMi4xMS41NS0uNDc2LjA3NS0xLjQ5NS4yNzgtMi4yNjkuNDUtLjc3My4xNzItMy4xMS41MDgtNS4xODcuNzQ2YTU5LjA2IDU5LjA2IDAgMDEtMTMuOTQ1LS4wMzF6bTQuNzAzLTEyLjVjLjMtLjIzNC42MDktLjcuNjkxLTEuMDI3LjE4LS43MjMgMjkuMjM0LTU4Ljk3IDI5Ljc4MS01OS43LjQ2MS0uNjE3LjUwNC0xLjYwNS4wODItMS45NTMtLjIyMi0uMTg3LTMuMDA0LS4yNDYtMTAuNDMtLjIzNC01LjU3LjAxMi0xMC4yNTMuMDE2LTEwLjQwNi4wMTItLjIyNi0uMDA4LS4yNzMtMy43My0uMjUtMTkuNjcyLjAxNi0xMC44MTctLjAzNS0xOS43NjYtLjExMy0xOS44OS0uMDc4LS4xMjYtLjM4My0uMjI3LS42OC0uMjI3LS40MTggMC0uNjEzLjE4LS44Ny44MDgtLjQ4NSAxLjE2OC0xLjgyNSAzLjgyLTguMzQ4IDE2LjQ4NWEzNTU0LjU2OSAzNTU0LjU2OSAwIDAwLTQuMDU1IDcuODljLTEuMTU2IDIuMjYyLTIuOTggNS44MTMtNC4wNDcgNy44OWE4NzUxLjI0OCA4NzUxLjI0OCAwIDAwLTguNTk4IDE2Ljc1OWMtNC45MzMgOS42MzYtNS41MyAxMC43ODUtNS43NDIgMTEuMDM5LS40MS40OTYtLjYzMyAxLjY0LS40MDIgMi4wNy4yMS4zOTQuNjI5LjQxIDExLjA0My4zOTQgNS45NTMtLjAwNyAxMC44NjMuMDI0IDEwLjkxNC4wNy4xMzcuMTQxLjA4NiAzNy4zMS0uMDU1IDM4LjE5Ni0uMDkzLjU4Mi0uMDMxLjg5LjIzNSAxLjE1Ni40Ni40NjEuNTg2LjQ1NyAxLjI1LS4wNjZ6bTAgMCIgZmlsbD0iIzA0OTY4OCIvPjwvc3ZnPgo=;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1984.71" y="815.495" width="20" height="20" />
+        </mxCell>
+        <mxCell id="ent0011" value="Staff ingress&#10;[Container: ingress-nginx]&#10;&#10;Internal entry for staff" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="745.86" y="1159.49" width="241.484" height="108.469" />
+        </mxCell>
+        <mxCell id="ent0012" value="Identity provider&#10;[Container: Keycloak, OIDC]&#10;&#10;OIDC sign-in for staff and applicants" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="2003.32" y="1126.49" width="382.266" height="108.469" />
+        </mxCell>
+        <mxCell id="ent0012-icon-0" value="" style="shape=image;aspect=fixed;image=data:image/svg+xml,PHN2ZyBmaWxsPSIjNEQ0RDREIiByb2xlPSJpbWciIHZpZXdCb3g9IjAgMCAyNCAyNCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48dGl0bGU+S2V5Y2xvYWs8L3RpdGxlPjxwYXRoIGQ9Im0xOC43NDIgMS4xODItMTIuNDkzLjAwMkM0LjE1NSA0Ljc4NCAyLjA3OSA4LjM5MyAwIDEyLjAwMmMyLjA3MSAzLjYxMiA0LjE2MiA3LjIxNCA2LjI1MiAxMC44MTZsMTIuNDktLjAwNCAzLjA4OS01LjQwNGgyLjE1OHYtLjAwMkgyNEwyMy45OTYgNi41OWgtMi4xNjh6TTguMzI3IDQuNzkyaDIuMDgxbDEuMDQgMS44LTMuMTIgNS40MTMgMy4xMTcgNS40MDMtMS4wMzUgMS44MUg4LjMyN2EyMDQ3LjU2NiAyMDQ3LjU2NiAwIDAgMC00LjE2OC03LjIwNEM1LjU0NyA5LjYwNiA2LjkzNyA3LjIgOC4zMjcgNC43OTJabTYuMjQxIDAgMi4wODYuMDAzYzEuMzkzIDIuNDA1IDIuNzggNC44MTMgNC4xNjYgNy4yMjJsLTQuMTY3IDcuMmgtMi4wOGMtLjM4Mi0uNTYyLTEuMDM4LTEuODA4LTEuMDM4LTEuODA4bDMuMTIzLTUuNDA1LTMuMTI0LTUuNDEzeiIvPjwvc3ZnPg==;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="2009.32" y="1132.49" width="20" height="20" />
+        </mxCell>
+        <mxCell id="ent0013" value="Identity database&#10;[Container: PostgreSQL]&#10;&#10;Stores identity and sessions" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;fillColor=#e8f5ed;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="2800.43" y="1121.99" width="301.182" height="117.469" />
+        </mxCell>
+        <mxCell id="ent0014" value="Staff portal&#10;[Container: TypeScript, Next.js]&#10;&#10;Staff application intake and manual-review&#10;workflow" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1306.26" y="1147.86" width="451.172" height="131.75" />
+        </mxCell>
+        <mxCell id="ent0015" value="Applicant portal&#10;[Container: TypeScript, Next.js]&#10;&#10;Self-service application and decision status" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1304.98" y="1007.5" width="453.73" height="108.469" />
+        </mxCell>
+        <mxCell id="ent0017" value="Audit log&#10;[Container: PostgreSQL]&#10;&#10;Append-only audit log" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;fillColor=#e8f5ed;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="2830.77" y="599.995" width="240.498" height="117.469" />
+        </mxCell>
+        <mxCell id="ent0019" value="Operational database&#10;[Container: PostgreSQL 15]&#10;&#10;Stores applications and statuses" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;fillColor=#e8f5ed;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="2778.35" y="803.995" width="345.342" height="117.469" />
+        </mxCell>
+        <mxCell id="ent0001" value="Loan applicant&#10;[Person]&#10;&#10;Registers, applies and follows the result in&#10;the applicant portal" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;fillColor=#e7edf7;arcSize=35;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="644.23" y="339.693" width="444.756" height="131.75" />
+        </mxCell>
+        <mxCell id="ent0002" value="Loan officer&#10;[Person]&#10;&#10;Enters walk-in applications at a branch" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;fillColor=#e7edf7;arcSize=35;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="10.76" y="448.765" width="409.707" height="108.469" />
+        </mxCell>
+        <mxCell id="ent0003" value="Underwriter&#10;[Person]&#10;&#10;Reviews applications routed for manual&#10;review" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;fillColor=#e7edf7;arcSize=35;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="7" y="1147.1" width="417.227" height="131.75" />
+        </mxCell>
+        <mxCell id="ent0004" value="Credit risk manager&#10;[Person]&#10;&#10;Owns the decision policy" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;fillColor=#e7edf7;arcSize=35;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="81.41" y="1357.33" width="268.408" height="108.469" />
+        </mxCell>
+        <mxCell id="ent0005" value="Auditor&#10;[Person]&#10;&#10;Traces decisions, read-only" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;fillColor=#e7edf7;arcSize=35;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="68.94" y="1547.95" width="293.35" height="108.469" />
+        </mxCell>
+        <mxCell id="lnk20" value="Opens the web UI&#10;[HTTP :80]" edge="1" parent="1" source="ent0001" target="ent0008" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk21" value="Routes '/api/*' (rewrite)&#10;[HTTP :80 -&gt; :8000]" edge="1" parent="1" source="ent0008" target="ent0009" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk22" value="INSERT/UPDATE&#10;loan_applications&#10;[asyncpg :5432]" edge="1" parent="1" source="ent0009" target="ent0019" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk23" value="Exchanges the staff&#10;authorization code&#10;[OIDC]" edge="1" parent="1" source="ent0014" target="ent0012" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk38" value="Authorization code +&#10;PKCE&#10;[HTTPS]" edge="1" parent="1" source="ent0014" target="ent0012" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk24" value="Exchanges the&#10;customer authorization&#10;code&#10;[OIDC]" edge="1" parent="1" source="ent0015" target="ent0012" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk39" value="Authorization code +&#10;PKCE&#10;[HTTPS]" edge="1" parent="1" source="ent0015" target="ent0012" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk25" value="Sends staff review&#10;actions&#10;[HTTP]" edge="1" parent="1" source="ent0014" target="ent0009" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk26" value="Submits or reads a&#10;case&#10;[HTTP]" edge="1" parent="1" source="ent0015" target="ent0009" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk27" value="Registers, verifies&#10;email and signs in&#10;[HTTPS]" edge="1" parent="1" source="ent0001" target="ent0012" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk28" value="Uses the staff portal&#10;[HTTPS]" edge="1" parent="1" source="ent0002" target="ent0011" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk29" value="Works the review&#10;queue&#10;[HTTPS]" edge="1" parent="1" source="ent0003" target="ent0011" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk30" value="Proposes and approves&#10;policy changes&#10;[HTTPS]" edge="1" parent="1" source="ent0004" target="ent0011" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk31" value="Traces decisions&#10;[HTTPS]" edge="1" parent="1" source="ent0005" target="ent0011" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk32" value="Signs in with password&#10;+ TOTP&#10;[HTTPS]" edge="1" parent="1" source="ent0002" target="ent0012" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk33" value="Signs in with password&#10;+ TOTP&#10;[HTTPS]" edge="1" parent="1" source="ent0003" target="ent0012" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk34" value="Signs in with password&#10;+ TOTP&#10;[HTTPS]" edge="1" parent="1" source="ent0004" target="ent0012" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk35" value="Signs in with password&#10;+ TOTP&#10;[HTTPS]" edge="1" parent="1" source="ent0005" target="ent0012" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk36" value="Routes the public host&#10;[HTTP]" edge="1" parent="1" source="ent0008" target="ent0015" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk37" value="Routes the staff host&#10;[HTTP]" edge="1" parent="1" source="ent0011" target="ent0014" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk40" value="Stores realms, users,&#10;sessions&#10;[JDBC]" edge="1" parent="1" source="ent0012" target="ent0013" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk41" value="Fetches and caches&#10;signing keys&#10;[HTTPS]" edge="1" parent="1" source="ent0009" target="ent0012" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk42" value="Reads the audit view&#10;[asyncpg]" edge="1" parent="1" source="ent0009" target="ent0017" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="view-key" value="Legend  •  Container  |  Container, Database  |  Container, Infra  |  Container, Web  |  Person  |  Arrow: labeled dependency or numbered runtime interaction" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;align=left;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="12" y="1694" width="3231" height="52" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

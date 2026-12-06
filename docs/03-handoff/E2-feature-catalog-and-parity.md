@@ -52,7 +52,7 @@ flowchart LR
 
 Container view [`T-E2-Feature-Catalog`](../architecture/c4/docs/images/T-E2-Feature-Catalog.svg). The catalog is a library: other containers depend on it at build or import time. It is dashed green.
 
-![T-E2-Feature-Catalog](../architecture/c4/docs/images/T-E2-Feature-Catalog.svg)
+[Full Structurizr view · T-E2-Feature-Catalog](../architecture/c4/docs/images/T-E2-Feature-Catalog.svg)
 
 Because Flink, Feast and scoring are built from **separate Docker contexts** (`services/stream-features/flink`, `services/feature-store/feast_repo`, `services/scoring`), the catalog is not imported at runtime by those images. A generator writes small artifacts **into** each context; they are committed, and CI regenerates them and fails on any diff.
 

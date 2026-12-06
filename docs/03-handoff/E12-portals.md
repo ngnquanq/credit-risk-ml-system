@@ -48,11 +48,11 @@ As-built view: [`L2-1-Intake`](../architecture/c4/docs/images/L2-1-Intake.svg). 
 
 [`T-E12-Portals`](../architecture/c4/docs/images/T-E12-Portals.svg):
 
-![T-E12-Portals](../architecture/c4/docs/images/T-E12-Portals.svg)
+[Full Structurizr view · T-E12-Portals](../architecture/c4/docs/images/T-E12-Portals.svg)
 
 Applicant flow [`T-D12-Applicant-Self-Service`](../architecture/c4/docs/images/T-D12-Applicant-Self-Service.svg):
 
-![T-D12-Applicant-Self-Service](../architecture/c4/docs/images/T-D12-Applicant-Self-Service.svg)
+[Full Structurizr view · T-D12-Applicant-Self-Service](../architecture/c4/docs/images/T-D12-Applicant-Self-Service.svg)
 
 ### 4.2 Module interface (UML)
 

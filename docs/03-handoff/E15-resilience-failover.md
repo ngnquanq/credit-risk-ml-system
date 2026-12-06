@@ -48,15 +48,15 @@ As-built: [`Deploy-Minikube-All`](../architecture/c4/docs/images/Deploy-Minikube
 
 Container view [`T-E15-Failover`](../architecture/c4/docs/images/T-E15-Failover.svg):
 
-![T-E15-Failover](../architecture/c4/docs/images/T-E15-Failover.svg)
+[Full Structurizr view · T-E15-Failover](../architecture/c4/docs/images/T-E15-Failover.svg)
 
 Outage flow [`T-D15-Scoring-Outage`](../architecture/c4/docs/images/T-D15-Scoring-Outage.svg):
 
-![T-D15-Scoring-Outage](../architecture/c4/docs/images/T-D15-Scoring-Outage.svg)
+[Full Structurizr view · T-D15-Scoring-Outage](../architecture/c4/docs/images/T-D15-Scoring-Outage.svg)
 
 Target deployment [`T-Deploy-Target`](../architecture/c4/docs/images/T-Deploy-Target.svg):
 
-![T-Deploy-Target](../architecture/c4/docs/images/T-Deploy-Target.svg)
+[Full Structurizr view · T-Deploy-Target](../architecture/c4/docs/images/T-Deploy-Target.svg)
 
 ### 4.2 Module interface (UML)
 

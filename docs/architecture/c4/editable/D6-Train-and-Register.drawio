@@ -1,0 +1,74 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net">
+  <diagram id="D6-Train-and-Register" name="D6-Train-and-Register">
+    <mxGraphModel page="1" pageWidth="2157" pageHeight="1188">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="ent0001" value="Credit Risk Decisioning Platform&#10;[Software System]" style="rounded=1;fillColor=none;strokeColor=#8da2bc;dashed=1;verticalAlign=top;spacingTop=5;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="540.18" y="84.092" width="1603.33" height="534" />
+        </mxCell>
+        <mxCell id="ent0002" value="7 Model lifecycle (ns: model-registry, training-data, kubeflow, ray)" style="rounded=1;fillColor=none;strokeColor=#8da2bc;dashed=1;verticalAlign=top;spacingTop=5;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="564.18" y="150.092" width="1555.33" height="444" />
+        </mxCell>
+        <mxCell id="ent0003" value="Distributed tuning cluster&#10;[Container: Ray 2.31 on KubeRay]&#10;&#10;Distributed tuning" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1204.21" y="195.852" width="342.137" height="108.469" />
+        </mxCell>
+        <mxCell id="ent0004" value="Experiment tracking and model&#10;registry&#10;[Container: MLflow]&#10;&#10;Tracks experiments, registers models" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1169.96" y="444.052" width="410.618" height="134.078" />
+        </mxCell>
+        <mxCell id="ent0005" value="Registry backend store&#10;[Container: PostgreSQL]&#10;&#10;Registry database" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;fillColor=#e8f5ed;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1795.15" y="456.352" width="308.363" height="117.469" />
+        </mxCell>
+        <mxCell id="ent0006" value="Model artifact store&#10;[Container: MinIO (ns model-registry)]&#10;&#10;Model files" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1798.78" y="344.273" width="291.101" height="105.331" />
+        </mxCell>
+        <mxCell id="ent0007" value="Local training toolkit&#10;[Container: Python, Jupyter]&#10;&#10;Local training and tuning" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="580.18" y="451.852" width="299.22" height="118.469" />
+        </mxCell>
+        <mxCell id="ent0008" value="Training snapshot store&#10;[Container: MinIO]&#10;&#10;Holds training snapshots" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1210.07" y="332.273" width="320.409" height="105.331" />
+        </mxCell>
+        <mxCell id="ent0009" value="Training pipeline&#10;[Container: Kubeflow Pipelines]&#10;&#10;Runs training pipelines" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="604.98" y="328.852" width="249.629" height="108.469" />
+        </mxCell>
+        <mxCell id="ent0010" value="Data scientist&#10;[Person]&#10;&#10;Trains and promotes models" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;fillColor=#e7edf7;arcSize=35;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="7" y="428.122" width="306.182" height="108.469" />
+        </mxCell>
+        <mxCell id="ent0011" value="Home Credit Default Risk dataset&#10;[Software System]&#10;&#10;Stands in for bureau and history data" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1157.4" y="633.852" width="435.744" height="108.469" />
+        </mxCell>
+        <mxCell id="lnk12" value="1: Tunes and picks a&#10;model&#10;[Terminal / Jupyter]" edge="1" parent="1" source="ent0010" target="ent0007" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk13" value="2: Read&#10;complete_feature_dataset.csv&#10;[File]" edge="1" parent="1" source="ent0007" target="ent0011" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk14" value="3: Log run, register&#10;credit_risk_model&#10;[MLflow REST]" edge="1" parent="1" source="ent0007" target="ent0004" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk15" value="4: Run training pipeline&#10;[KFP UI / SDK]" edge="1" parent="1" source="ent0010" target="ent0009" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk16" value="5:&#10;fetch_minio_snapshot&#10;[S3 API]" edge="1" parent="1" source="ent0009" target="ent0008" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk17" value="6:&#10;ray_tune_hyperparams&#10;(ASHA)&#10;[Ray client]" edge="1" parent="1" source="ent0009" target="ent0003" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk18" value="7: train_and_register&#10;(bootstrap CIs)&#10;[MLflow REST]" edge="1" parent="1" source="ent0009" target="ent0004" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk19" value="8: Store model +&#10;feast_metadata.yaml&#10;[S3 API]" edge="1" parent="1" source="ent0004" target="ent0006" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk20" value="9: Store run + model&#10;version&#10;[PostgreSQL]" edge="1" parent="1" source="ent0004" target="ent0005" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="view-key" value="Legend  •  Container  |  Container, Compute  |  Container, Database  |  Container, Storage  |  Container, Workstation  |  Person  |  Software System, External  |  Arrow: labeled dependency or numbered runtime interaction" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;align=left;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="12" y="780" width="2133" height="52" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

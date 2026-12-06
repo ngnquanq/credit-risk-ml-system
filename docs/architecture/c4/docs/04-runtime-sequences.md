@@ -20,6 +20,7 @@ Each sequence below matches a Structurizr dynamic view (`D1` … `D8`). The dyna
 
 ```mermaid
 sequenceDiagram
+    autonumber
     actor A as Applicant
     participant P as Applicant portal
     participant R as Loan API
@@ -113,6 +114,7 @@ The readiness sweeper retries unconfirmed ready events and emits
 
 ```mermaid
 sequenceDiagram
+    autonumber
     participant F as hc.feature_ready
     participant K as Knative KafkaSource and Sequence
     participant S as Scoring service

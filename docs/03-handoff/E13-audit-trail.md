@@ -43,11 +43,11 @@ Nothing is recorded beyond container logs. `application_status_log.created_by` h
 
 [`T-E13-Audit-Trail`](../architecture/c4/docs/images/T-E13-Audit-Trail.svg):
 
-![T-E13-Audit-Trail](../architecture/c4/docs/images/T-E13-Audit-Trail.svg)
+[Full Structurizr view · T-E13-Audit-Trail](../architecture/c4/docs/images/T-E13-Audit-Trail.svg)
 
 Review and trace flow [`T-D13-Review-and-Audit`](../architecture/c4/docs/images/T-D13-Review-and-Audit.svg):
 
-![T-D13-Review-and-Audit](../architecture/c4/docs/images/T-D13-Review-and-Audit.svg)
+[Full Structurizr view · T-D13-Review-and-Audit](../architecture/c4/docs/images/T-D13-Review-and-Audit.svg)
 
 ### 4.2 Module interface (UML)
 

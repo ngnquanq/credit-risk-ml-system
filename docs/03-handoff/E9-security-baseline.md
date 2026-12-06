@@ -51,7 +51,7 @@ sequenceDiagram
 
 Component view [`T-E9-API-Security`](../architecture/c4/docs/images/T-E9-API-Security.svg). The API key guard is dashed green.
 
-![T-E9-API-Security](../architecture/c4/docs/images/T-E9-API-Security.svg)
+[Full Structurizr view · T-E9-API-Security](../architecture/c4/docs/images/T-E9-API-Security.svg)
 
 ### 4.2 Module interface (UML)
 

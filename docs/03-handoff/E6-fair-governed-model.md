@@ -50,7 +50,7 @@ flowchart LR
 
 Container view [`T-E6-Governed-Model`](../architecture/c4/docs/images/T-E6-Governed-Model.svg). The training recipe and the feature catalog are dashed green.
 
-![T-E6-Governed-Model](../architecture/c4/docs/images/T-E6-Governed-Model.svg)
+[Full Structurizr view · T-E6-Governed-Model](../architecture/c4/docs/images/T-E6-Governed-Model.svg)
 
 ### 4.2 Module interface (UML)
 

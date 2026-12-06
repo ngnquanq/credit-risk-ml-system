@@ -47,7 +47,7 @@ The scoring service returns `{probability, prediction, threshold}`. No explanati
 
 [`T-E14-Explainability`](../architecture/c4/docs/images/T-E14-Explainability.svg):
 
-![T-E14-Explainability](../architecture/c4/docs/images/T-E14-Explainability.svg)
+[Full Structurizr view · T-E14-Explainability](../architecture/c4/docs/images/T-E14-Explainability.svg)
 
 ### 4.2 Module interface (UML)
 

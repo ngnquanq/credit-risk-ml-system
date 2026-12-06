@@ -1,0 +1,38 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net">
+  <diagram id="L3-Flink" name="L3-Flink">
+    <mxGraphModel page="1" pageWidth="1094" pageHeight="669">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="ent0001" value="Credit Risk Decisioning Platform&#10;[Software System]" style="rounded=1;fillColor=none;strokeColor=#8da2bc;dashed=1;verticalAlign=top;spacingTop=5;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="186.154" y="84.092" width="715" height="454.94" />
+        </mxCell>
+        <mxCell id="ent0002" value="Stream processing cluster&#10;[Container: Apache Flink, PyFlink]" style="rounded=1;fillColor=none;strokeColor=#8da2bc;dashed=1;verticalAlign=top;spacingTop=5;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="210.154" y="150.092" width="667" height="364.94" />
+        </mxCell>
+        <mxCell id="ent0003" value="CDC application ETL job&#10;[Component: Flink SQL]&#10;&#10;Derives applicant features" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="226.084" y="208.092" width="314.132" height="108.469" />
+        </mxCell>
+        <mxCell id="ent0004" value="CDC UDFs&#10;[Component: PyFlink UDFs]&#10;&#10;Feature helpers" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="277.284" y="390.562" width="211.734" height="108.469" />
+        </mxCell>
+        <mxCell id="ent0005" value="Bureau aggregation job&#10;[Component: Flink SQL]&#10;&#10;Aggregates bureau history" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="547.164" y="208.092" width="313.971" height="108.469" />
+        </mxCell>
+        <mxCell id="ent0006" value="Bureau aggregation UDF&#10;[Component: PyFlink UDF]&#10;&#10;Aggregation helper" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="534.794" y="390.562" width="326.722" height="108.469" />
+        </mxCell>
+        <mxCell id="lnk7" value="Calls per row&#10;[In-process call]" edge="1" parent="1" source="ent0003" target="ent0004" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk8" value="Aggregates per&#10;payload&#10;[In-process call]" edge="1" parent="1" source="ent0005" target="ent0006" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="view-key" value="Legend  •  Component  |  Component, Risk  |  Arrow: labeled dependency or numbered runtime interaction" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;align=left;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="12" y="577" width="1070" height="52" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

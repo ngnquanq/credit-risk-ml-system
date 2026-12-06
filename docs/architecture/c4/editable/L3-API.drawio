@@ -1,0 +1,59 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net">
+  <diagram id="L3-API" name="L3-API">
+    <mxGraphModel page="1" pageWidth="2033" pageHeight="894">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="ent0001" value="Credit Risk Decisioning Platform&#10;[Software System]" style="rounded=1;fillColor=none;strokeColor=#8da2bc;dashed=1;verticalAlign=top;spacingTop=5;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="7" y="84.092" width="2012.76" height="521" />
+        </mxCell>
+        <mxCell id="ent0002" value="Loan Application API&#10;[Container: Python, FastAPI]" style="rounded=1;fillColor=none;strokeColor=#8da2bc;dashed=1;verticalAlign=top;spacingTop=5;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="91.17" y="284.092" width="1904.59" height="297" />
+        </mxCell>
+        <mxCell id="ent0008" value="Operational database&#10;[Container: PostgreSQL 15]&#10;&#10;Stores applications and statuses" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;fillColor=#e8f5ed;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="23" y="146.362" width="345.342" height="117.469" />
+        </mxCell>
+        <mxCell id="ent0009" value="Document object store&#10;[Container: MinIO (data-minio-server)]&#10;&#10;Stores uploaded documents" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1180.57" y="163.283" width="306.799" height="105.331" />
+        </mxCell>
+        <mxCell id="ent0003" value="HTTP routes&#10;[Component: FastAPI]&#10;&#10;HTTP endpoints" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="107.17" y="399.862" width="176.992" height="108.469" />
+        </mxCell>
+        <mxCell id="ent0004" value="SubmitLoanWorkflow&#10;[Component: Python]&#10;&#10;Submit-application use case" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="642.05" y="456.862" width="302.578" height="108.469" />
+        </mxCell>
+        <mxCell id="ent0005" value="Domain model and ports&#10;[Component: Python (domain/)]&#10;&#10;Entities and ports" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1654.61" y="448.862" width="325.153" height="108.469" />
+        </mxCell>
+        <mxCell id="ent0006" value="PostgresLoanRepository&#10;[Component: SQLAlchemy]&#10;&#10;Saves applications" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1177.33" y="359.862" width="323.284" height="108.469" />
+        </mxCell>
+        <mxCell id="ent0007" value="Document storage adapter&#10;[Component: MinIO client]&#10;&#10;Issues upload URLs" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="616.34" y="341.862" width="353.985" height="108.469" />
+        </mxCell>
+        <mxCell id="lnk10" value="execute(SubmitLoanInput)&#10;[async call]" edge="1" parent="1" source="ent0003" target="ent0004" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk11" value="Creates&#10;LoanApplication&#10;[In-process call]" edge="1" parent="1" source="ent0004" target="ent0005" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk12" value="save(application)&#10;[LoanRepository port]" edge="1" parent="1" source="ent0004" target="ent0006" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk13" value="Implements&#10;LoanRepository&#10;[In-process call]" edge="1" parent="1" source="ent0006" target="ent0005" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk14" value="presigned-url requests&#10;[In-process call]" edge="1" parent="1" source="ent0003" target="ent0007" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk15" value="Ensures bucket exists&#10;[S3 API]" edge="1" parent="1" source="ent0007" target="ent0009" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="view-key" value="Legend  •  Component  |  Container, Database  |  Container, Storage  |  Arrow: labeled dependency or numbered runtime interaction" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;align=left;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="12" y="643" width="2009" height="52" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

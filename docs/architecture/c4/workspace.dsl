@@ -171,23 +171,28 @@ workspace "Credit Risk Decisioning Platform" "Event-driven loan scoring: CDC -> 
                 outputSink = container "Scoring output sink" "Writes decisions to Kafka" "Knative KafkaSink" "Eventing"
                 dlqSink = container "Scoring dead-letter sink" "Writes failures to Kafka" "Knative KafkaSink" "Eventing"
 
-                scoring = container "Credit risk scoring service" "Loads the promoted model in Triton and serves risk predictions" "NVIDIA Triton Inference Server, XGBoost" {
+                scoring = container "Credit risk scoring service" "Fetches features and applies decision policy" "Python, FastAPI" {
                     properties {
-                        "source" "platform/ml/triton, services/model-lifecycle/promoter"
-                        "k8s" "Deployment triton in ns model-serving; promoter patches model routing after validation"
+                        "source" "services/scoring"
+                        "k8s" "Knative scoring service in kserve"
                     }
-                    sRoutes = component "Scoring endpoints" "Receives the scoring request and serves the prediction" "Triton HTTP v2"
+                    sRoutes = component "Scoring endpoints" "Receives scoring requests and returns CloudEvents" "FastAPI"
                     sLoader = component "Model loader" "Loads the model" "Python" "Risk"
                     sFeast = component "Feature fetcher" "Fetches features" "Feast SDK" "Risk"
                     sMapper = component "Feature mapper" "Maps features to inputs" "Python"
-                    sPredict = component "Predictor" "Computes the score" "scikit-learn, XGBoost"
+                    sPredict = component "Predictor" "Requests versioned inference" "Triton client"
                     sEvent = component "CloudEvent responder" "Wraps the result" "_cloudevent_response()"
                     sTiming = component "Timing and tracing" "Timing and tracing" "loguru + OpenTelemetry"
                 sPolicy = component "Decision policy" "Maps a score to a decision band" "Python module"
-                sExplainer = component "Explainer" "Explains the score" "Python, shap" "Planned"
+                sExplainer = component "Explainer" "Maps feature attributions to reason codes" "Python, SHAP"
                 }
 
-                servingWatcher = container "Model promoter" "Validates model promotion and reconciles the active Triton model route" "Python, Kubernetes API" "Controller"
+                triton = container "Triton inference server" "Serves versioned model predictions" "NVIDIA Triton Inference Server"
+                servingWatcher = container "Model promoter" "Validates model promotion and reconciles the active Triton model route" "Python, Kubernetes API" "Controller" {
+                    registry = component "Registry reader" "Reads desired aliases and metadata" "MLflow client"
+                    reconcile = component "Promotion reconciler" "Validates artifacts and tests serving" "Python"
+                    publish = component "Routing writer" "Activates validated model versions" "Kubernetes API"
+                }
                 routingConfig = container "Scoring routing configuration" "Champion, challenger and previous model versions; promoter writes after validation, scoring reads" "Kubernetes ConfigMap" "Configuration"
                 imageRegistry = container "In-cluster image registry" "Holds serving images" "Docker registry" "Infra"
                 servingStore = container "Serving object store" "Holds model bundles and registry" "MinIO" "Storage"
@@ -212,7 +217,11 @@ workspace "Credit Risk Decisioning Platform" "Event-driven loan scoring: CDC -> 
 
             # ============ Current decision, identity and audit runtime ============
             group "10 Decision delivery (ns: api-gateway)" {
-                decisionRecorder = container "Decision recorder" "Records each decision and status" "Python, Kafka"
+                decisionRecorder = container "Decision recorder" "Records each decision and status" "Python, Kafka" {
+                    consume = component "Kafka consumer" "Reads scoring, timeout and failure events" "Python"
+                    dispatch = component "Decision handlers" "Map events to decision or referral" "Python"
+                    persist = component "Status writer" "Persists idempotent outcomes" "PostgreSQL"
+                }
             }
             group "11 Shared libraries (planned)" {
                 featureCatalog = container "Feature catalog" "Defines features and model inputs" "Python, JSON + YAML" "Library,Planned"
@@ -222,9 +231,26 @@ workspace "Credit Risk Decisioning Platform" "Event-driven loan scoring: CDC -> 
             group "12 Identity and portals (ns: identity, portals)" {
                 staffIngress = container "Staff ingress" "Internal entry for staff" "ingress-nginx" "Infra"
                 keycloak = container "Identity provider" "OIDC sign-in for staff and applicants" "Keycloak, OIDC"
+                sessionRedis = container "Portal session store" "Stores server-side OIDC sessions" "Redis" "Database"
                 keycloakDb = container "Identity database" "Stores identity and sessions" "PostgreSQL" "Database"
-                staffPortal = container "Staff portal" "Staff application intake and manual-review workflow" "TypeScript, Next.js" "Web"
-                applicantPortal = container "Applicant portal" "Self-service application and decision status" "TypeScript, Next.js" "Web"
+                staffPortal = container "Staff portal" "Staff application intake and manual-review workflow" "TypeScript, Next.js" "Web" {
+                    auth = component "OIDC routes" "Signs users in and processes callbacks" "Next.js + openid-client"
+                    sessions = component "Session adapter" "Reads and refreshes server-side sessions" "Redis client"
+                    review = component "Review actions" "Submits staff actions to the API" "Next.js server actions"
+                }
+                applicantPortal = container "Applicant portal" "Self-service application and decision status" "TypeScript, Next.js" "Web" {
+                    auth = component "OIDC routes" "Signs users in and processes callbacks" "Next.js + openid-client"
+                    sessions = component "Session adapter" "Reads and refreshes server-side sessions" "Redis client"
+                    intake = component "Application actions" "Submits and reads applications" "Next.js server actions"
+                }
+            }
+            group "Reporting and orchestration" {
+                airflow = container "Workflow scheduler" "Runs reporting and retraining orchestration" "Apache Airflow" {
+                    sync = component "Source sync" "Copies decision and status inputs" "Airflow task"
+                    publish = component "Mart publisher" "Builds and validates reporting marts" "Airflow task"
+                    retrain = component "Retraining gate" "Checks evidence and submits eligible candidates" "Airflow DAG"
+                }
+                superset = container "Reporting dashboards" "Queries operational and portfolio views" "Apache Superset"
             }
             group "13 Audit (ns: api-gateway)" {
                 auditDb = container "Audit log" "Append-only audit log" "PostgreSQL" "Database"
@@ -339,6 +365,30 @@ workspace "Credit Risk Decisioning Platform" "Event-driven loan scoring: CDC -> 
         crs.kafkaSource -> crs.tReady "Consumes" "Kafka"
         crs.kafkaSource -> crs.sequence "Delivers CloudEvent" "HTTP CloudEvents"
         crs.kafkaSource -> crs.dlqSink "Dead-letters undeliverable events" "HTTP CloudEvents"
+        crs.staffPortal.auth -> crs.keycloak "Exchanges the staff authorization code" "OIDC"
+        crs.applicantPortal.auth -> crs.keycloak "Exchanges the customer authorization code" "OIDC"
+        crs.staffPortal.auth -> crs.staffPortal.sessions "Creates the portal session" "TypeScript"
+        crs.applicantPortal.auth -> crs.applicantPortal.sessions "Creates the portal session" "TypeScript"
+        crs.staffPortal.sessions -> crs.sessionRedis "Stores and reads staff sessions" "Redis"
+        crs.applicantPortal.sessions -> crs.sessionRedis "Stores and reads applicant sessions" "Redis"
+        crs.staffPortal.review -> crs.staffPortal.sessions "Resolves the staff session" "TypeScript"
+        crs.applicantPortal.intake -> crs.applicantPortal.sessions "Resolves the applicant session" "TypeScript"
+        crs.staffPortal.review -> crs.api "Sends staff review actions" "HTTP"
+        crs.applicantPortal.intake -> crs.api "Submits or reads a case" "HTTP"
+        crs.decisionRecorder.consume -> crs.decisionRecorder.dispatch "Dispatches the record" "Python"
+        crs.decisionRecorder.dispatch -> crs.decisionRecorder.persist "Records decision or review referral" "Python"
+        crs.decisionRecorder.persist -> crs.opsDb "Writes status before offset commit" "SQL"
+        crs.servingWatcher.registry -> crs.mlflow "Reads aliases and model metadata" "HTTP"
+        crs.servingWatcher.reconcile -> crs.servingWatcher.registry "Resolves desired model" "Python"
+        crs.servingWatcher.reconcile -> crs.triton "Checks version readiness and parity" "Triton API"
+        crs.servingWatcher.reconcile -> crs.servingWatcher.publish "Activates validated routing" "Python"
+        crs.servingWatcher.publish -> crs.routingConfig "Writes active version routing" "Kubernetes API"
+        crs.airflow.sync -> crs.opsDb "Reads decision and status history" "SQL"
+        crs.airflow.sync -> crs.airflow.publish "Hands off synchronized inputs" "Airflow dependency"
+        crs.airflow.publish -> crs.dbt "Runs reporting transformations" "dbt"
+        crs.airflow.retrain -> crs.kfp "Submits eligible training candidate" "KFP API"
+        crs.superset -> crs.opsDb "Queries operational reporting views" "SQL"
+        crs.superset -> crs.chMart "Queries analytical marts" "SQL"
         crs.sequence -> crs.scoring.sRoutes "Requests a score" "HTTP CloudEvents via"
         crs.sequence -> crs.outputSink "Forwards step reply" "HTTP CloudEvents"
         crs.sequence -> crs.dlqSink "Dead-letters failed step deliveries" "HTTP CloudEvents"
@@ -349,6 +399,7 @@ workspace "Credit Risk Decisioning Platform" "Event-driven loan scoring: CDC -> 
         crs.scoring.sRoutes -> crs.scoring.sFeast "_fetch_features_from_feast" "In-process call"
         crs.scoring.sFeast -> crs.scoring.sMapper "Maps result to model columns" "In-process call"
         crs.scoring.sRoutes -> crs.scoring.sPredict "_predict_and_create_response()" "In-process call"
+        crs.scoring.sPredict -> crs.triton "Requests versioned inference" "Triton HTTP v2"
         crs.scoring.sPredict -> crs.scoring.sMapper "Builds the input row" "In-process call"
         crs.scoring.sRoutes -> crs.scoring.sEvent "Wraps result / under-review" "In-process call"
         crs.scoring.sRoutes -> crs.scoring.sTiming "Logs timings" "In-process call"
@@ -387,7 +438,7 @@ workspace "Credit Risk Decisioning Platform" "Event-driven loan scoring: CDC -> 
         crs.bentoBuilder -> crs.servingStore "Uploads the bundle" "S3 API"
         crs.servingWatcher -> crs.mlflow "Reads champion and challenger aliases" "MLflow API"
         crs.servingWatcher -> crs.servingStore "Publishes and verifies immutable model bundles" "S3 API"
-        crs.servingWatcher -> crs.scoring "Loads model versions and checks prediction parity" "Triton HTTP v2"
+        crs.servingWatcher -> crs.triton "Loads model versions and checks prediction parity" "Triton HTTP v2"
         crs.servingWatcher -> crs.routingConfig "Writes route only after validation" "Kubernetes API"
         crs.scoring -> crs.routingConfig "Reads champion/challenger routing" "Kubernetes API"
         crs.scoring -> crs.imageRegistry "Image pulled by kubelet" "Docker registry API"
@@ -690,6 +741,7 @@ workspace "Credit Risk Decisioning Platform" "Event-driven loan scoring: CDC -> 
                         containerInstance crs.outputSink
                         containerInstance crs.dlqSink
                         containerInstance crs.scoring
+                        containerInstance crs.triton
                         containerInstance crs.routingConfig
                         containerInstance crs.servingWatcher
                         containerInstance crs.imageRegistry
@@ -730,6 +782,7 @@ workspace "Credit Risk Decisioning Platform" "Event-driven loan scoring: CDC -> 
                     }
                     deploymentNode "Scoring and promotion" "Triton, promoter, Feast and Knative scoring path." "Kubernetes" {
                         containerInstance crs.scoring
+                        containerInstance crs.triton
                         containerInstance crs.routingConfig
                         containerInstance crs.servingWatcher
                         containerInstance crs.feastStream
@@ -761,6 +814,7 @@ workspace "Credit Risk Decisioning Platform" "Event-driven loan scoring: CDC -> 
                         containerInstance crs.chMart
                         containerInstance crs.flink
                         containerInstance crs.scoring
+                        containerInstance crs.triton
                         containerInstance crs.routingConfig
                         containerInstance crs.servingWatcher
                         containerInstance crs.feastStream
@@ -799,95 +853,134 @@ workspace "Credit Risk Decisioning Platform" "Event-driven loan scoring: CDC -> 
         systemLandscape "L0-Landscape" "Everything the platform touches." {
             include *
             exclude "element.tag==Planned"
-            autoLayout tb 140 90
+            autoLayout tb 100 72
         }
 
         systemContext crs "L1-Context" "System context: who uses the platform and what it depends on." {
             include *
             exclude "element.tag==Planned"
-            autoLayout tb 140 90
+            autoLayout tb 100 72
         }
 
         # ------------------------------------------------------------------
         # Level 2 — containers (one overview + one view per plane)
         # ------------------------------------------------------------------
         container crs "L2-All" "Current runtime: portals, CDC-driven features, readiness, Knative/Triton scoring, status recording and model promotion." {
-            include applicant scientist crs.ingress crs.staffIngress crs.staffPortal crs.applicantPortal crs.keycloak crs.api crs.opsDb crs.decisionRecorder crs.debezium crs.kafka crs.flink crs.bureauConsumer crs.dwhConsumer crs.feastStream crs.redis crs.tReady crs.tTimeout crs.sequence crs.scoring crs.servingWatcher crs.mlflow crs.kfp
-            autoLayout lr 140 90
+            include applicant scientist crs.ingress crs.staffIngress crs.staffPortal crs.applicantPortal crs.keycloak crs.sessionRedis crs.api crs.opsDb crs.decisionRecorder crs.debezium crs.kafka crs.flink crs.bureauConsumer crs.dwhConsumer crs.feastStream crs.redis crs.tReady crs.tTimeout crs.sequence crs.scoring crs.servingWatcher crs.mlflow crs.kfp
+            autoLayout lr 100 72
         }
 
         container crs "L2-1-Intake" "Applicant and staff portals submit to the API; Debezium alone publishes application CDC." {
-            include applicant loanOfficer crs.ingress crs.staffIngress crs.staffPortal crs.applicantPortal crs.keycloak crs.api crs.opsDb crs.pgbouncer crs.docStore crs.debezium crs.tCdc
-            autoLayout lr 140 90
+            include applicant loanOfficer crs.ingress crs.staffIngress crs.staffPortal crs.applicantPortal crs.keycloak crs.sessionRedis crs.api crs.opsDb crs.pgbouncer crs.docStore crs.debezium crs.tCdc
+            autoLayout lr 100 72
         }
 
         container crs "L2-2-Feature-Pipeline" "From one change event to three feature groups, the online store and a readiness event." {
             include crs.tCdc crs.flink crs.bureauConsumer crs.dwhConsumer crs.tAppFeatures crs.tExt crs.tDwh crs.chExternal crs.chMart crs.feastStream crs.redis crs.tReady
             exclude crs.tExtRaw
-            autoLayout lr 140 90
+            autoLayout lr 100 72
         }
 
         container crs "L2-3-Scoring" "Readiness or timeout enters the event path; Triton scoring and the recorder produce a durable decision or manual-review status." {
-            include crs.tReady crs.tTimeout crs.tDlq crs.kafkaSource crs.sequence crs.scoring crs.outputSink crs.dlqSink crs.tScoring crs.redis crs.servingWatcher crs.routingConfig crs.decisionRecorder crs.opsDb crs.auditDb
-            autoLayout lr 140 90
+            include crs.tReady crs.tTimeout crs.tDlq crs.kafkaSource crs.sequence crs.scoring crs.triton crs.outputSink crs.dlqSink crs.tScoring crs.redis crs.servingWatcher crs.routingConfig crs.decisionRecorder crs.opsDb crs.auditDb
+            autoLayout lr 100 72
         }
 
         container crs "L2-4-Warehouse" "Batch: source files, ClickHouse, feature tables, training snapshot." {
             include engineer kaggle crs.chLoader crs.chDwh crs.chExternal crs.dbt crs.chMart crs.trainingStore
-            autoLayout lr 140 90
+            autoLayout lr 100 72
         }
 
         container crs "L2-5-Model-Lifecycle" "Train and register in MLflow; the promoter validates bundles and reconciles Triton routing." {
             include scientist crs.workstationTraining crs.trainingStore crs.kfp crs.ray crs.mlflow crs.mlflowWatcher crs.servingWatcher crs.scoring crs.servingStore crs.imageRegistry
-            autoLayout lr 140 90
+            autoLayout lr 100 72
         }
 
         container crs "L2-6-Ops" "Operations: metrics, dashboards, logs and traces." {
             include engineer crs.prometheus crs.grafana crs.elastic crs.jaeger crs.api crs.bureauConsumer crs.dwhConsumer crs.scoring crs.decisionRecorder
-            autoLayout lr 140 90
+            autoLayout lr 100 72
         }
 
         container crs "L2-7-Kafka-Topology" "Every producer and consumer of every topic." {
             include "element.tag==Topic"
             include crs.api crs.debezium crs.flink crs.bureauConsumer crs.dwhConsumer crs.feastStream crs.kafkaSource crs.outputSink crs.dlqSink crs.loadTest crs.decisionRecorder crs.schemaRegistry crs.kafkaUi
             exclude "element.tag==Planned"
-            autoLayout tb 140 90
+            autoLayout tb 100 72
+        }
+
+        container crs "L2-7-Feature-Topics" "Feature topic producers and consumers." {
+            include crs.tCdc crs.tAppFeatures crs.tExtRaw crs.tExt crs.tDwh crs.flink crs.bureauConsumer crs.dwhConsumer crs.feastStream
+            autoLayout tb 100 80
+        }
+        container crs "L2-7-Decision-Topics" "Readiness, scoring and decision delivery topics." {
+            include crs.tReady crs.tTimeout crs.tScoring crs.tDlq crs.feastStream crs.kafkaSource crs.outputSink crs.dlqSink crs.decisionRecorder
+            autoLayout tb 100 80
         }
 
         # ------------------------------------------------------------------
         # Level 3 — components
         # ------------------------------------------------------------------
+        component crs.staffPortal "L3-Staff-Portal" {
+            include crs.staffPortal.auth crs.staffPortal.sessions crs.staffPortal.review crs.keycloak crs.sessionRedis crs.api
+            autoLayout tb 100 72
+        }
+
+        component crs.applicantPortal "L3-Applicant-Portal" {
+            include crs.applicantPortal.auth crs.applicantPortal.sessions crs.applicantPortal.intake crs.keycloak crs.sessionRedis crs.api
+            autoLayout tb 100 72
+        }
+
+        component crs.decisionRecorder "L3-Decision-Recorder" {
+            include crs.decisionRecorder.consume crs.decisionRecorder.dispatch crs.decisionRecorder.persist crs.opsDb
+            autoLayout tb 100 72
+        }
+
+        component crs.servingWatcher "L3-Model-Promoter" {
+            include crs.servingWatcher.registry crs.servingWatcher.reconcile crs.servingWatcher.publish crs.mlflow crs.triton crs.routingConfig
+            autoLayout tb 100 72
+        }
+
+        component crs.airflow "L3-Airflow" {
+            include crs.airflow.sync crs.airflow.publish crs.airflow.retrain crs.opsDb crs.dbt crs.kfp
+            autoLayout tb 100 72
+        }
+
+        container crs "L2-8-Reporting" {
+            include crs.opsDb crs.airflow crs.dbt crs.chMart crs.superset
+            autoLayout tb 100 72
+        }
+
         component crs.api "L3-API" "Clean Architecture layers inside the Loan Application API." {
             include crs.api.routes crs.api.workflow crs.api.domain crs.api.repo crs.api.docAdapter crs.opsDb crs.docStore
-            autoLayout lr 140 90
+            autoLayout lr 100 72
         }
         component crs.flink "L3-Flink" "The two PyFlink jobs and their UDFs." {
             include crs.flink.cdcJob crs.flink.cdcUdfs crs.flink.bureauJob crs.flink.bureauUdfs
-            autoLayout tb 140 90
+            autoLayout tb 100 72
         }
         component crs.bureauConsumer "L3-Bureau-Service" "External bureau service internals." {
             include crs.bureauConsumer.bLoop crs.bureauConsumer.bExtract crs.bureauConsumer.bClient crs.bureauConsumer.bProducer crs.chExternal
-            autoLayout tb 140 90
+            autoLayout tb 100 72
         }
         component crs.dwhConsumer "L3-DWH-Service" "DWH features service internals." {
             include crs.dwhConsumer.dLoop crs.dwhConsumer.dExtract crs.dwhConsumer.dClient crs.dwhConsumer.dFlatten crs.chMart
-            autoLayout lr 140 90
+            autoLayout lr 100 72
         }
         component crs.feastStream "L3-Feast-Materialiser" "Micro-batching and 3-source completeness coordination." {
             include crs.feastStream.fConsumers crs.feastStream.fBuffers crs.feastStream.fWriter crs.feastStream.readiness crs.redis crs.tReady crs.tTimeout
-            autoLayout lr 140 90
+            autoLayout lr 100 72
         }
-        component crs.scoring "L3-Scoring-Service" "Inside the KServe predictor." {
-            include crs.scoring.sRoutes crs.scoring.sFeast crs.scoring.sMapper crs.scoring.sPredict crs.scoring.sPolicy crs.scoring.sEvent
-            autoLayout tb 140 90
+        component crs.scoring "L3-Scoring-Service" "Components of the Knative scoring service." {
+            include crs.scoring.sRoutes crs.scoring.sFeast crs.scoring.sMapper crs.scoring.sPredict crs.scoring.sPolicy crs.scoring.sEvent crs.triton
+            autoLayout tb 100 72
         }
         component crs.kfp "L3-Training-Pipeline" "Kubeflow pipeline steps." {
             include crs.kfp.kFetch crs.kfp.kRay crs.kfp.kTrain crs.trainingStore crs.mlflow
-            autoLayout lr 140 90
+            autoLayout lr 100 72
         }
         component crs.dbt "L3-dbt" "dbt layers." {
             include crs.dbt.stg crs.dbt.marts crs.chDwh crs.chMart
-            autoLayout lr 140 90
+            autoLayout lr 100 72
         }
 
         # ------------------------------------------------------------------
@@ -902,7 +995,7 @@ workspace "Credit Risk Decisioning Platform" "Event-driven loan scoring: CDC -> 
             crs.api -> crs.opsDb "Insert and commit application"
             crs.debezium -> crs.opsDb "Reads the committed row from the WAL"
             crs.debezium -> crs.tCdc "Publishes CDC change event; API does not write the scoring topic"
-            autoLayout lr 140 90
+            autoLayout lr 100 72
         }
 
         dynamic crs "D2-Feature-Engineering" "S2: one change event fans out into three feature groups and a readiness signal. Branches A, B and C run concurrently; they are listed one after another only for numbering." {
@@ -922,7 +1015,7 @@ workspace "Credit Risk Decisioning Platform" "Event-driven loan scoring: CDC -> 
             crs.feastStream -> crs.redis "Batch write to DB 0"
             crs.feastStream -> crs.tReady "SCARD == 3 -> publish"
             crs.feastStream -> crs.tTimeout "Hard deadline expires with one or more groups missing"
-            autoLayout tb 140 90
+            autoLayout tb 100 72
         }
 
         dynamic crs "D3-Score-Application" "A complete feature set reaches Triton; the decision recorder writes a status, while hard timeouts and failures become manual review." {
@@ -932,6 +1025,7 @@ workspace "Credit Risk Decisioning Platform" "Event-driven loan scoring: CDC -> 
             crs.scoring -> crs.servingStore "FeatureStore() loads registry.db"
             crs.scoring -> crs.redis "get_online_features from 3 views"
             crs.scoring -> crs.routingConfig "Reads champion/challenger routing"
+            crs.scoring -> crs.triton "Requests versioned inference"
             crs.sequence -> crs.outputSink "Reply"
             crs.outputSink -> crs.tScoring "Produce decision JSON"
             crs.decisionRecorder -> crs.tScoring "Consumes decision and commits after status write"
@@ -940,7 +1034,7 @@ workspace "Credit Risk Decisioning Platform" "Event-driven loan scoring: CDC -> 
             crs.sequence -> crs.dlqSink "On 3 failed retries: dead letter"
             crs.dlqSink -> crs.tDlq "Produce failed event"
             crs.decisionRecorder -> crs.tDlq "Consumes scoring failure for manual review"
-            autoLayout tb 140 90
+            autoLayout tb 100 72
         }
         dynamic crs "D4-Upload-Document" "S4: an applicant document is uploaded with a presigned URL." {
             crs.applicantPortal -> crs.api "POST /api/v1/presigned-url"
@@ -948,7 +1042,7 @@ workspace "Credit Risk Decisioning Platform" "Event-driven loan scoring: CDC -> 
             crs.applicantPortal -> crs.docStore "Browser PUTs file bytes to the presigned URL"
             crs.applicantPortal -> crs.api "Submits the application"
             crs.api -> crs.opsDb "Stores document references"
-            autoLayout lr 140 90
+            autoLayout lr 100 72
         }
 
         dynamic crs "D5-Warehouse-Bootstrap" "S5: CSVs become marts and a training snapshot (make k8s-load-dwh, k8s-dbt, k8s-export-training-snapshot)." {
@@ -961,7 +1055,7 @@ workspace "Credit Risk Decisioning Platform" "Event-driven loan scoring: CDC -> 
             crs.dbt -> crs.chMart "CREATE TABLE mart_*"
             engineer -> crs.chMart "make k8s-export-training-snapshot"
             crs.chMart -> crs.trainingStore "INSERT INTO FUNCTION s3"
-            autoLayout lr 140 90
+            autoLayout lr 100 72
         }
 
         dynamic crs "D6-Train-and-Register" "S6: both training paths end in the MLflow registry." {
@@ -974,44 +1068,44 @@ workspace "Credit Risk Decisioning Platform" "Event-driven loan scoring: CDC -> 
             crs.kfp -> crs.mlflow "train_and_register (bootstrap CIs)"
             crs.mlflow -> crs.mlflowArtifacts "Store model + feast_metadata.yaml"
             crs.mlflow -> crs.mlflowDb "Store run + model version"
-            autoLayout lr 140 90
+            autoLayout lr 100 72
         }
 
         dynamic crs "D7-Promote-to-Serving" "Current promotion: the promoter validates the MLflow champion, checks parity in Triton, then updates the routing ConfigMap; failures leave active routing unchanged." {
             scientist -> crs.mlflow "Assigns champion/challenger aliases after approval"
             crs.servingWatcher -> crs.mlflow "Reads desired aliases, model bundle and validation metadata"
             crs.servingWatcher -> crs.servingStore "Publishes immutable, verified model bundle"
-            crs.servingWatcher -> crs.scoring "Loads model version and checks parity"
+            crs.servingWatcher -> crs.triton "Loads model version and checks parity"
             crs.servingWatcher -> crs.routingConfig "Writes champion/challenger/previous routing only after checks pass"
             crs.scoring -> crs.routingConfig "Reads active routing"
-            autoLayout tb 140 90
+            autoLayout tb 100 72
         }
         # ------------------------------------------------------------------
         # Target views (planned elements in dashed green). One per handoff package.
         # ------------------------------------------------------------------
         container crs "T-E2-Feature-Catalog" "E2 target: one feature catalog feeds Flink, Feast, training and the scoring check." {
             include crs.featureCatalog crs.flink crs.feastApply crs.trainingRecipe crs.workstationTraining crs.kfp crs.scoring crs.tAppFeatures crs.feastStream crs.servingStore
-            autoLayout tb 140 90
+            autoLayout tb 100 72
         }
         component crs.feastStream "T-E3-Readiness" "Current readiness and hard-timeout coordination." {
             include *
-            autoLayout lr 140 90
+            autoLayout lr 100 72
         }
         container crs "T-E5-Decision-Delivery" "Current runtime: decisions, hard timeouts and scoring failures are recorded and readable through the API." {
-            include applicant crs.ingress crs.staffIngress crs.staffPortal crs.applicantPortal crs.keycloak crs.api crs.opsDb crs.decisionRecorder crs.tScoring crs.tTimeout crs.tDlq crs.outputSink crs.sequence crs.scoring crs.feastStream crs.auditDb
-            autoLayout tb 140 90
+            include applicant crs.ingress crs.staffIngress crs.staffPortal crs.applicantPortal crs.keycloak crs.sessionRedis crs.api crs.opsDb crs.decisionRecorder crs.tScoring crs.tTimeout crs.tDlq crs.outputSink crs.sequence crs.scoring crs.feastStream crs.auditDb
+            autoLayout tb 100 72
         }
         component crs.scoring "T-E5-Scoring-Policy" "Current scoring path applies the active decision policy." {
             include *
-            autoLayout tb 140 90
+            autoLayout tb 100 72
         }
         container crs "T-E6-Governed-Model" "E6 target: one training recipe, catalog-checked features, fairness and lineage logged to MLflow." {
             include scientist crs.workstationTraining crs.kfp crs.trainingRecipe crs.featureCatalog crs.mlflow crs.mlflowArtifacts crs.mlflowWatcher crs.bentoBuilder crs.scoring github
-            autoLayout tb 140 90
+            autoLayout tb 100 72
         }
         component crs.api "T-E9-API-Security" "E9 target: API key guard on versioned routes; kept for the load-test client once E11 ships." {
             include crs.api.routes crs.api.apiKeyGuard crs.applicantPortal crs.staffPortal crs.ingress crs.staffIngress
-            autoLayout lr 140 90
+            autoLayout lr 100 72
         }
         dynamic crs "T-E5-Decision-Flow" "E5 target flow: from readiness to a status the applicant can read." {
             crs.feastStream -> crs.tReady "Publish feature_ready once (E3)"
@@ -1022,36 +1116,36 @@ workspace "Credit Risk Decisioning Platform" "Event-driven loan scoring: CDC -> 
             crs.decisionRecorder -> crs.opsDb "Insert status row (idempotent)"
             crs.applicantPortal -> crs.api "GET /api/v1/applications/{id}/status"
             crs.api -> crs.opsDb "Read latest status row"
-            autoLayout tb 140 90
+            autoLayout tb 100 72
         }
 
         systemContext crs "T-L1-Context" "Current context: staff and self-service channels with identity and audit services." {
             include *
-            autoLayout tb 140 90
+            autoLayout tb 100 72
         }
         container crs "T-E11-Identity-Access" "Current runtime: staff and applicants authenticate with Keycloak; the API authorizes and audits access." {
             include applicant loanOfficer underwriter riskManager auditor crs.ingress crs.staffIngress crs.staffPortal crs.applicantPortal crs.keycloak crs.keycloakDb crs.api crs.opsDb crs.auditDb
-            autoLayout lr 140 90
+            autoLayout lr 100 72
         }
         component crs.api "T-E11-API-Authz" "Current API path: token verification, authorization policy and audit writes." {
             include crs.api.routes crs.api.reviewRoutes crs.api.authn crs.api.authz crs.api.auditWriter crs.api.workflow crs.api.repo crs.staffPortal crs.applicantPortal crs.keycloak crs.opsDb crs.auditDb
-            autoLayout lr 140 90
+            autoLayout lr 100 72
         }
         container crs "T-E12-Portals" "Current runtime: applicant and staff portals replace the retired Streamlit form." {
             include applicant loanOfficer underwriter riskManager auditor crs.ingress crs.staffIngress crs.staffPortal crs.applicantPortal crs.keycloak crs.api crs.docStore
-            autoLayout lr 140 90
+            autoLayout lr 100 72
         }
         container crs "T-E13-Audit-Trail" "Current runtime: access, decision and promotion events are written to the audit log." {
             include auditor crs.staffIngress crs.staffPortal crs.api crs.decisionRecorder crs.servingWatcher crs.keycloak crs.auditDb crs.elastic
-            autoLayout lr 140 90
+            autoLayout lr 100 72
         }
         component crs.scoring "T-E14-Explainability" "E14 target: SHAP attributions become catalog reason codes on every adverse decision." {
             include crs.scoring.sRoutes crs.scoring.sFeast crs.scoring.sPredict crs.scoring.sExplainer crs.scoring.sPolicy crs.scoring.sEvent crs.featureCatalog crs.sequence
-            autoLayout lr 140 90
+            autoLayout lr 100 72
         }
         container crs "T-E15-Failover" "E15 target: any scoring or feature failure ends in manual review, never in an automatic approval." {
             include underwriter crs.staffIngress crs.staffPortal crs.api crs.opsDb crs.decisionRecorder crs.tTimeout crs.tScoring crs.tDlq crs.dlqSink crs.sequence crs.scoring crs.feastStream
-            autoLayout lr 140 90
+            autoLayout lr 100 72
         }
         dynamic crs "T-D11-Staff-Submit" "E11/E12 target flow: a loan officer signs in with MFA and submits an application for a walk-in customer." {
             loanOfficer -> crs.staffIngress "Opens the staff portal"
@@ -1063,7 +1157,7 @@ workspace "Credit Risk Decisioning Platform" "Event-driven loan scoring: CDC -> 
             crs.api -> crs.keycloak "JWKS (cached)"
             crs.api -> crs.opsDb "INSERT with channel=staff"
             crs.api -> crs.auditDb "audit_event submit_application allowed"
-            autoLayout lr 140 90
+            autoLayout lr 100 72
         }
         dynamic crs "T-D12-Applicant-Self-Service" "E12/E14 target flow: an applicant registers, applies online and reads the decision with its reasons." {
             applicant -> crs.ingress "Opens the applicant portal"
@@ -1077,7 +1171,7 @@ workspace "Credit Risk Decisioning Platform" "Event-driven loan scoring: CDC -> 
             crs.api -> crs.auditDb "audit_event submit_application allowed"
             crs.applicantPortal -> crs.api "GET /api/v1/applications//decision"
             crs.api -> crs.opsDb "Read decision"
-            autoLayout lr 140 90
+            autoLayout lr 100 72
         }
         dynamic crs "T-D13-Review-and-Audit" "E5/E13 target flow: an under-review decision is resolved by an underwriter and traced by an auditor." {
             crs.decisionRecorder -> crs.opsDb "Records a review decision"
@@ -1092,7 +1186,7 @@ workspace "Credit Risk Decisioning Platform" "Event-driven loan scoring: CDC -> 
             auditor -> crs.staffIngress "Opens the decision trace"
             crs.staffPortal -> crs.api "Reads the audit trail"
             crs.api -> crs.auditDb "Reads and verifies the trail"
-            autoLayout lr 140 90
+            autoLayout lr 100 72
         }
         dynamic crs "T-D15-Scoring-Outage" "E15 target flow: the scoring service is down; the application goes to manual review, not to approval." {
             crs.sequence -> crs.scoring "POST /v1/score-by-id fails"
@@ -1102,11 +1196,11 @@ workspace "Credit Risk Decisioning Platform" "Event-driven loan scoring: CDC -> 
             crs.decisionRecorder -> crs.opsDb "manual_review"
             crs.decisionRecorder -> crs.auditDb "audit_event decision (fallback)"
             underwriter -> crs.staffIngress "Sees the application in the queue"
-            autoLayout lr 140 90
+            autoLayout lr 100 72
         }
         deployment crs lab "T-Deploy-Target" "Current dev/test lab deployment; configuration reviewed, live runtime conformance not asserted." {
             include *
-            autoLayout lr 140 90
+            autoLayout lr 100 72
         }
 
         # ------------------------------------------------------------------
@@ -1114,26 +1208,26 @@ workspace "Credit Risk Decisioning Platform" "Event-driven loan scoring: CDC -> 
         # ------------------------------------------------------------------
         deployment crs minikube "Deploy-Minikube-All" "Historical Minikube baseline. The current dev/test stack is shown in Deploy-Lab." {
             include *
-            autoLayout tb 140 90
+            autoLayout tb 100 72
         }
         deployment crs minikube "Deploy-Minikube-RealTime" "Only the request path: intake -> CDC -> features -> scoring." {
-            include crs.ingress crs.frontend crs.api crs.opsDb crs.debezium crs.kafka crs.tCdc crs.tAppFeatures crs.tExtRaw crs.tExt crs.tDwh crs.tReady crs.tScoring crs.tDlq crs.flink crs.bureauConsumer crs.dwhConsumer crs.chExternal crs.chMart crs.feastStream crs.redis crs.kafkaSource crs.sequence crs.scoring crs.outputSink crs.dlqSink crs.servingStore
-            autoLayout tb 140 90
+            include crs.ingress crs.frontend crs.api crs.opsDb crs.debezium crs.kafka crs.tCdc crs.tAppFeatures crs.tExtRaw crs.tExt crs.tDwh crs.tReady crs.tScoring crs.tDlq crs.flink crs.bureauConsumer crs.dwhConsumer crs.chExternal crs.chMart crs.feastStream crs.redis crs.kafkaSource crs.sequence crs.scoring crs.triton crs.outputSink crs.dlqSink crs.servingStore
+            autoLayout tb 100 72
         }
         deployment crs lab "Deploy-Lab" "Dev/test lab: Minikube workloads plus the AWS Emulator. Configuration-based view; live runtime conformance is not asserted." {
             include lab.labHost
             exclude "relationship.tag==Relationship"
-            autoLayout tb 140 90
+            autoLayout tb 100 72
         }
         deployment crs eksOss "Deploy-EKS-OSS" "Production target A: EKS runs the open-source data plane; Terraform/Kustomize reviewed, production runtime not verified." {
             include eksOss.prodA
             exclude "relationship.tag==Relationship"
-            autoLayout tb 140 90
+            autoLayout tb 100 72
         }
         deployment crs awsManaged "Deploy-AWS-Managed" "Production target B: RDS, MSK and ElastiCache; Terraform/Kustomize reviewed, production runtime not verified." {
             include awsManaged.prodB
             exclude "relationship.tag==Relationship"
-            autoLayout tb 140 90
+            autoLayout tb 100 72
         }
 
         # ------------------------------------------------------------------
@@ -1142,7 +1236,7 @@ workspace "Credit Risk Decisioning Platform" "Event-driven loan scoring: CDC -> 
         styles {
             element "Element" {
                 color #ffffff
-                fontSize 22
+                fontSize 20
             }
             element "Person" {
                 shape person
@@ -1241,7 +1335,7 @@ workspace "Credit Risk Decisioning Platform" "Event-driven loan scoring: CDC -> 
                 color #000000
             }
             relationship "Relationship" {
-                fontSize 20
+                fontSize 17
             }
             relationship "Risk" {
                 color #d62728

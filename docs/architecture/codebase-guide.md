@@ -2,6 +2,8 @@
 
 This guide follows the credit decision from submission to reporting, then maps the remaining repository areas to their responsibilities. Start with the [C4 context and containers](c4/docs/02-context-and-containers.md) for system boundaries and [runtime sequences](c4/docs/04-runtime-sequences.md) for message-by-message behavior.
 
+For component internals, handoffs and failure impact, start with the [component guide](components/README.md).
+
 ## Follow an application
 
 ```mermaid

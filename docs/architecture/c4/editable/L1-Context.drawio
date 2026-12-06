@@ -1,0 +1,83 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net">
+  <diagram id="L1-Context" name="L1-Context">
+    <mxGraphModel page="1" pageWidth="2572" pageHeight="994">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="ent0001" value="Loan applicant&#10;[Person]&#10;&#10;Registers, applies and follows the result in&#10;the applicant portal" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;fillColor=#e7edf7;arcSize=35;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="2113.48" y="184.543" width="444.756" height="131.75" />
+        </mxCell>
+        <mxCell id="ent0002" value="GitHub&#10;[Software System]&#10;&#10;Source code and model builds" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1778.71" y="596.045" width="322.295" height="108.469" />
+        </mxCell>
+        <mxCell id="ent0003" value="Credit Risk Decisioning Platform&#10;[Software System]&#10;&#10;Captures applications, computes risk&#10;decisions and records outcomes" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1288.59" y="390.295" width="422.521" height="131.75" />
+        </mxCell>
+        <mxCell id="ent0004" value="Loan officer&#10;[Person]&#10;&#10;Enters walk-in applications at a branch" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;fillColor=#e7edf7;arcSize=35;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="7" y="189.625" width="409.707" height="108.469" />
+        </mxCell>
+        <mxCell id="ent0005" value="Underwriter&#10;[Person]&#10;&#10;Reviews applications routed for manual&#10;review" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;fillColor=#e7edf7;arcSize=35;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="423.24" y="182.947" width="417.227" height="131.75" />
+        </mxCell>
+        <mxCell id="ent0006" value="Credit risk manager&#10;[Person]&#10;&#10;Owns the decision policy" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;fillColor=#e7edf7;arcSize=35;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="847.65" y="181.189" width="268.408" height="108.469" />
+        </mxCell>
+        <mxCell id="ent0007" value="Auditor&#10;[Person]&#10;&#10;Traces decisions, read-only" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;fillColor=#e7edf7;arcSize=35;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1123.18" y="182.814" width="293.35" height="108.469" />
+        </mxCell>
+        <mxCell id="ent0008" value="Data scientist&#10;[Person]&#10;&#10;Trains and promotes models" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;fillColor=#e7edf7;arcSize=35;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1423.76" y="183.625" width="306.182" height="108.469" />
+        </mxCell>
+        <mxCell id="ent0009" value="Platform engineer&#10;[Person]&#10;&#10;Deploys and operates the platform" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;fillColor=#e7edf7;arcSize=35;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1736.88" y="187.418" width="369.941" height="108.469" />
+        </mxCell>
+        <mxCell id="ent0010" value="Home Credit Default Risk dataset&#10;[Software System]&#10;&#10;Stands in for bureau and history data" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="916.98" y="596.045" width="435.744" height="108.469" />
+        </mxCell>
+        <mxCell id="ent0011" value="Public container registries&#10;[Software System]&#10;&#10;Public container images" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1359.75" y="596.045" width="348.206" height="108.469" />
+        </mxCell>
+        <mxCell id="lnk12" value="Opens the web UI&#10;[HTTP :80]" edge="1" parent="1" source="ent0001" target="ent0003" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk13" value="make k8s-load-dwh&#10;[kubectl]" edge="1" parent="1" source="ent0009" target="ent0003" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk17" value="make k8s-* targets&#10;[kubectl]" edge="1" parent="1" source="ent0009" target="ent0003" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk14" value="Reads source files&#10;[File]" edge="1" parent="1" source="ent0003" target="ent0010" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk15" value="Runs notebooks&#10;[Terminal / Jupyter]" edge="1" parent="1" source="ent0008" target="ent0003" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk16" value="git clone&#10;APP_REPO@APP_REF&#10;[HTTPS]" edge="1" parent="1" source="ent0003" target="ent0002" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk18" value="Pushes code&#10;[git over HTTPS]" edge="1" parent="1" source="ent0009" target="ent0002" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk19" value="Pulls public and&#10;ngnquanq/* images&#10;[HTTPS]" edge="1" parent="1" source="ent0003" target="ent0011" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk20" value="Uses the staff portal&#10;[HTTPS]" edge="1" parent="1" source="ent0004" target="ent0003" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk21" value="Works the review&#10;queue&#10;[HTTPS]" edge="1" parent="1" source="ent0005" target="ent0003" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk22" value="Proposes and approves&#10;policy changes&#10;[HTTPS]" edge="1" parent="1" source="ent0006" target="ent0003" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk23" value="Traces decisions&#10;[HTTPS]" edge="1" parent="1" source="ent0007" target="ent0003" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="view-key" value="Legend  •  Person  |  Software System  |  Software System, External  |  Arrow: labeled dependency or numbered runtime interaction" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;align=left;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="12" y="742" width="2548" height="52" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

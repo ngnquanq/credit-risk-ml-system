@@ -1,6 +1,12 @@
-# What to do when a credit model drifts
+# Testing, drift and incident response
 
 A drift alert gives the team a reason to investigate. It can reflect a faulty input, a change in the applicant population, or a change in how inputs relate to repayment. Retraining before identifying the cause can teach the candidate to reproduce a broken upstream transformation.
+
+## Test the decision path under load
+
+In the first lab ramp, 50 submissions/s stayed stable. At 100/s the API still accepted submissions while downstream lag and decision latency grew. After changes to ClickHouse sort keys and event handling, the next run sustained 100 submissions/s. The API saturated at 150 submissions/s. These results apply to the tested configurations on a shared Minikube host. Compare decision latency, lag and error rate together.
+
+[Baseline load test](../03-handoff/loadtest-2026-11-27-full-flow.md) · [Retest after fixes](../03-handoff/loadtest-2026-11-28-after-fixes.md) · [Service objectives](../runbooks/slo.md)
 
 ## Start the investigation where the evidence lives
 

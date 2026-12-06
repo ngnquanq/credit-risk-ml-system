@@ -37,6 +37,26 @@ The architecture of the Credit Risk Decisioning Platform in [Structurizr DSL](ht
 | Runtime detail (payloads, alt/loop/par, failures) | Mermaid `sequenceDiagram` | Dynamic views cannot express alternatives or loops. Mermaid renders on GitHub. |
 | Data flow | Mermaid `flowchart` DFDs + tables | C4 arrows show dependency, not data direction |
 
+## Reading the diagrams
+
+Start with the platform overview, then open the focused views for feature readiness, scoring, model lifecycle and deployment. The generated Structurizr views use a compact layout, an embedded legend and technology icons where the labels leave room. Dynamic views use step numbers. Static views show dependencies.
+
+The editable draw.io views and their SVG previews live in [presentation/](presentation/). Keep their labels aligned with the model when a service, event or deployment boundary changes.
+
+The visual references are the [FSDS project overview](https://github.com/cvinhnguyen/card-fraud-platform/blob/main/docs/images/platform-overview.svg), [system flows](https://github.com/cvinhnguyen/card-fraud-platform/blob/main/docs/images/platform-system-layers-1-2.svg), [agent layer](https://github.com/cvinhnguyen/card-fraud-platform/blob/main/docs/images/platform-system-layer-3.svg), [deployment](https://github.com/cvinhnguyen/card-fraud-platform/blob/main/docs/images/platform-deployment.svg), and [CI/CD](https://github.com/cvinhnguyen/card-fraud-platform/blob/main/docs/images/platform-cicd.svg).
+
+## C2 and C3 walkthroughs
+
+| Area | Views | Source walkthrough |
+| --- | --- | --- |
+| Intake and identity | `L2-1-Intake`, `L3-Applicant-Portal`, `L3-Staff-Portal`, `L3-API` | [Intake, identity and review](../components/intake.md) |
+| Streaming and readiness | `L2-2-Feature-Pipeline`, `L2-7-Feature-Topics`, `L3-Flink`, `L3-Bureau-Service`, `L3-DWH-Service`, `L3-Feast-Materialiser` | [CDC and readiness](../components/streaming.md) |
+| Decisions | `L2-3-Scoring`, `L2-7-Decision-Topics`, `L3-Scoring-Service`, `L3-Decision-Recorder` | [Scoring and decision recording](../components/scoring.md) |
+| Reporting | `L2-8-Reporting`, `L3-Airflow`, `L3-dbt` | [Reporting and publication](../components/reporting.md) |
+| Model lifecycle | `L2-5-Model-Lifecycle`, `L3-Training-Pipeline`, `L3-Model-Promoter` | [Training and promotion](../components/model-lifecycle.md) |
+
+The overview and complete Kafka topology are reference views. The focused Kafka readiness and scoring illustrations in [presentation/](presentation/) cover the runtime paths in `L2-2-Feature-Pipeline` and `L2-3-Scoring`. Numbered arrows describe runtime order. C2/C3 dependency arrows identify callers and dependencies.
+
 ## View, validate, export
 
 Run from the repository root. Structurizr and PlantUML images are pinned by digest in the export script.

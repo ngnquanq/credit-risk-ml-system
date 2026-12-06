@@ -1,0 +1,74 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net">
+  <diagram id="D5-Warehouse-Bootstrap" name="D5-Warehouse-Bootstrap">
+    <mxGraphModel page="1" pageWidth="2815" pageHeight="1048">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="ent0001" value="Credit Risk Decisioning Platform&#10;[Software System]" style="rounded=1;fillColor=none;strokeColor=#8da2bc;dashed=1;verticalAlign=top;spacingTop=5;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="592.94" y="208.105" width="2208.1" height="544" />
+        </mxCell>
+        <mxCell id="ent0002" value="4 Warehouse (ns: data-services)" style="rounded=1;fillColor=none;strokeColor=#8da2bc;dashed=1;verticalAlign=top;spacingTop=5;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="616.94" y="274.105" width="1052.1" height="454" />
+        </mxCell>
+        <mxCell id="ent0008" value="7 Model lifecycle (ns: model-registry, training-data, kubeflow, ray)" style="rounded=1;fillColor=none;strokeColor=#8da2bc;dashed=1;verticalAlign=top;spacingTop=5;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1857.04" y="540.105" width="920" height="188" />
+        </mxCell>
+        <mxCell id="ent0003" value="Bureau store (simulated credit&#10;bureau)&#10;[Container: ClickHouse]&#10;&#10;Bureau data" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;fillColor=#e8f5ed;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1251.39" y="320.565" width="401.648" height="143.078" />
+        </mxCell>
+        <mxCell id="ent0004" value="Raw internal history&#10;[Container: ClickHouse]&#10;&#10;Raw internal history" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;fillColor=#e8f5ed;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1316.17" y="470.375" width="272.087" height="117.469" />
+        </mxCell>
+        <mxCell id="ent0005" value="Feature marts&#10;[Container: ClickHouse]&#10;&#10;Feature tables" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;fillColor=#e8f5ed;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1353.9" y="594.375" width="196.634" height="117.469" />
+        </mxCell>
+        <mxCell id="ent0006" value="Warehouse loader&#10;[Container: K8s Jobs]&#10;&#10;Loads source files" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="705.63" y="344.875" width="246.016" height="108.469" />
+        </mxCell>
+        <mxCell id="ent0007" value="Feature mart transformations&#10;[Container: dbt]&#10;&#10;Builds the feature tables" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="632.94" y="483.875" width="391.4" height="108.469" />
+        </mxCell>
+        <mxCell id="ent0009" value="Training snapshot store&#10;[Container: MinIO]&#10;&#10;Holds training snapshots" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="2151.33" y="607.296" width="320.409" height="105.331" />
+        </mxCell>
+        <mxCell id="ent0010" value="Platform engineer&#10;[Person]&#10;&#10;Deploys and operates the platform" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;fillColor=#e7edf7;arcSize=35;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="7" y="632.938" width="369.941" height="108.469" />
+        </mxCell>
+        <mxCell id="ent0011" value="Home Credit Default Risk dataset&#10;[Software System]&#10;&#10;Stands in for bureau and history data" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1234.34" y="83.875" width="435.744" height="108.469" />
+        </mxCell>
+        <mxCell id="lnk12" value="1: make k8s-load-dwh&#10;[kubectl]" edge="1" parent="1" source="ent0010" target="ent0006" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk13" value="2: Read CSVs from&#10;/mnt/data&#10;[File]" edge="1" parent="1" source="ent0006" target="ent0011" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk14" value="3: CREATE + INSERT&#10;internal tables&#10;[clickhouse-client native]" edge="1" parent="1" source="ent0006" target="ent0004" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk15" value="4: CREATE + INSERT&#10;bureau&#10;[clickhouse-client native]" edge="1" parent="1" source="ent0006" target="ent0003" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk16" value="5: Staging views&#10;[dbt-clickhouse]" edge="1" parent="1" source="ent0007" target="ent0004" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk17" value="6: Bureau source for&#10;mart_bureau_features&#10;[dbt-clickhouse]" edge="1" parent="1" source="ent0007" target="ent0003" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk18" value="7: CREATE TABLE&#10;mart_*&#10;[dbt-clickhouse]" edge="1" parent="1" source="ent0007" target="ent0005" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk19" value="8: make&#10;k8s-export-training-snapshot&#10;[kubectl exec]" edge="1" parent="1" source="ent0010" target="ent0005" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk20" value="9: INSERT INTO&#10;FUNCTION s3&#10;[ClickHouse s3 table]" edge="1" parent="1" source="ent0005" target="ent0009" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="view-key" value="Legend  •  Container, Database  |  Container, Database, Risk  |  Container, Job  |  Container, Storage  |  Person  |  Software System, External  |  Arrow: labeled dependency or numbered runtime interaction" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;align=left;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="12" y="790" width="2791" height="52" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

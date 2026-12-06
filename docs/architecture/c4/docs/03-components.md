@@ -4,7 +4,7 @@ Component views exist only for containers whose behaviour is custom code. Produc
 
 ## 3.1 Loan Application API
 
-![L3 API](images/L3-API.svg)
+[Full Structurizr view · L3 API](images/L3-API.svg)
 
 Clean Architecture: `entrypoints` → `workflows` → `domain` ports ← `infrastructure` adapters.
 
@@ -22,7 +22,7 @@ Clean Architecture: `entrypoints` → `workflows` → `domain` ports ← `infras
 
 ## 3.2 Stream processing cluster (PyFlink)
 
-![L3 Flink](images/L3-Flink.svg)
+[Full Structurizr view · L3 Flink](images/L3-Flink.svg)
 
 | Job | Source | Sink | Key behaviour |
 |---|---|---|---|
@@ -33,8 +33,8 @@ The lab has no durable checkpoints. Resubmitted jobs start at the configured Kaf
 
 ## 3.3 External bureau service and DWH features service
 
-![L3 bureau](images/L3-Bureau-Service.svg)
-![L3 DWH](images/L3-DWH-Service.svg)
+[Full Structurizr view · L3 bureau](images/L3-Bureau-Service.svg)
+[Full Structurizr view · L3 DWH](images/L3-DWH-Service.svg)
 
 Both services consume Debezium inserts and snapshots, fetch features from
 ClickHouse and publish the output to Kafka. They disable auto-commit and
@@ -74,6 +74,6 @@ See the [lineage handoff](../../../03-handoff/E7-model-lineage.md).
 
 ## 3.7 dbt project
 
-![L3 dbt](images/L3-dbt.svg)
+[Full Structurizr view · L3 dbt](images/L3-dbt.svg)
 
 Staging models are views, mart models are tables. All marts are customer grain (`GROUP BY SK_ID_CURR`), which is what lets the DWH service take row 0 of each mart.

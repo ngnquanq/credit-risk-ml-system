@@ -54,15 +54,15 @@ sequenceDiagram
 
 Container view [`T-E11-Identity-Access`](../architecture/c4/docs/images/T-E11-Identity-Access.svg):
 
-![T-E11-Identity-Access](../architecture/c4/docs/images/T-E11-Identity-Access.svg)
+[Full Structurizr view · T-E11-Identity-Access](../architecture/c4/docs/images/T-E11-Identity-Access.svg)
 
 Component view [`T-E11-API-Authz`](../architecture/c4/docs/images/T-E11-API-Authz.svg):
 
-![T-E11-API-Authz](../architecture/c4/docs/images/T-E11-API-Authz.svg)
+[Full Structurizr view · T-E11-API-Authz](../architecture/c4/docs/images/T-E11-API-Authz.svg)
 
 Flow [`T-D11-Staff-Submit`](../architecture/c4/docs/images/T-D11-Staff-Submit.svg):
 
-![T-D11-Staff-Submit](../architecture/c4/docs/images/T-D11-Staff-Submit.svg)
+[Full Structurizr view · T-D11-Staff-Submit](../architecture/c4/docs/images/T-D11-Staff-Submit.svg)
 
 ### 4.2 Module interface (UML)
 

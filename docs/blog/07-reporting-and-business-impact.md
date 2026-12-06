@@ -13,6 +13,6 @@ PostgreSQL is the system of record for application status and decisions. Airflow
 
 Include the denominator, time window and publication freshness. If a rate moves while an upstream mart is stale, check publication first. When a challenger only runs in shadow, paired scores estimate who would move across a cutoff. Realized delinquency needs observed repayment data, comparable time on book and a design that accounts for which applications were actually funded.
 
-Lab fixtures support checking panel behavior. The release evidence tracks the remaining work for dashboard coverage and measured business impact.
+Synthetic fixtures illustrate dashboard behavior. Portfolio impact still requires mature repayment outcomes, and panel-by-panel acceptance remains open.
 
 [Airflow DAGs](../../services/warehouse-orchestration/dags) · [dbt marts](../../ml_data_mart/models) · [Superset dashboards](../../platform/analytics/superset) · [Business outcomes](../01-business/business-outcomes.md)

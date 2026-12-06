@@ -1,0 +1,47 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net">
+  <diagram id="L3-Training-Pipeline" name="L3-Training-Pipeline">
+    <mxGraphModel page="1" pageWidth="1928" pageHeight="771">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="ent0001" value="Credit Risk Decisioning Platform&#10;[Software System]" style="rounded=1;fillColor=none;strokeColor=#8da2bc;dashed=1;verticalAlign=top;spacingTop=5;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="7" y="84.092" width="1907.37" height="406" />
+        </mxCell>
+        <mxCell id="ent0002" value="Training pipeline&#10;[Container: Kubeflow Pipelines]" style="rounded=1;fillColor=none;strokeColor=#8da2bc;dashed=1;verticalAlign=top;spacingTop=5;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="31" y="284.092" width="1264.75" height="182" />
+        </mxCell>
+        <mxCell id="ent0006" value="Experiment tracking and model&#10;registry&#10;[Container: MLflow]&#10;&#10;Tracks experiments, registers models" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1487.75" y="329.052" width="410.618" height="134.078" />
+        </mxCell>
+        <mxCell id="ent0007" value="Training snapshot store&#10;[Container: MinIO]&#10;&#10;Holds training snapshots" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="531.23" y="163.283" width="320.409" height="105.331" />
+        </mxCell>
+        <mxCell id="ent0003" value="fetch_minio_snapshot&#10;[Component: KFP component]&#10;&#10;Fetches the snapshot" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="47" y="341.862" width="288.232" height="108.469" />
+        </mxCell>
+        <mxCell id="ent0004" value="ray_tune_hyperparams&#10;[Component: KFP component]&#10;&#10;Tunes hyperparameters" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="545.12" y="341.862" width="302.627" height="108.469" />
+        </mxCell>
+        <mxCell id="ent0005" value="train_and_register&#10;[Component: KFP component]&#10;&#10;Trains and registers" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1033.64" y="341.862" width="246.112" height="108.469" />
+        </mxCell>
+        <mxCell id="lnk8" value="Downloads snapshot&#10;CSV&#10;[S3 API]" edge="1" parent="1" source="ent0003" target="ent0007" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk9" value="Dataset artifact&#10;[In-process call]" edge="1" parent="1" source="ent0003" target="ent0004" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk10" value="best_params_json&#10;[In-process call]" edge="1" parent="1" source="ent0004" target="ent0005" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="lnk11" value="Logs run, registers,&#10;transitions stage&#10;[MLflow REST]" edge="1" parent="1" source="ent0005" target="ent0006" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="view-key" value="Legend  •  Component  |  Component, Risk  |  Container  |  Container, Storage  |  Arrow: labeled dependency or numbered runtime interaction" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;align=left;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="12" y="528" width="1904" height="52" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

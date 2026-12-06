@@ -8,6 +8,6 @@ Training registers artifacts and metrics in MLflow. The promoter assembles the s
 
 Use golden records to compare the exported model with the served version. Independently test online feature coverage since a matching prediction on prepared inputs says little about the availability of those inputs during a real application. In the lab, both routed versions scored 25 golden rows in live Triton. Both also scored one live Feast profile with 9 of 23 inputs populated.
 
-A candidate can serve correctly and still fail the quality gate. The stored challenger AUC of 0.68547 is below the 0.72 promotion floor. A defensible promotion assessment still requires comparable performance and fairness on an independent shared holdout, plus signed approval and rollback evidence.
+The stored challenger area under the ROC curve (ROC AUC) was 0.68547. The promotion floor is 0.72. A defensible promotion assessment still requires comparable performance and fairness on an independent shared holdout, plus signed approval and rollback evidence.
 
 [Training implementation](../../services/model-lifecycle/training) · [Promoter](../../services/model-lifecycle/promoter) · [Serving architecture](../architecture/model-serving.md) · [Release evidence](../03-handoff/current-state.md)

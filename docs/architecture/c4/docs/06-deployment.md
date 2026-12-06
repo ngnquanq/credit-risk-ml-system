@@ -1,10 +1,10 @@
 # 6. Deployment
 
-![Deployment, all namespaces](images/Deploy-Minikube-All.svg)
+[Full Structurizr view · Deployment, all namespaces](images/Deploy-Minikube-All.svg)
 
 A real-time-only cut (`Deploy-Minikube-RealTime`) leaves out training, observability and tooling:
 
-![Deployment, real-time path](images/Deploy-Minikube-RealTime.svg)
+[Full Structurizr view · Deployment, real-time path](images/Deploy-Minikube-RealTime.svg)
 
 ## 6.1 Environment
 

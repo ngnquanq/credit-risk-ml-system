@@ -2,7 +2,7 @@
 
 ## 2.1 System context (L1)
 
-![L1 context](images/L1-Context.svg)
+[Full Structurizr view · L1 context](images/L1-Context.svg)
 
 | Actor / system | Interaction | Notes |
 |---|---|---|
@@ -15,7 +15,7 @@
 
 ## 2.2 Containers (L2)
 
-![L2 all containers](images/L2-All.svg)
+[Full Structurizr view · L2 all containers](images/L2-All.svg)
 
 The overview shows only the main containers. Open each plane for the rest:
 

@@ -57,7 +57,7 @@ sequenceDiagram
 
 Container view [`T-E5-Decision-Delivery`](../architecture/c4/docs/images/T-E5-Decision-Delivery.svg). New pieces are dashed green.
 
-![T-E5-Decision-Delivery](../architecture/c4/docs/images/T-E5-Decision-Delivery.svg)
+[Full Structurizr view · T-E5-Decision-Delivery](../architecture/c4/docs/images/T-E5-Decision-Delivery.svg)
 
 Component view inside the scoring service, [`T-E5-Scoring-Policy`](../architecture/c4/docs/images/T-E5-Scoring-Policy.svg), and the numbered flow [`T-E5-Decision-Flow`](../architecture/c4/docs/images/T-E5-Decision-Flow.svg).
 

@@ -79,7 +79,7 @@ sequenceDiagram
 
 Component view [`T-E3-Readiness`](../architecture/c4/docs/images/T-E3-Readiness.svg). The new readiness coordinator is dashed green.
 
-![T-E3-Readiness](../architecture/c4/docs/images/T-E3-Readiness.svg)
+[Full Structurizr view · T-E3-Readiness](../architecture/c4/docs/images/T-E3-Readiness.svg)
 
 ### 4.2 Module interface (UML)
 
