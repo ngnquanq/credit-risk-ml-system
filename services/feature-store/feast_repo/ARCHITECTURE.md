@@ -56,7 +56,7 @@ Raw Credit Data → Kafka Topics → Feast Stream Processor → Redis → BentoM
 #### `feature_services.py`
 - **What it does**: Bundles all features into `realtime_scoring_v1` service
 - **Purpose**: Provides a single interface for the ML model to request all needed features
-- **Usage**: Referenced in BentoML service configuration
+- **Usage**: Scoring requests feature references directly from the live registry. `realtime_scoring_v1` is registered but is not retrieved by name.
 
 #### `repository.py` ⭐ **ORCHESTRATOR**
 - **What it does**: Central command center that applies all definitions to Feast

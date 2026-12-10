@@ -60,7 +60,7 @@ export default async function DecisionTrace({ searchParams }: { searchParams: Pr
             ) : <p className="muted">No application status found.</p>}
           </Card>
           <Card title="Integrity">
-            <p className={styles.integrity}>Hash-chain verification unavailable</p>
+            <p className={styles.integrity}>The audit-verify job checks the hash chain daily. This page does not show its result.</p>
             <p className="muted">Latest event in this trace: {trace.integrity.lastTraceEventId ?? "—"}</p>
           </Card>
         </div>

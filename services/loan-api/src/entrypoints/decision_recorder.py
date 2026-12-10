@@ -15,6 +15,7 @@ A model score for an application already in manual_review is attached for the re
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import os
@@ -29,6 +30,7 @@ from opentelemetry import trace
 from opentelemetry.propagate import extract
 from observability.tracing import join_application_trace
 
+from decisions.audit_hook import make_audit_hook
 from decisions.dlq import dlq_headers
 from decisions.recorder import DecisionRecorder
 from decisions.status_log import PostgresStatusLogWriter
@@ -52,6 +54,23 @@ def _connect():
         user=os.environ["OPS_DB_USER"],
         password=os.environ["OPS_DB_PASSWORD"],
     )
+
+
+def _audit(status_log: PostgresStatusLogWriter):
+    """Audit hook when APP_AUDIT_DATABASE_URL is set (Secret audit-secrets); otherwise None and decisions are only logged."""
+    url = os.getenv("APP_AUDIT_DATABASE_URL")
+    if not url:
+        logger.warning("APP_AUDIT_DATABASE_URL is not set: automated decisions are logged, not written to the audit log")
+        return None
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from audit.writer import PostgresAuditWriter
+    from core.dbtls import connect_args
+
+    engine = create_async_engine(url, pool_size=1, max_overflow=0, pool_pre_ping=True,
+                                 connect_args=connect_args(os.getenv("OPS_DB_SSLMODE", "disable"), os.getenv("OPS_DB_SSLROOTCERT")))
+    # One loop for the process: the pooled asyncpg connection belongs to the loop that opened it.
+    return make_audit_hook(PostgresAuditWriter(engine), status_log.public_id, asyncio.Runner().run)
 
 
 def _header(msg, name: str) -> str | None:
@@ -123,6 +142,22 @@ def dispatch(recorder: DecisionRecorder, msg) -> str:
     return result.value
 
 
+def _send_malformed_to_dlq(producer, msg, exc) -> None:
+    delivery_errors = []
+
+    def on_delivery(err, _message):
+        if err is not None:
+            delivery_errors.append(err)
+
+    producer.produce(
+        RECORDER_DLQ_TOPIC, key=msg.key(), value=msg.value(),
+        headers=dlq_headers(msg, exc, GROUP_ID), callback=on_delivery,
+    )
+    outstanding = producer.flush(5)
+    if outstanding > 0 or delivery_errors:
+        raise RuntimeError(f"Failed to deliver malformed event to {RECORDER_DLQ_TOPIC}")
+
+
 def main() -> None:
     setup_logging("decision-recorder")
     tracer = setup_tracing("decision-recorder")
@@ -136,7 +171,8 @@ def main() -> None:
         **security,
     })
     producer = Producer({"bootstrap.servers": bootstrap, "acks": "all", **security})
-    recorder = DecisionRecorder(PostgresStatusLogWriter(_connect))
+    status_log = PostgresStatusLogWriter(_connect)
+    recorder = DecisionRecorder(status_log, audit=_audit(status_log))
     start_http_server(METRICS_PORT)
     consumer.subscribe([SCORING_TOPIC, TIMEOUT_TOPIC, SCORING_DLQ_TOPIC])
 
@@ -175,12 +211,9 @@ def main() -> None:
                 except (ValueError, KeyError, json.JSONDecodeError) as exc:
                     # Poison message: park it and move on.
                     span.set_status(trace.Status(trace.StatusCode.ERROR, "malformed event"))
-                    producer.produce(
-                        RECORDER_DLQ_TOPIC, key=msg.key(), value=msg.value(), headers=dlq_headers(msg, exc, GROUP_ID)
-                    )
-                    producer.flush(5)
+                    _send_malformed_to_dlq(producer, msg, exc)
                     logger.warning(f"Malformed event sent to {RECORDER_DLQ_TOPIC}: {exc}")
-                # Database errors propagate: the offset is not committed and the pod restarts.
+                # Database and audit errors propagate: the offset is not committed and the pod restarts.
                 consumer.commit(message=msg, asynchronous=False)
     finally:
         consumer.close()

@@ -146,7 +146,7 @@ The decision recorder also handles `hc.feature_timeout`. See the
 sequenceDiagram
     autonumber
     actor A as Applicant
-    participant UI as Streamlit UI (pod)
+    participant UI as Next.js applicant portal (Keycloak sign-in)
     participant API as Loan Application API
     participant S3 as MinIO loan-documents
 

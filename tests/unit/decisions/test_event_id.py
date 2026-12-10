@@ -1,6 +1,7 @@
 """Decision recorder event ids: stable per Kafka record, distinct across recreated topics and sources."""
 
 import json
+import pytest
 
 from decisions.recorder import DecisionRecorder
 from decisions.status_log import InMemoryStatusLogWriter
@@ -74,3 +75,29 @@ def test_fallback_is_stable_per_position():
     a = entry.record_event_id(Msg("t", {}, partition=2, offset=9), "p:2:9")
     assert a == entry.record_event_id(Msg("t", {}, partition=2, offset=9), "p:2:9")
     assert a != entry.record_event_id(Msg("t", {}, partition=2, offset=10), "p:2:10")
+
+
+class DlqMsg(Msg):
+    def key(self):
+        return b"key"
+
+
+class DlqProducer:
+    def __init__(self, remaining=0, delivery_error=None):
+        self.remaining = remaining
+        self.delivery_error = delivery_error
+
+    def produce(self, *args, callback=None, **kwargs):
+        self.callback = callback
+
+    def flush(self, timeout):
+        if self.delivery_error is not None:
+            self.callback(self.delivery_error, None)
+        return self.remaining
+
+
+@pytest.mark.parametrize("producer", [DlqProducer(remaining=1), DlqProducer(delivery_error=RuntimeError("delivery failed"))])
+def test_malformed_event_dlq_failure_raises_before_offset_can_be_committed(producer):
+    msg = DlqMsg(entry.SCORING_TOPIC, "not-json")
+    with pytest.raises(RuntimeError, match="Failed to deliver"):
+        entry._send_malformed_to_dlq(producer, msg, ValueError("malformed"))

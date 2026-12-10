@@ -42,7 +42,7 @@ Two separate Keycloak realms. A person is in exactly one.
 | Account creation | An administrator only (self-registration is off) | The person registers and must verify their email |
 | Second factor | Required: TOTP setup is a default required action, and tokens must carry `acr = mfa` | Not required |
 | Password policy | At least 12 characters, not the username, not one of the last 5 | At least 10 characters, not the username or email |
-| Roles in the token | `loan_officer`, `underwriter`, `risk_manager`, `auditor`, `admin` | `applicant` |
+| Roles in the token | `loan_officer`, `underwriter`, `senior_underwriter`, `risk_manager`, `auditor`, `admin` | `applicant` |
 | Extra claim | `branch_id` (a loan officer sees only their branch) | none |
 | Brute-force protection | On | On |
 | Portal client | `staff-portal` (confidential, authorization code + PKCE S256) | `applicant-portal` (same) |

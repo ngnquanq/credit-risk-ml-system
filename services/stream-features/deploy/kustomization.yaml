@@ -14,6 +14,7 @@ components:
 replacements:
   - source: {kind: ConfigMap, name: shared-topics, fieldPath: data.TOPIC_APPLICATION_CHANGES}
     targets: [{select: {kind: ConfigMap, name: flink-config}, fieldPaths: [data.CDC_SOURCE_TOPIC]}]
+  # Reserved topic; no job writes to it.
   - source: {kind: ConfigMap, name: shared-topics, fieldPath: data.TOPIC_APPLICATION_PII}
     targets: [{select: {kind: ConfigMap, name: flink-config}, fieldPaths: [data.SINK_TOPIC_PII]}]
   - source: {kind: ConfigMap, name: shared-topics, fieldPath: data.TOPIC_APPLICATION_FEATURES}

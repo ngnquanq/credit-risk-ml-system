@@ -1,0 +1,42 @@
+# TLS certificates of the portal hosts, issued by the internal CA (ADR-0022), same shape as identity/03-certificate.yaml.
+# dnsNames is filled by kustomize from public-hosts, so apply through a kustomization, never with kubectl -f.
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: apply-tls
+spec:
+  secretName: apply-tls
+  duration: 2160h      # 90 days
+  renewBefore: 720h    # 30 days
+  dnsNames:
+    - replaced-by-kustomize-from-APPLY_HOST
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  usages: [digital signature, server auth]
+  issuerRef:
+    name: crs-internal-ca
+    kind: ClusterIssuer
+    group: cert-manager.io
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: staff-tls
+spec:
+  secretName: staff-tls
+  duration: 2160h      # 90 days
+  renewBefore: 720h    # 30 days
+  dnsNames:
+    - replaced-by-kustomize-from-STAFF_HOST
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  usages: [digital signature, server auth]
+  issuerRef:
+    name: crs-internal-ca
+    kind: ClusterIssuer
+    group: cert-manager.io

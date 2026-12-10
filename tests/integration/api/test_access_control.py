@@ -330,6 +330,33 @@ async def test_lookup_takes_the_citizen_id_in_the_body_with_a_purpose(api_client
     assert "079088000555" not in str(audit.events)
 
 
+async def test_customer_lookup_denies_before_repository_or_database_reads(
+    api_client, act_as, test_app, audit, db_session, monkeypatch
+):
+    from identity.repository import IdentityRepository
+
+    async def unexpected_lookup(*args, **kwargs):
+        raise AssertionError("identity repository was read before authorization")
+
+    async def unexpected_execute(*args, **kwargs):
+        raise AssertionError("database was read before authorization")
+
+    monkeypatch.setattr(IdentityRepository, "customer_ref_for", unexpected_lookup)
+    monkeypatch.setattr(db_session, "execute", unexpected_execute)
+    act_as("aud-lookup", "staff", {"auditor"})
+
+    response = await api_client.post(
+        "/api/v1/customers:lookup",
+        json={"citizen_id": "079 088 000 555", "purpose": "co_applicant"},
+    )
+
+    assert response.status_code == 403
+    denials = [event for event in audit.events if event["action"] == "lookup_customer"
+               and event["outcome"] == "denied"]
+    assert len(denials) == 1
+    assert denials[0]["resource_id"] == "unknown"
+
+
 @pytest.mark.parametrize("failure", ["hang", "down"])
 async def test_profile_degrades_fast_when_the_warehouse_is_slow_or_down(test_app, api_client, act_as, apps, failure,
                                                                         monkeypatch):

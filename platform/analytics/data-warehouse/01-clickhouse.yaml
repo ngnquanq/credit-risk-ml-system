@@ -112,15 +112,6 @@ data:
                 </networks>
                 <quota>default</quota>
             </default>
-            <api>
-                <password>api</password>
-                <profile>default</profile>
-                <networks>
-                    <ip>10.0.0.0/8</ip>
-                    <ip>127.0.0.1/32</ip>
-                </networks>
-                <quota>default</quota>
-            </api>
         </users>
 
         <quotas>

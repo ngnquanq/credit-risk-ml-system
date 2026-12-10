@@ -37,6 +37,9 @@ spec:
             - name: DBT_CLICKHOUSE_HOST
               valueFrom:
                 configMapKeyRef: {name: shared-endpoints, key: CLICKHOUSE_HOST}
+            # profiles.yml requires both. Same account as the feature consumers until the named-user migration.
+            - {name: CLICKHOUSE_USER, value: default}
+            - {name: CLICKHOUSE_PASSWORD, value: ""}
           resources:
             requests:
               memory: 256Mi

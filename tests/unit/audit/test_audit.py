@@ -53,3 +53,10 @@ async def test_roles_are_recorded_in_a_stable_order():
         AuditEvent("x", "staff", ("underwriter", "auditor"), "read_audit", "audit", "-", "allowed")
     )
     assert writer.events[0]["actor_roles"] == ["auditor", "underwriter"]
+
+
+def test_identifiers_are_masked_in_free_text_before_they_reach_the_append_only_log():
+    clean = sanitize("review_decision", {"reason": "Called 0912 345 678, CCCD 001203004567, mail a.b@example.com; 2 payslips",
+                                         "event_id": "ev:123456789012"})
+    assert clean["reason"] == "Called [redacted], CCCD [redacted], mail [redacted]; 2 payslips"
+    assert clean["event_id"] == "ev:123456789012"

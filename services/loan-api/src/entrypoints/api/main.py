@@ -989,6 +989,10 @@ async def lookup_customer(
     identities: IdentityRepository = Depends(get_identity_repository),
 ):
     """Exact citizen-ID lookup with a stated purpose; counts and statuses only (ADR-0013)."""
+    preflight_resource = Resource(type="customer", id="unknown", purpose=body.purpose)
+    if not authorize(principal, Action.LOOKUP_CUSTOMER, preflight_resource).allowed:
+        await require_action(principal, Action.LOOKUP_CUSTOMER, preflight_resource, audit,
+                             {"purpose": body.purpose})
     customer_ref = await identities.customer_ref_for(body.citizen_id)
     rows = (await db.execute(
         select(DbLoanApplication).where(DbLoanApplication.sk_id_curr == customer_ref)

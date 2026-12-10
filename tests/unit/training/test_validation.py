@@ -54,7 +54,7 @@ def test_psi_identical_is_zero_and_matches_a_hand_computed_case():
 
 
 @pytest.mark.parametrize("value,expected", [(0.05, "stable"), (0.0999, "stable"), (0.10, "investigate"),
-                                            (0.25, "investigate"), (0.2501, "shift")])
+                                            (0.25, "shift"), (0.2501, "shift")])
 def test_psi_status_thresholds(value, expected):
     assert stability.status(value) == expected
 

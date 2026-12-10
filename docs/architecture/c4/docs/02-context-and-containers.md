@@ -6,7 +6,7 @@
 
 | Actor / system | Interaction | Notes |
 |---|---|---|
-| Loan applicant / loan officer | Uses the Streamlit UI through the ingress | Gets `status: SUBMITTED` back and nothing more. No path returns the decision (see F-04). |
+| Loan applicant / loan officer | Uses the Next.js applicant portal or staff portal through the ingress; signs in with Keycloak and the portal calls the Loan API | The decision recorder stores the decision, and `GET /api/v1/applications/{id}/decision` returns it. |
 | Data scientist | Notebooks, `train_register.py`, Kubeflow runs, MLflow promotion | Promoting a version to `Production` is the only deployment action a human takes. |
 | Platform engineer | `make k8s-*`, port-forwards, Kafka UI, Grafana, Kibana, load tests | |
 | Home Credit Default Risk dataset | CSVs mounted into Minikube and read by notebooks | Stands in for **both** the lender's internal history and the external credit bureau. The applicant's `sk_id_curr` must match a Kaggle `SK_ID_CURR` for any history or bureau feature to exist. |
@@ -38,7 +38,7 @@ Namespaces and workload kinds are from `platform/**/k8s`. "Owns" means the conta
 | Container | Technology | Workload | Owns | Code / config |
 |---|---|---|---|---|
 | Ingress controller | ingress-nginx (Minikube addon) | addon | routes `/` and `/api/*` | `platform/core/k8s/06-ingress.yaml`, `08-frontend-ingress.yaml` |
-| Loan application UI | Streamlit :8501 | Deployment `frontend-service` ×1 | n/a | `application/frontend/` |
+| Applicant and staff portals | Next.js | Deployments `applicant-portal` and `staff-portal` | n/a | `portals/apps/applicant-portal/`, `portals/apps/staff-portal/` |
 | Loan Application API | FastAPI, SQLAlchemy async, asyncpg :8000 | Deployment `api-service` ×2 | rows in `loan_applications` | `services/loan-api/src/entrypoints/api/`, `workflows/`, `domain/`, `infrastructure/` |
 
 ### Operational data (ns `data-services`)

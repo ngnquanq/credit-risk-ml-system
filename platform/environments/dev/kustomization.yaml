@@ -29,6 +29,14 @@ patches:
     patch: |-
       - {op: replace, path: /data/APP_REVIEW_LEASES_ENABLED, value: "true"}
 replacements:
+  - source: {kind: ConfigMap, name: public-hosts, namespace: portals, fieldPath: data.APPLY_HOST}
+    targets:
+      - {select: {kind: Ingress, name: applicant-portal}, fieldPaths: [spec.rules.0.host, spec.tls.0.hosts.0]}
+      - {select: {kind: Certificate, name: apply-tls}, fieldPaths: [spec.dnsNames.0]}
+  - source: {kind: ConfigMap, name: public-hosts, namespace: portals, fieldPath: data.STAFF_HOST}
+    targets:
+      - {select: {kind: Ingress, name: staff-portal}, fieldPaths: [spec.rules.0.host, spec.tls.0.hosts.0]}
+      - {select: {kind: Certificate, name: staff-tls}, fieldPaths: [spec.dnsNames.0]}
   - source: {kind: ConfigMap, name: public-hosts, namespace: identity, fieldPath: data.AUTH_HOST}
     targets:
       - select: {kind: Ingress, name: keycloak}

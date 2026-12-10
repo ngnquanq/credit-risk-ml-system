@@ -7,7 +7,7 @@ ALLOWED_STARTUP_MODES = ("earliest-offset", "latest-offset", "group-offsets")
 
 def scan_startup_mode() -> str:
     # Exists so a job resubmitted without checkpoints can skip a full CDC replay (latest-offset).
-    # group-offsets (target eks-oss, with checkpoints on S3) resumes from the consumer group's committed offsets.
+    # group-offsets (target eks-oss, with checkpoints in in-cluster MinIO) resumes from the consumer group's committed offsets.
     mode = os.getenv("FLINK_SCAN_STARTUP_MODE") or "earliest-offset"
     if mode not in ALLOWED_STARTUP_MODES:
         raise ValueError(

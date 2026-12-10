@@ -211,8 +211,10 @@ def test_scoring_prod_patch_removes_exactly_the_key_pair_entries():
     env = list(base["spec"]["template"]["spec"]["containers"][0]["env"])
     overlay = yaml.safe_load((TARGET / "scoring/prod-base/kustomization.yaml").read_text())
     operations = yaml.safe_load(overlay["patches"][0]["patch"])
-    removed = [env.pop(int(op["path"].rsplit("/", 1)[1]))["name"] for op in operations]
+    removed = [env.pop(int(op["path"].rsplit("/", 1)[1]))["name"] for op in operations if op["op"] == "remove"]
     assert removed == ["AWS_SECRET_ACCESS_KEY", "AWS_ACCESS_KEY_ID", "SCORING_BUNDLE_SECRET_ACCESS_KEY", "SCORING_BUNDLE_ACCESS_KEY_ID"]
+    # Prod fails closed on an unsigned credit policy.
+    assert [op["value"] for op in operations if op["op"] == "add"] == [{"name": "SCORING_ENVIRONMENT", "value": "prod"}]
 
 
 def test_flink_target_repeats_the_base_properties_and_sets_group_offsets(rendered):

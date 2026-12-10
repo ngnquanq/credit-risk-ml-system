@@ -26,6 +26,10 @@ def test_base_ingress_hosts_match_the_defaults():
     hosts = {**_ingress_hosts("portals/deploy/portals.yaml"), **_ingress_hosts("platform/foundation/identity/02-keycloak.yaml")}
     assert hosts == {"applicant-portal": HOSTS["APPLY_HOST"], "staff-portal": HOSTS["STAFF_HOST"], "keycloak": HOSTS["AUTH_HOST"]}
 
+    portals = [d for d in _docs("portals/deploy/portals.yaml") if d.get("kind") == "Ingress"]
+    for ingress, key, secret in zip(portals, ("APPLY_HOST", "STAFF_HOST"), ("apply-tls", "staff-tls")):
+        assert ingress["spec"]["tls"] == [{"hosts": [f"replaced-by-kustomize-from-{key}"], "secretName": secret}]
+
 
 def test_pod_specs_do_not_write_a_public_host_out():
     for path in PODS:

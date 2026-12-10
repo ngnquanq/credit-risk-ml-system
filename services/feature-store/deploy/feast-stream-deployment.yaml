@@ -41,10 +41,6 @@ spec:
           # Add working directory to Python path for feast_repo imports
           export PYTHONPATH=/work:$PYTHONPATH
 
-          # Sync feature views to S3 registry on startup
-          echo "Syncing Feast registry to S3..."
-          python repository.py
-
           # Mark pod as healthy
           touch /tmp/healthy
 

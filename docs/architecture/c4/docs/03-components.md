@@ -29,7 +29,7 @@ Clean Architecture: `entrypoints` → `workflows` → `domain` ports ← `infras
 | `cdc_application_etl.py` | `loan_applications_cdc`: `debezium-json`, `schema-include=true`, `ignore-parse-errors=true`, group `flink-cdc-applications`, `earliest-offset` | `application_features`: `upsert-kafka`, key `raw` `sk_id_curr`, value `json` | Drops and recreates both tables on start. `ts = UNIX_TIMESTAMP()`, which is processing time, not event time. |
 | `bureau_aggregation_etl.py` | `external_raw`: `format raw`, group `flink-bureau-aggregation` | `external_features`: `upsert-kafka` | One UDF call per payload returns about 60 features |
 
-The lab has no durable checkpoints. Resubmitted jobs start at the configured Kafka startup mode. The EKS OSS overlay configures S3 checkpoint and savepoint storage.
+The lab has no durable checkpoints. Resubmitted jobs start at the configured Kafka startup mode. The `eks-oss` overlay stores Flink checkpoints and savepoints in in-cluster MinIO; `aws-managed` uses S3. The configured `s3://` URIs are also used by MinIO.
 
 ## 3.3 External bureau service and DWH features service
 

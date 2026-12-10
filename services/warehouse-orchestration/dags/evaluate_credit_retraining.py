@@ -367,8 +367,9 @@ def evaluate_credit_retraining():
             raise AirflowFailException("KFP candidate submission returned an invalid response") from exc
 
     drift = verify_alert_and_drift()
-    policy_review_package(drift)
+    package = policy_review_package(drift)
     model = resolve_model_contract(drift)
+    package >> model
     snapshot = validate_published_snapshot(model)
     start_candidate(retraining_gate(snapshot))
 

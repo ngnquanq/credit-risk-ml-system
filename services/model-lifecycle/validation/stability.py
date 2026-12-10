@@ -8,7 +8,7 @@ arithmetic applied to one input. A bin with a share of exactly 0 would make the 
 for realistic bin counts. Siddiqi does not prescribe a floor; 1e-4 is this project's choice.
 
 Reading (the source states these cut-offs; NotebookLM summary of ch. 12 and 14, quote not independently verified):
-below 0.10 no significant change, 0.10 to 0.25 a small shift to investigate, above 0.25 a significant shift.
+below 0.10 no significant change, 0.10 to below 0.25 a small shift to investigate, 0.25 or above a significant shift.
 """
 
 from __future__ import annotations
@@ -34,9 +34,9 @@ def psi(expected: Sequence[float], actual: Sequence[float], epsilon: float = EPS
 
 
 def status(value: float) -> str:
-    """stable below 0.10, investigate from 0.10 to 0.25 inclusive, shift above 0.25."""
+    """stable below 0.10, investigate from 0.10 to below 0.25, shift at 0.25 or above."""
     if value < STABLE_BELOW:
         return STABLE
-    if value <= SHIFT_ABOVE:
+    if value < SHIFT_ABOVE:
         return INVESTIGATE
     return SHIFT

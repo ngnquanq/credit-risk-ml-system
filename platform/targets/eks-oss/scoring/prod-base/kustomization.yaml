@@ -19,3 +19,13 @@ patches:
         path: /spec/template/spec/containers/0/env/13
       - op: remove
         path: /spec/template/spec/containers/0/env/12
+      # Fail closed: outside dev, scoring refuses to start until the risk owner signs contracts/policy/credit_policy.yaml.
+      # Appended after the index-based removals above.
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: SCORING_ENVIRONMENT, value: prod}
+  - target: {group: flows.knative.dev, version: v1, kind: Sequence, name: scoring-pipeline}
+    patch: |-
+      - op: replace
+        path: /spec/channelTemplate/spec/replicationFactor
+        value: 3

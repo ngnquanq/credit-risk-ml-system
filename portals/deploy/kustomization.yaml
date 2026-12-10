@@ -3,5 +3,15 @@ kind: Kustomization
 namespace: portals
 resources:
   - portals.yaml
+  - certificates.yaml
 components:
   - ../../platform/config/public-hosts
+replacements:
+  - source: {kind: ConfigMap, name: public-hosts, fieldPath: data.APPLY_HOST}
+    targets:
+      - {select: {kind: Ingress, name: applicant-portal}, fieldPaths: [spec.rules.0.host, spec.tls.0.hosts.0]}
+      - {select: {kind: Certificate, name: apply-tls}, fieldPaths: [spec.dnsNames.0]}
+  - source: {kind: ConfigMap, name: public-hosts, fieldPath: data.STAFF_HOST}
+    targets:
+      - {select: {kind: Ingress, name: staff-portal}, fieldPaths: [spec.rules.0.host, spec.tls.0.hosts.0]}
+      - {select: {kind: Certificate, name: staff-tls}, fieldPaths: [spec.dnsNames.0]}

@@ -150,6 +150,9 @@ metadata:
     nginx.ingress.kubernetes.io/limit-burst-multiplier: "4"
 spec:
   ingressClassName: nginx
+  tls:
+    - hosts: [replaced-by-kustomize-from-APPLY_HOST]
+      secretName: apply-tls
   rules:
     - host: apply.credit.local
       http:
@@ -165,6 +168,9 @@ metadata:
     nginx.ingress.kubernetes.io/whitelist-source-range: "10.0.0.0/8,192.168.0.0/16,127.0.0.1/32"
 spec:
   ingressClassName: nginx
+  tls:
+    - hosts: [replaced-by-kustomize-from-STAFF_HOST]
+      secretName: staff-tls
   rules:
     - host: staff.credit.local
       http:

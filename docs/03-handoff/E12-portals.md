@@ -19,7 +19,7 @@
   - Shared package `portals/packages/api-client`, generated from the API's OpenAPI schema, with shared UI primitives.
 - **BFF session.** Sign-in with the authorization code flow + PKCE. Tokens are stored server side, keyed by an opaque session id. The browser holds one cookie: `__Host-session`, `HttpOnly`, `Secure`, `SameSite=Lax`.
   - Refresh happens server side.
-  - Logout revokes the refresh token and clears the session.
+  - Logout destroys the local session and redirects to Keycloak's end-session endpoint with `id_token_hint`; it does not explicitly revoke the refresh token.
 - **Mutation protection.** Server actions or route handlers only. Every mutation checks a CSRF token bound to the session, plus the `Origin` header.
 - **Security headers:** strict CSP (no inline script without a nonce), `frame-ancestors 'none'`, HSTS, `Referrer-Policy: no-referrer`, `Permissions-Policy`.
 - **Screens.**
@@ -130,7 +130,7 @@ sequenceDiagram
     SP-->>U: updated queue
 ```
 
-Applicant status polling: the detail page polls `GET /api/v1/applications/{id}/decision` every 2 s for up to 60 s, then every 15 s. Server-sent events can replace polling later.
+Applicant status: the server-rendered detail page reads the current status when loaded. Applicants can reload the page to check for updates; automatic polling is not implemented.
 
 ## 5. Data contracts
 

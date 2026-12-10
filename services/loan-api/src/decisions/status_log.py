@@ -119,12 +119,24 @@ class PostgresStatusLogWriter:
     )
 
     # created_at and now() are both read in the database's own clock and time zone.
+    _PUBLIC_ID = "SELECT public_id FROM loan_applications WHERE sk_id_curr = %s"
+
     _SECONDS_SINCE_SUBMISSION = (
         "SELECT EXTRACT(EPOCH FROM (LOCALTIMESTAMP - created_at)) FROM loan_applications WHERE sk_id_curr = %s"
     )
 
     def __init__(self, connect):
         self._connect = connect
+
+    def public_id(self, sk_id_curr: str) -> str | None:
+        conn = self._connect()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(self._PUBLIC_ID, (sk_id_curr,))
+                found = cur.fetchone()
+            return str(found[0]) if found and found[0] is not None else None
+        finally:
+            conn.close()
 
     def seconds_since_submission(self, sk_id_curr: str) -> float | None:
         conn = self._connect()
