@@ -1,2 +1,85 @@
 <?xml version='1.0' encoding='utf-8'?>
-<mxfile host="app.diagrams.net"><diagram name="System context · Who uses the platform?" id="c4-context"><mxGraphModel page="1" pageWidth="1000" pageHeight="550"><root><mxCell id="0" /><mxCell id="1" parent="0" /><mxCell id="title" value="System context · Who uses the platform?" style="text;html=1;align=left;verticalAlign=middle;whiteSpace=wrap;fontSize=25;fontColor=#162843;" vertex="1" parent="1"><mxGeometry as="geometry" x="28" y="12" width="940" height="36" /></mxCell><mxCell id="app" value="Applicant · Submit and track" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#edf5ff;strokeColor=#546e8d;fontColor=#10233b;fontSize=13;spacingLeft=24;" vertex="1" parent="1"><mxGeometry as="geometry" x="61" y="80" width="238" height="55" /></mxCell><mxCell id="staff" value="Credit reviewer · Review referred cases" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#edf5ff;strokeColor=#546e8d;fontColor=#10233b;fontSize=13;spacingLeft=24;" vertex="1" parent="1"><mxGeometry as="geometry" x="381" y="80" width="238" height="55" /></mxCell><mxCell id="ops" value="Operator · Deploy and monitor" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#edf5ff;strokeColor=#546e8d;fontColor=#10233b;fontSize=13;spacingLeft=24;" vertex="1" parent="1"><mxGeometry as="geometry" x="701" y="80" width="238" height="55" /></mxCell><mxCell id="platform" value="Credit Risk Platform · Score, record and report" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#edf5ff;strokeColor=#546e8d;fontColor=#10233b;fontSize=13;spacingLeft=24;" vertex="1" parent="1"><mxGeometry as="geometry" x="381" y="225" width="238" height="55" /></mxCell><mxCell id="identity" value="Keycloak · Identity service" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#edf5ff;strokeColor=#546e8d;fontColor=#10233b;fontSize=13;spacingLeft=24;" vertex="1" parent="1"><mxGeometry as="geometry" x="61" y="380" width="238" height="55" /></mxCell><mxCell id="identity-logo" value="" style="shape=image;aspect=fixed;image=data:image/svg+xml,PHN2ZyBmaWxsPSIjNEQ0RDREIiByb2xlPSJpbWciIHZpZXdCb3g9IjAgMCAyNCAyNCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48dGl0bGU+S2V5Y2xvYWs8L3RpdGxlPjxwYXRoIGQ9Im0xOC43NDIgMS4xODItMTIuNDkzLjAwMkM0LjE1NSA0Ljc4NCAyLjA3OSA4LjM5MyAwIDEyLjAwMmMyLjA3MSAzLjYxMiA0LjE2MiA3LjIxNCA2LjI1MiAxMC44MTZsMTIuNDktLjAwNCAzLjA4OS01LjQwNGgyLjE1OHYtLjAwMkgyNEwyMy45OTYgNi41OWgtMi4xNjh6TTguMzI3IDQuNzkyaDIuMDgxbDEuMDQgMS44LTMuMTIgNS40MTMgMy4xMTcgNS40MDMtMS4wMzUgMS44MUg4LjMyN2EyMDQ3LjU2NiAyMDQ3LjU2NiAwIDAgMC00LjE2OC03LjIwNEM1LjU0NyA5LjYwNiA2LjkzNyA3LjIgOC4zMjcgNC43OTJabTYuMjQxIDAgMi4wODYuMDAzYzEuMzkzIDIuNDA1IDIuNzggNC44MTMgNC4xNjYgNy4yMjJsLTQuMTY3IDcuMmgtMi4wOGMtLjM4Mi0uNTYyLTEuMDM4LTEuODA4LTEuMDM4LTEuODA4bDMuMTIzLTUuNDA1LTMuMTI0LTUuNDEzeiIvPjwvc3ZnPg==;" vertex="1" parent="1"><mxGeometry as="geometry" x="69" y="398" width="19" height="19" /></mxCell><mxCell id="data" value="Home Credit · Development dataset" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#edf5ff;strokeColor=#546e8d;fontColor=#10233b;fontSize=13;spacingLeft=24;" vertex="1" parent="1"><mxGeometry as="geometry" x="701" y="380" width="238" height="55" /></mxCell><mxCell id="e0" value="Apply and check status" style="edgeStyle=none;rounded=0;html=1;strokeWidth=2;endArrow=block;strokeColor=#245a89;fontColor=#162843;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;entryX=0.2;entryY=0;exitPerimeter=0;entryPerimeter=0;" edge="1" parent="1" source="app" target="platform"><mxGeometry as="geometry" relative="1"><Array as="points"><mxPoint x="180" y="180" /><mxPoint x="428.6" y="180" /></Array></mxGeometry></mxCell><mxCell id="e1" value="Review case" style="edgeStyle=none;rounded=0;html=1;strokeWidth=2;endArrow=block;strokeColor=#245a89;fontColor=#162843;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" edge="1" parent="1" source="staff" target="platform"><mxGeometry as="geometry" relative="1" /></mxCell><mxCell id="e2" value="Operate" style="edgeStyle=none;rounded=0;html=1;strokeWidth=2;endArrow=block;strokeColor=#245a89;fontColor=#162843;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;entryX=0.8;entryY=0;exitPerimeter=0;entryPerimeter=0;" edge="1" parent="1" source="ops" target="platform"><mxGeometry as="geometry" relative="1"><Array as="points"><mxPoint x="820" y="180" /><mxPoint x="571.4" y="180" /></Array></mxGeometry></mxCell><mxCell id="e3" value="Authenticate" style="edgeStyle=none;rounded=0;html=1;strokeWidth=2;endArrow=block;strokeColor=#245a89;fontColor=#162843;labelBackgroundColor=#ffffff;exitX=0.2;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" edge="1" parent="1" source="platform" target="identity"><mxGeometry as="geometry" relative="1"><Array as="points"><mxPoint x="428.6" y="330" /><mxPoint x="180" y="330" /></Array></mxGeometry></mxCell><mxCell id="e4" value="Use development data" style="edgeStyle=none;rounded=0;html=1;strokeWidth=2;endArrow=block;strokeColor=#245a89;fontColor=#162843;labelBackgroundColor=#ffffff;exitX=0.8;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" edge="1" parent="1" source="platform" target="data"><mxGeometry as="geometry" relative="1"><Array as="points"><mxPoint x="571.4" y="330" /><mxPoint x="820" y="330" /></Array></mxGeometry></mxCell><mxCell id="key" value="LEGEND   Box · participant or workload    Arrow · labeled relationship or numbered step" style="text;html=1;align=left;verticalAlign=middle;whiteSpace=wrap;fontSize=13;fontColor=#162843;" vertex="1" parent="1"><mxGeometry as="geometry" x="28" y="500" width="945" height="27" /></mxCell></root></mxGraphModel></diagram></mxfile>
+<mxfile host="app.diagrams.net">
+  <diagram name="System context · Who uses the platform?" id="c4-context">
+    <mxGraphModel page="1" pageWidth="1180" pageHeight="649">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="System context · Who uses the platform?" style="text;html=1;align=left;verticalAlign=middle;whiteSpace=wrap;fontSize=25;fontColor=#162843;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="33.04" y="14.16" width="940" height="36" />
+        </mxCell>
+        <object id="app" placeholders="1" c4Name="Applicant · Submit and track" c4Type="Person" c4Technology="" c4Description="" label="&lt;font style=&quot;font-size:16px&quot;&gt;&lt;b&gt;%c4Name%&lt;/b&gt;&lt;/font&gt;&lt;div&gt;[%c4Type%]&lt;/div&gt;&lt;div&gt;&lt;font style=&quot;font-size:11px&quot;&gt;%c4Description%&lt;/font&gt;&lt;/div&gt;">
+          <mxCell style="html=1;fontSize=11;dashed=0;whiteSpace=wrap;fillColor=#083F75;strokeColor=#06315C;fontColor=#ffffff;shape=mxgraph.c4.person2;align=center;metaEdit=1;points=[[0.5,0,0],[1,0.5,0],[1,0.75,0],[0.75,1,0],[0.5,1,0],[0.25,1,0],[0,0.75,0],[0,0.5,0]];resizable=0;" vertex="1" parent="1">
+            <mxGeometry as="geometry" x="71.98" y="94.4" width="238" height="55" />
+          </mxCell>
+        </object>
+        <object id="staff" placeholders="1" c4Name="Credit reviewer · Review referred cases" c4Type="Person" c4Technology="" c4Description="" label="&lt;font style=&quot;font-size:16px&quot;&gt;&lt;b&gt;%c4Name%&lt;/b&gt;&lt;/font&gt;&lt;div&gt;[%c4Type%]&lt;/div&gt;&lt;div&gt;&lt;font style=&quot;font-size:11px&quot;&gt;%c4Description%&lt;/font&gt;&lt;/div&gt;">
+          <mxCell style="html=1;fontSize=11;dashed=0;whiteSpace=wrap;fillColor=#083F75;strokeColor=#06315C;fontColor=#ffffff;shape=mxgraph.c4.person2;align=center;metaEdit=1;points=[[0.5,0,0],[1,0.5,0],[1,0.75,0],[0.75,1,0],[0.5,1,0],[0.25,1,0],[0,0.75,0],[0,0.5,0]];resizable=0;" vertex="1" parent="1">
+            <mxGeometry as="geometry" x="449.58" y="94.4" width="238" height="55" />
+          </mxCell>
+        </object>
+        <object id="ops" placeholders="1" c4Name="Operator · Deploy and monitor" c4Type="Person" c4Technology="" c4Description="" label="&lt;font style=&quot;font-size:16px&quot;&gt;&lt;b&gt;%c4Name%&lt;/b&gt;&lt;/font&gt;&lt;div&gt;[%c4Type%]&lt;/div&gt;&lt;div&gt;&lt;font style=&quot;font-size:11px&quot;&gt;%c4Description%&lt;/font&gt;&lt;/div&gt;">
+          <mxCell style="html=1;fontSize=11;dashed=0;whiteSpace=wrap;fillColor=#083F75;strokeColor=#06315C;fontColor=#ffffff;shape=mxgraph.c4.person2;align=center;metaEdit=1;points=[[0.5,0,0],[1,0.5,0],[1,0.75,0],[0.75,1,0],[0.5,1,0],[0.25,1,0],[0,0.75,0],[0,0.5,0]];resizable=0;" vertex="1" parent="1">
+            <mxGeometry as="geometry" x="827.18" y="94.4" width="238" height="55" />
+          </mxCell>
+        </object>
+        <object id="platform" placeholders="1" c4Name="Credit Risk Platform · Score, record and report" c4Type="Container" c4Technology="" c4Description="" label="&lt;font style=&quot;font-size:16px&quot;&gt;&lt;b&gt;%c4Name%&lt;/b&gt;&lt;/font&gt;&lt;div&gt;[%c4Type%]&lt;/div&gt;&lt;div&gt;&lt;font style=&quot;font-size:11px&quot;&gt;%c4Description%&lt;/font&gt;&lt;/div&gt;">
+          <mxCell style="rounded=1;whiteSpace=wrap;html=1;fontSize=11;labelBackgroundColor=none;fillColor=#23A2D9;fontColor=#ffffff;align=center;arcSize=10;strokeColor=#0E7DAD;metaEdit=1;resizable=0;roundedPerimeter=1;points=[[0.25,0,0],[0.5,0,0],[0.75,0,0],[1,0.25,0],[1,0.5,0],[1,0.75,0],[0.75,1,0],[0.5,1,0],[0.25,1,0],[0,0.75,0],[0,0.5,0],[0,0.25,0]];" vertex="1" parent="1">
+            <mxGeometry as="geometry" x="449.58" y="265.5" width="238" height="55" />
+          </mxCell>
+        </object>
+        <object id="identity" placeholders="1" c4Name="Keycloak · Identity service" c4Type="Container" c4Technology="" c4Description="" label="&lt;font style=&quot;font-size:16px&quot;&gt;&lt;b&gt;%c4Name%&lt;/b&gt;&lt;/font&gt;&lt;div&gt;[%c4Type%]&lt;/div&gt;&lt;div&gt;&lt;font style=&quot;font-size:11px&quot;&gt;%c4Description%&lt;/font&gt;&lt;/div&gt;">
+          <mxCell style="rounded=1;whiteSpace=wrap;html=1;fontSize=11;labelBackgroundColor=none;fillColor=#23A2D9;fontColor=#ffffff;align=center;arcSize=10;strokeColor=#0E7DAD;metaEdit=1;resizable=0;roundedPerimeter=1;points=[[0.25,0,0],[0.5,0,0],[0.75,0,0],[1,0.25,0],[1,0.5,0],[1,0.75,0],[0.75,1,0],[0.5,1,0],[0.25,1,0],[0,0.75,0],[0,0.5,0],[0,0.25,0]];" vertex="1" parent="1">
+            <mxGeometry as="geometry" x="71.98" y="448.4" width="238" height="55" />
+          </mxCell>
+        </object>
+        <mxCell id="identity-logo" value="" style="shape=image;aspect=fixed;image=data:image/svg+xml,PHN2ZyBmaWxsPSIjNEQ0RDREIiByb2xlPSJpbWciIHZpZXdCb3g9IjAgMCAyNCAyNCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48dGl0bGU+S2V5Y2xvYWs8L3RpdGxlPjxwYXRoIGQ9Im0xOC43NDIgMS4xODItMTIuNDkzLjAwMkM0LjE1NSA0Ljc4NCAyLjA3OSA4LjM5MyAwIDEyLjAwMmMyLjA3MSAzLjYxMiA0LjE2MiA3LjIxNCA2LjI1MiAxMC44MTZsMTIuNDktLjAwNCAzLjA4OS01LjQwNGgyLjE1OHYtLjAwMkgyNEwyMy45OTYgNi41OWgtMi4xNjh6TTguMzI3IDQuNzkyaDIuMDgxbDEuMDQgMS44LTMuMTIgNS40MTMgMy4xMTcgNS40MDMtMS4wMzUgMS44MUg4LjMyN2EyMDQ3LjU2NiAyMDQ3LjU2NiAwIDAgMC00LjE2OC03LjIwNEM1LjU0NyA5LjYwNiA2LjkzNyA3LjIgOC4zMjcgNC43OTJabTYuMjQxIDAgMi4wODYuMDAzYzEuMzkzIDIuNDA1IDIuNzggNC44MTMgNC4xNjYgNy4yMjJsLTQuMTY3IDcuMmgtMi4wOGMtLjM4Mi0uNTYyLTEuMDM4LTEuODA4LTEuMDM4LTEuODA4bDMuMTIzLTUuNDA1LTMuMTI0LTUuNDEzeiIvPjwvc3ZnPg==;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="81.42" y="469.64" width="19" height="19" />
+        </mxCell>
+        <object id="data" placeholders="1" c4Name="Home Credit · Development dataset" c4Type="Container" c4Technology="" c4Description="" label="&lt;font style=&quot;font-size:16px&quot;&gt;&lt;b&gt;%c4Name%&lt;/b&gt;&lt;/font&gt;&lt;div&gt;[%c4Type%]&lt;/div&gt;&lt;div&gt;&lt;font style=&quot;font-size:11px&quot;&gt;%c4Description%&lt;/font&gt;&lt;/div&gt;">
+          <mxCell style="rounded=1;whiteSpace=wrap;html=1;fontSize=11;labelBackgroundColor=none;fillColor=#23A2D9;fontColor=#ffffff;align=center;arcSize=10;strokeColor=#0E7DAD;metaEdit=1;resizable=0;roundedPerimeter=1;points=[[0.25,0,0],[0.5,0,0],[0.75,0,0],[1,0.25,0],[1,0.5,0],[1,0.75,0],[0.75,1,0],[0.5,1,0],[0.25,1,0],[0,0.75,0],[0,0.5,0],[0,0.25,0]];" vertex="1" parent="1">
+            <mxGeometry as="geometry" x="827.18" y="448.4" width="238" height="55" />
+          </mxCell>
+        </object>
+        <mxCell id="e0" value="Apply and check status" style="edgeStyle=none;rounded=0;html=1;strokeWidth=2;endArrow=block;strokeColor=#245a89;fontColor=#162843;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;entryX=0.2;entryY=0;exitPerimeter=0;entryPerimeter=0;" edge="1" parent="1" source="app" target="platform">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="212.4" y="212.4" />
+              <mxPoint x="505.748" y="212.4" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e1" value="Review case" style="edgeStyle=none;rounded=0;html=1;strokeWidth=2;endArrow=block;strokeColor=#245a89;fontColor=#162843;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" edge="1" parent="1" source="staff" target="platform">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="e2" value="Operate" style="edgeStyle=none;rounded=0;html=1;strokeWidth=2;endArrow=block;strokeColor=#245a89;fontColor=#162843;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;entryX=0.8;entryY=0;exitPerimeter=0;entryPerimeter=0;" edge="1" parent="1" source="ops" target="platform">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="967.6" y="212.4" />
+              <mxPoint x="674.252" y="212.4" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e3" value="Authenticate" style="edgeStyle=none;rounded=0;html=1;strokeWidth=2;endArrow=block;strokeColor=#245a89;fontColor=#162843;labelBackgroundColor=#ffffff;exitX=0.2;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" edge="1" parent="1" source="platform" target="identity">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="505.748" y="389.4" />
+              <mxPoint x="212.4" y="389.4" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e4" value="Use development data" style="edgeStyle=none;rounded=0;html=1;strokeWidth=2;endArrow=block;strokeColor=#245a89;fontColor=#162843;labelBackgroundColor=#ffffff;exitX=0.8;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" edge="1" parent="1" source="platform" target="data">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="674.252" y="389.4" />
+              <mxPoint x="967.6" y="389.4" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="key" value="LEGEND   Box · participant or workload    Arrow · labeled relationship or numbered step" style="text;html=1;align=left;verticalAlign=middle;whiteSpace=wrap;fontSize=13;fontColor=#162843;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="33.04" y="590" width="945" height="27" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

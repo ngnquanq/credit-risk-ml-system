@@ -67,8 +67,10 @@ def check(name: str, ok: bool, detail: str = "") -> bool:
     return ok
 
 
-def call(method: str, path: str, body=None, token: str | None = TOKEN):
+def call(method: str, path: str, body=None, token: str | None = TOKEN, *, idempotency_key: str | None = None):
     headers = {"Content-Type": "application/json"}
+    if idempotency_key is not None:
+        headers["Idempotency-Key"] = idempotency_key
     if token:
         headers["Authorization"] = f"Bearer {token}"
     data = json.dumps(body).encode() if body is not None else None
@@ -187,10 +189,17 @@ def main() -> int:
     check("a document id that is not a storage key is refused", status in (403, 422), f"status {status}")
 
     # 5. The real submission
-    status, body = call("POST", "/api/v1/applications", {**application, "document_ids": ids})
+    payload = {**application, "document_ids": ids}
+    key = secrets.token_hex(16)
+    status, body = call("POST", "/api/v1/applications", payload, idempotency_key=key)
     if not check("submission with random documents", status == 201 and isinstance(body, dict) and "id" in body, f"status {status}"):
         return finish()
     app_id = body["id"]
+    replay_status, replay = call("POST", "/api/v1/applications", payload, idempotency_key=key)
+    check("identical idempotent retry returns the original submission", replay_status == 200 and replay == body)
+    changed = {**payload, "amt_credit": payload["amt_credit"] + 1000}
+    conflict_status, _ = call("POST", "/api/v1/applications", changed, idempotency_key=key)
+    check("idempotent retry rejects a changed payload", conflict_status == 409)
     print(f"      application id {app_id}")
 
     # 6. One more document afterwards

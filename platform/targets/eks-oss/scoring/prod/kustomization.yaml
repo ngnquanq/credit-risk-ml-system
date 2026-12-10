@@ -1,21 +1,11 @@
-# Prod: IRSA annotation and ECR image names from the rendered Components (make target-eks-oss-render ENV=prod), and no static
-# AWS keys: the env entries that read key pairs from Secrets are removed, the pod uses the web identity of its ServiceAccount.
-# Scoring is a Knative Service (custom resource): its entries go by index in the env list; tests/unit/infra/test_eks_oss_target.py checks the removals.
+# Prod: ../prod-base (IRSA, ECR images, no static AWS keys; see there) plus the in-cluster broker's TLS + SCRAM for Knative.
+# aws-managed builds on ../prod-base and adds MSK's settings instead.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
-  - ../base
+  - ../prod-base
+# Kafka: the KafkaSource and both KafkaSinks use SASL_SSL + SCRAM-SHA-512 with Secret knative-kafka-auth (platform/ml/knative/components/kafka-auth);
+# the broker user and its ACLs are in ../../components/kafka-client-users.
+namespace: kserve
 components:
-  - ../../rendered/irsa
-  - ../../rendered/ecr-images
-patches:
-  - target: {group: serving.knative.dev, kind: Service, name: scoring}
-    patch: |-
-      - op: remove
-        path: /spec/template/spec/containers/0/env/20
-      - op: remove
-        path: /spec/template/spec/containers/0/env/19
-      - op: remove
-        path: /spec/template/spec/containers/0/env/13
-      - op: remove
-        path: /spec/template/spec/containers/0/env/12
+  - ../../../../../platform/ml/knative/components/kafka-auth

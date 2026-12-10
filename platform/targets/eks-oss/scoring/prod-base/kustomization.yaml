@@ -1,0 +1,21 @@
+# Prod without a Kafka choice (shared by eks-oss/scoring/prod, which adds the in-cluster broker's TLS + SCRAM users, and by aws-managed, which adds MSK's): IRSA annotation and ECR image names from the rendered Components (make target-eks-oss-render ENV=prod), and no static
+# AWS keys: the env entries that read key pairs from Secrets are removed, the pod uses the web identity of its ServiceAccount.
+# Scoring is a Knative Service (custom resource): its entries go by index in the env list; tests/unit/infra/test_eks_oss_target.py checks the removals.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../base
+components:
+  - ../../rendered/irsa
+  - ../../rendered/ecr-images
+patches:
+  - target: {group: serving.knative.dev, kind: Service, name: scoring}
+    patch: |-
+      - op: remove
+        path: /spec/template/spec/containers/0/env/20
+      - op: remove
+        path: /spec/template/spec/containers/0/env/19
+      - op: remove
+        path: /spec/template/spec/containers/0/env/13
+      - op: remove
+        path: /spec/template/spec/containers/0/env/12

@@ -42,6 +42,7 @@ COPY services/loan-api/src/core /app/core
 COPY libs/observability /app/observability
 COPY services/loan-api/src/decisions /app/decisions
 COPY services/loan-api/src/domain /app/domain
+COPY services/loan-api/src/erasure /app/erasure
 COPY services/loan-api/src/identity /app/identity
 COPY services/loan-api/src/infrastructure /app/infrastructure
 COPY services/loan-api/src/workflows /app/workflows

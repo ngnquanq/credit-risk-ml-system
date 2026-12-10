@@ -1,43 +1,65 @@
 <?xml version='1.0' encoding='utf-8'?>
 <mxfile host="app.diagrams.net">
   <diagram id="T-L1-Context" name="T-L1-Context">
-    <mxGraphModel page="1" pageWidth="2572" pageHeight="994">
+    <mxGraphModel page="1" pageWidth="3035" pageHeight="1173">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
-        <mxCell id="ent0001" value="Loan applicant&#10;[Person]&#10;&#10;Registers, applies and follows the result in&#10;the applicant portal" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;fillColor=#e7edf7;arcSize=35;" vertex="1" parent="1">
-          <mxGeometry as="geometry" x="2113.48" y="184.543" width="444.756" height="131.75" />
-        </mxCell>
-        <mxCell id="ent0002" value="GitHub&#10;[Software System]&#10;&#10;Source code and model builds" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;" vertex="1" parent="1">
-          <mxGeometry as="geometry" x="1778.71" y="596.045" width="322.295" height="108.469" />
-        </mxCell>
-        <mxCell id="ent0003" value="Credit Risk Decisioning Platform&#10;[Software System]&#10;&#10;Captures applications, computes risk&#10;decisions and records outcomes" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;" vertex="1" parent="1">
-          <mxGeometry as="geometry" x="1288.59" y="390.295" width="422.521" height="131.75" />
-        </mxCell>
-        <mxCell id="ent0004" value="Loan officer&#10;[Person]&#10;&#10;Enters walk-in applications at a branch" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;fillColor=#e7edf7;arcSize=35;" vertex="1" parent="1">
-          <mxGeometry as="geometry" x="7" y="189.625" width="409.707" height="108.469" />
-        </mxCell>
-        <mxCell id="ent0005" value="Underwriter&#10;[Person]&#10;&#10;Reviews applications routed for manual&#10;review" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;fillColor=#e7edf7;arcSize=35;" vertex="1" parent="1">
-          <mxGeometry as="geometry" x="423.24" y="182.947" width="417.227" height="131.75" />
-        </mxCell>
-        <mxCell id="ent0006" value="Credit risk manager&#10;[Person]&#10;&#10;Owns the decision policy" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;fillColor=#e7edf7;arcSize=35;" vertex="1" parent="1">
-          <mxGeometry as="geometry" x="847.65" y="181.189" width="268.408" height="108.469" />
-        </mxCell>
-        <mxCell id="ent0007" value="Auditor&#10;[Person]&#10;&#10;Traces decisions, read-only" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;fillColor=#e7edf7;arcSize=35;" vertex="1" parent="1">
-          <mxGeometry as="geometry" x="1123.18" y="182.814" width="293.35" height="108.469" />
-        </mxCell>
-        <mxCell id="ent0008" value="Data scientist&#10;[Person]&#10;&#10;Trains and promotes models" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;fillColor=#e7edf7;arcSize=35;" vertex="1" parent="1">
-          <mxGeometry as="geometry" x="1423.76" y="183.625" width="306.182" height="108.469" />
-        </mxCell>
-        <mxCell id="ent0009" value="Platform engineer&#10;[Person]&#10;&#10;Deploys and operates the platform" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;fillColor=#e7edf7;arcSize=35;" vertex="1" parent="1">
-          <mxGeometry as="geometry" x="1736.88" y="187.418" width="369.941" height="108.469" />
-        </mxCell>
-        <mxCell id="ent0010" value="Home Credit Default Risk dataset&#10;[Software System]&#10;&#10;Stands in for bureau and history data" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;" vertex="1" parent="1">
-          <mxGeometry as="geometry" x="916.98" y="596.045" width="435.744" height="108.469" />
-        </mxCell>
-        <mxCell id="ent0011" value="Public container registries&#10;[Software System]&#10;&#10;Public container images" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;" vertex="1" parent="1">
-          <mxGeometry as="geometry" x="1359.75" y="596.045" width="348.206" height="108.469" />
-        </mxCell>
+        <object id="ent0001" placeholders="1" c4Name="Loan applicant" c4Type="Person" c4Technology="" c4Description="Registers, applies and follows the result in the applicant portal" label="&lt;font style=&quot;font-size:16px&quot;&gt;&lt;b&gt;%c4Name%&lt;/b&gt;&lt;/font&gt;&lt;div&gt;[%c4Type%]&lt;/div&gt;&lt;div&gt;&lt;font style=&quot;font-size:11px&quot;&gt;%c4Description%&lt;/font&gt;&lt;/div&gt;">
+          <mxCell style="html=1;fontSize=11;dashed=0;whiteSpace=wrap;fillColor=#083F75;strokeColor=#06315C;fontColor=#ffffff;shape=mxgraph.c4.person2;align=center;metaEdit=1;points=[[0.5,0,0],[1,0.5,0],[1,0.75,0],[0.75,1,0],[0.5,1,0],[0.25,1,0],[0,0.75,0],[0,0.5,0]];resizable=0;" vertex="1" parent="1">
+            <mxGeometry as="geometry" x="2493.91" y="217.761" width="444.756" height="131.75" />
+          </mxCell>
+        </object>
+        <object id="ent0002" placeholders="1" c4Name="GitHub" c4Type="Software System" c4Technology="" c4Description="Source code and model builds" label="&lt;font style=&quot;font-size:16px&quot;&gt;&lt;b&gt;%c4Name%&lt;/b&gt;&lt;/font&gt;&lt;div&gt;[%c4Type%]&lt;/div&gt;&lt;div&gt;&lt;font style=&quot;font-size:11px&quot;&gt;%c4Description%&lt;/font&gt;&lt;/div&gt;">
+          <mxCell style="rounded=1;whiteSpace=wrap;html=1;labelBackgroundColor=none;fillColor=#1061B0;fontColor=#ffffff;align=center;arcSize=10;strokeColor=#0D5091;metaEdit=1;resizable=0;roundedPerimeter=1;points=[[0.25,0,0],[0.5,0,0],[0.75,0,0],[1,0.25,0],[1,0.5,0],[1,0.75,0],[0.75,1,0],[0.5,1,0],[0.25,1,0],[0,0.75,0],[0,0.5,0],[0,0.25,0]];" vertex="1" parent="1">
+            <mxGeometry as="geometry" x="2098.88" y="703.333" width="322.295" height="108.469" />
+          </mxCell>
+        </object>
+        <object id="ent0003" placeholders="1" c4Name="Credit Risk Decisioning Platform" c4Type="Software System" c4Technology="" c4Description="Captures applications, computes risk decisions and records outcomes" label="&lt;font style=&quot;font-size:16px&quot;&gt;&lt;b&gt;%c4Name%&lt;/b&gt;&lt;/font&gt;&lt;div&gt;[%c4Type%]&lt;/div&gt;&lt;div&gt;&lt;font style=&quot;font-size:11px&quot;&gt;%c4Description%&lt;/font&gt;&lt;/div&gt;">
+          <mxCell style="rounded=1;whiteSpace=wrap;html=1;labelBackgroundColor=none;fillColor=#1061B0;fontColor=#ffffff;align=center;arcSize=10;strokeColor=#0D5091;metaEdit=1;resizable=0;roundedPerimeter=1;points=[[0.25,0,0],[0.5,0,0],[0.75,0,0],[1,0.25,0],[1,0.5,0],[1,0.75,0],[0.75,1,0],[0.5,1,0],[0.25,1,0],[0,0.75,0],[0,0.5,0],[0,0.25,0]];" vertex="1" parent="1">
+            <mxGeometry as="geometry" x="1520.54" y="460.548" width="422.521" height="131.75" />
+          </mxCell>
+        </object>
+        <object id="ent0004" placeholders="1" c4Name="Loan officer" c4Type="Person" c4Technology="" c4Description="Enters walk-in applications at a branch" label="&lt;font style=&quot;font-size:16px&quot;&gt;&lt;b&gt;%c4Name%&lt;/b&gt;&lt;/font&gt;&lt;div&gt;[%c4Type%]&lt;/div&gt;&lt;div&gt;&lt;font style=&quot;font-size:11px&quot;&gt;%c4Description%&lt;/font&gt;&lt;/div&gt;">
+          <mxCell style="html=1;fontSize=11;dashed=0;whiteSpace=wrap;fillColor=#083F75;strokeColor=#06315C;fontColor=#ffffff;shape=mxgraph.c4.person2;align=center;metaEdit=1;points=[[0.5,0,0],[1,0.5,0],[1,0.75,0],[0.75,1,0],[0.5,1,0],[0.25,1,0],[0,0.75,0],[0,0.5,0]];resizable=0;" vertex="1" parent="1">
+            <mxGeometry as="geometry" x="8.26" y="223.757" width="409.707" height="108.469" />
+          </mxCell>
+        </object>
+        <object id="ent0005" placeholders="1" c4Name="Underwriter" c4Type="Person" c4Technology="" c4Description="Reviews applications routed for manual review" label="&lt;font style=&quot;font-size:16px&quot;&gt;&lt;b&gt;%c4Name%&lt;/b&gt;&lt;/font&gt;&lt;div&gt;[%c4Type%]&lt;/div&gt;&lt;div&gt;&lt;font style=&quot;font-size:11px&quot;&gt;%c4Description%&lt;/font&gt;&lt;/div&gt;">
+          <mxCell style="html=1;fontSize=11;dashed=0;whiteSpace=wrap;fillColor=#083F75;strokeColor=#06315C;fontColor=#ffffff;shape=mxgraph.c4.person2;align=center;metaEdit=1;points=[[0.5,0,0],[1,0.5,0],[1,0.75,0],[0.75,1,0],[0.5,1,0],[0.25,1,0],[0,0.75,0],[0,0.5,0]];resizable=0;" vertex="1" parent="1">
+            <mxGeometry as="geometry" x="499.423" y="215.877" width="417.227" height="131.75" />
+          </mxCell>
+        </object>
+        <object id="ent0006" placeholders="1" c4Name="Credit risk manager" c4Type="Person" c4Technology="" c4Description="Owns the decision policy" label="&lt;font style=&quot;font-size:16px&quot;&gt;&lt;b&gt;%c4Name%&lt;/b&gt;&lt;/font&gt;&lt;div&gt;[%c4Type%]&lt;/div&gt;&lt;div&gt;&lt;font style=&quot;font-size:11px&quot;&gt;%c4Description%&lt;/font&gt;&lt;/div&gt;">
+          <mxCell style="html=1;fontSize=11;dashed=0;whiteSpace=wrap;fillColor=#083F75;strokeColor=#06315C;fontColor=#ffffff;shape=mxgraph.c4.person2;align=center;metaEdit=1;points=[[0.5,0,0],[1,0.5,0],[1,0.75,0],[0.75,1,0],[0.5,1,0],[0.25,1,0],[0,0.75,0],[0,0.5,0]];resizable=0;" vertex="1" parent="1">
+            <mxGeometry as="geometry" x="1000.23" y="213.803" width="268.408" height="108.469" />
+          </mxCell>
+        </object>
+        <object id="ent0007" placeholders="1" c4Name="Auditor" c4Type="Person" c4Technology="" c4Description="Traces decisions, read-only" label="&lt;font style=&quot;font-size:16px&quot;&gt;&lt;b&gt;%c4Name%&lt;/b&gt;&lt;/font&gt;&lt;div&gt;[%c4Type%]&lt;/div&gt;&lt;div&gt;&lt;font style=&quot;font-size:11px&quot;&gt;%c4Description%&lt;/font&gt;&lt;/div&gt;">
+          <mxCell style="html=1;fontSize=11;dashed=0;whiteSpace=wrap;fillColor=#083F75;strokeColor=#06315C;fontColor=#ffffff;shape=mxgraph.c4.person2;align=center;metaEdit=1;points=[[0.5,0,0],[1,0.5,0],[1,0.75,0],[0.75,1,0],[0.5,1,0],[0.25,1,0],[0,0.75,0],[0,0.5,0]];resizable=0;" vertex="1" parent="1">
+            <mxGeometry as="geometry" x="1325.35" y="215.721" width="293.35" height="108.469" />
+          </mxCell>
+        </object>
+        <object id="ent0008" placeholders="1" c4Name="Data scientist" c4Type="Person" c4Technology="" c4Description="Trains and promotes models" label="&lt;font style=&quot;font-size:16px&quot;&gt;&lt;b&gt;%c4Name%&lt;/b&gt;&lt;/font&gt;&lt;div&gt;[%c4Type%]&lt;/div&gt;&lt;div&gt;&lt;font style=&quot;font-size:11px&quot;&gt;%c4Description%&lt;/font&gt;&lt;/div&gt;">
+          <mxCell style="html=1;fontSize=11;dashed=0;whiteSpace=wrap;fillColor=#083F75;strokeColor=#06315C;fontColor=#ffffff;shape=mxgraph.c4.person2;align=center;metaEdit=1;points=[[0.5,0,0],[1,0.5,0],[1,0.75,0],[0.75,1,0],[0.5,1,0],[0.25,1,0],[0,0.75,0],[0,0.5,0]];resizable=0;" vertex="1" parent="1">
+            <mxGeometry as="geometry" x="1680.04" y="216.677" width="306.182" height="108.469" />
+          </mxCell>
+        </object>
+        <object id="ent0009" placeholders="1" c4Name="Platform engineer" c4Type="Person" c4Technology="" c4Description="Deploys and operates the platform" label="&lt;font style=&quot;font-size:16px&quot;&gt;&lt;b&gt;%c4Name%&lt;/b&gt;&lt;/font&gt;&lt;div&gt;[%c4Type%]&lt;/div&gt;&lt;div&gt;&lt;font style=&quot;font-size:11px&quot;&gt;%c4Description%&lt;/font&gt;&lt;/div&gt;">
+          <mxCell style="html=1;fontSize=11;dashed=0;whiteSpace=wrap;fillColor=#083F75;strokeColor=#06315C;fontColor=#ffffff;shape=mxgraph.c4.person2;align=center;metaEdit=1;points=[[0.5,0,0],[1,0.5,0],[1,0.75,0],[0.75,1,0],[0.5,1,0],[0.25,1,0],[0,0.75,0],[0,0.5,0]];resizable=0;" vertex="1" parent="1">
+            <mxGeometry as="geometry" x="2049.52" y="221.153" width="369.941" height="108.469" />
+          </mxCell>
+        </object>
+        <object id="ent0010" placeholders="1" c4Name="Home Credit Default Risk dataset" c4Type="Software System" c4Technology="" c4Description="Stands in for bureau and history data" label="&lt;font style=&quot;font-size:16px&quot;&gt;&lt;b&gt;%c4Name%&lt;/b&gt;&lt;/font&gt;&lt;div&gt;[%c4Type%]&lt;/div&gt;&lt;div&gt;&lt;font style=&quot;font-size:11px&quot;&gt;%c4Description%&lt;/font&gt;&lt;/div&gt;">
+          <mxCell style="rounded=1;whiteSpace=wrap;html=1;labelBackgroundColor=none;fillColor=#1061B0;fontColor=#ffffff;align=center;arcSize=10;strokeColor=#0D5091;metaEdit=1;resizable=0;roundedPerimeter=1;points=[[0.25,0,0],[0.5,0,0],[0.75,0,0],[1,0.25,0],[1,0.5,0],[1,0.75,0],[0.75,1,0],[0.5,1,0],[0.25,1,0],[0,0.75,0],[0,0.5,0],[0,0.25,0]];" vertex="1" parent="1">
+            <mxGeometry as="geometry" x="1082.04" y="703.333" width="435.744" height="108.469" />
+          </mxCell>
+        </object>
+        <object id="ent0011" placeholders="1" c4Name="Public container registries" c4Type="Software System" c4Technology="" c4Description="Public container images" label="&lt;font style=&quot;font-size:16px&quot;&gt;&lt;b&gt;%c4Name%&lt;/b&gt;&lt;/font&gt;&lt;div&gt;[%c4Type%]&lt;/div&gt;&lt;div&gt;&lt;font style=&quot;font-size:11px&quot;&gt;%c4Description%&lt;/font&gt;&lt;/div&gt;">
+          <mxCell style="rounded=1;whiteSpace=wrap;html=1;labelBackgroundColor=none;fillColor=#1061B0;fontColor=#ffffff;align=center;arcSize=10;strokeColor=#0D5091;metaEdit=1;resizable=0;roundedPerimeter=1;points=[[0.25,0,0],[0.5,0,0],[0.75,0,0],[1,0.25,0],[1,0.5,0],[1,0.75,0],[0.75,1,0],[0.5,1,0],[0.25,1,0],[0,0.75,0],[0,0.5,0],[0,0.25,0]];" vertex="1" parent="1">
+            <mxGeometry as="geometry" x="1604.5" y="703.333" width="348.206" height="108.469" />
+          </mxCell>
+        </object>
         <mxCell id="lnk12" value="Opens the web UI&#10;[HTTP :80]" edge="1" parent="1" source="ent0001" target="ent0003" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
           <mxGeometry as="geometry" relative="1" />
         </mxCell>
@@ -75,7 +97,7 @@
           <mxGeometry as="geometry" relative="1" />
         </mxCell>
         <mxCell id="view-key" value="Legend  •  Person  |  Software System  |  Software System, External  |  Arrow: labeled dependency or numbered runtime interaction" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;align=left;" vertex="1" parent="1">
-          <mxGeometry as="geometry" x="12" y="742" width="2548" height="52" />
+          <mxGeometry as="geometry" x="14.16" y="875.56" width="2548" height="52" />
         </mxCell>
       </root>
     </mxGraphModel>

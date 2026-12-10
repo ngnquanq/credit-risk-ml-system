@@ -72,6 +72,9 @@ async def erase_applicant(db: AsyncSession, application: LoanApplication, actor_
     if store is not None:
         for key in keys:  # first, so a storage failure leaves the database untouched and the call retryable
             await store.delete(key)
+    for column in DOCUMENT_COLUMNS:
+        if getattr(application, column, None) is not None:
+            setattr(application, column, None)
 
     now = datetime.now(timezone.utc)
     if identity is not None:

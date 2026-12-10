@@ -1,0 +1,537 @@
+{
+  "source_sha256": "52e96b895b1112e1c853f670e58372719c8441c5ed1c57ac2f7fad559d784f5f",
+  "version": "3.0.5",
+  "train_rows": 196806,
+  "validation_rows": 49202,
+  "holdout_rows": 61503,
+  "best_iteration": 1451,
+  "validation_auc": 0.7841452710427781,
+  "roc_auc": 0.7841453322717346,
+  "average_precision": 0.2760014655410989,
+  "brier": 0.06622850522448888,
+  "parameters": {
+    "objective": "binary:logistic",
+    "base_score": null,
+    "booster": null,
+    "callbacks": null,
+    "colsample_bylevel": null,
+    "colsample_bynode": null,
+    "colsample_bytree": 0.8,
+    "device": "cuda",
+    "early_stopping_rounds": 70,
+    "enable_categorical": true,
+    "eval_metric": "auc",
+    "feature_types": null,
+    "feature_weights": null,
+    "gamma": null,
+    "grow_policy": null,
+    "importance_type": null,
+    "interaction_constraints": null,
+    "learning_rate": 0.035,
+    "max_bin": 256,
+    "max_cat_threshold": null,
+    "max_cat_to_onehot": null,
+    "max_delta_step": null,
+    "max_depth": 5,
+    "max_leaves": null,
+    "min_child_weight": 6,
+    "missing": "NaN",
+    "monotone_constraints": null,
+    "multi_strategy": null,
+    "n_estimators": 1800,
+    "n_jobs": 6,
+    "num_parallel_tree": null,
+    "random_state": 42,
+    "reg_alpha": null,
+    "reg_lambda": 5,
+    "sampling_method": null,
+    "scale_pos_weight": null,
+    "subsample": 0.8,
+    "tree_method": "hist",
+    "validate_parameters": null,
+    "verbosity": null
+  },
+  "model_family": "xgboost",
+  "features": 253,
+  "evaluation_split": "validation",
+  "diagnostics": {
+    "profile": {
+      "train_rows": 196806,
+      "correlation_sample_rows": 25000,
+      "top_correlations": [
+        {
+          "feature_a": "installment_90d_latest_late_day",
+          "feature_b": "installment_365d_latest_late_day",
+          "pearson_r": 1.0,
+          "absolute_r": 1.0
+        },
+        {
+          "feature_a": "installment_90d_latest_late_day",
+          "feature_b": "installment_730d_latest_late_day",
+          "pearson_r": 1.0,
+          "absolute_r": 1.0
+        },
+        {
+          "feature_a": "installment_365d_latest_late_day",
+          "feature_b": "installment_730d_latest_late_day",
+          "pearson_r": 1.0,
+          "absolute_r": 1.0
+        },
+        {
+          "feature_a": "DAYS_EMPLOYED",
+          "feature_b": "FLAG_EMP_PHONE",
+          "pearson_r": -0.9997534543604931,
+          "absolute_r": 0.9997534543604931
+        },
+        {
+          "feature_a": "card_12m_account_utilization_mean",
+          "feature_b": "card_12m_worst_account_utilization",
+          "pearson_r": 0.9992983116093447,
+          "absolute_r": 0.9992983116093447
+        },
+        {
+          "feature_a": "card_3m_account_utilization_mean",
+          "feature_b": "card_3m_worst_account_utilization",
+          "pearson_r": 0.9990850446663455,
+          "absolute_r": 0.9990850446663455
+        },
+        {
+          "feature_a": "OBS_30_CNT_SOCIAL_CIRCLE",
+          "feature_b": "OBS_60_CNT_SOCIAL_CIRCLE",
+          "pearson_r": 0.9983960840946233,
+          "absolute_r": 0.9983960840946233
+        },
+        {
+          "feature_a": "COMMONAREA_AVG",
+          "feature_b": "COMMONAREA_MEDI",
+          "pearson_r": 0.9982024652482122,
+          "absolute_r": 0.9982024652482122
+        },
+        {
+          "feature_a": "LANDAREA_AVG",
+          "feature_b": "LANDAREA_MEDI",
+          "pearson_r": 0.9977072763290432,
+          "absolute_r": 0.9977072763290432
+        },
+        {
+          "feature_a": "NONLIVINGAPARTMENTS_AVG",
+          "feature_b": "NONLIVINGAPARTMENTS_MEDI",
+          "pearson_r": 0.9975699647605871,
+          "absolute_r": 0.9975699647605871
+        },
+        {
+          "feature_a": "LIVINGAPARTMENTS_AVG",
+          "feature_b": "LIVINGAPARTMENTS_MEDI",
+          "pearson_r": 0.9975559887855112,
+          "absolute_r": 0.9975559887855112
+        },
+        {
+          "feature_a": "FLOORSMIN_AVG",
+          "feature_b": "FLOORSMIN_MEDI",
+          "pearson_r": 0.997498832271688,
+          "absolute_r": 0.997498832271688
+        },
+        {
+          "feature_a": "ENTRANCES_AVG",
+          "feature_b": "ENTRANCES_MEDI",
+          "pearson_r": 0.9970347668397783,
+          "absolute_r": 0.9970347668397783
+        },
+        {
+          "feature_a": "YEARS_BUILD_AVG",
+          "feature_b": "YEARS_BUILD_MEDI",
+          "pearson_r": 0.9969935567732191,
+          "absolute_r": 0.9969935567732191
+        },
+        {
+          "feature_a": "APARTMENTS_AVG",
+          "feature_b": "APARTMENTS_MEDI",
+          "pearson_r": 0.996882130960555,
+          "absolute_r": 0.996882130960555
+        },
+        {
+          "feature_a": "EXT_SOURCE_2",
+          "feature_b": "EXT_SOURCE_2_vs_ORGANIZATION_TYPE",
+          "pearson_r": 0.996809600652597,
+          "absolute_r": 0.996809600652597
+        },
+        {
+          "feature_a": "ELEVATORS_AVG",
+          "feature_b": "ELEVATORS_MEDI",
+          "pearson_r": 0.9967947233223295,
+          "absolute_r": 0.9967947233223295
+        },
+        {
+          "feature_a": "EXT_SOURCE_2",
+          "feature_b": "EXT_SOURCE_2_vs_NAME_INCOME_TYPE",
+          "pearson_r": 0.9955827072568216,
+          "absolute_r": 0.9955827072568216
+        },
+        {
+          "feature_a": "FLOORSMAX_AVG",
+          "feature_b": "FLOORSMAX_MEDI",
+          "pearson_r": 0.9952934459886468,
+          "absolute_r": 0.9952934459886468
+        },
+        {
+          "feature_a": "NONLIVINGAPARTMENTS_MODE",
+          "feature_b": "NONLIVINGAPARTMENTS_MEDI",
+          "pearson_r": 0.9947910115466424,
+          "absolute_r": 0.9947910115466424
+        },
+        {
+          "feature_a": "AMT_CREDIT",
+          "feature_b": "AMT_CREDIT_vs_ORGANIZATION_TYPE",
+          "pearson_r": 0.9946060093400606,
+          "absolute_r": 0.9946060093400606
+        },
+        {
+          "feature_a": "AMT_CREDIT_vs_ORGANIZATION_TYPE",
+          "feature_b": "AMT_CREDIT_vs_NAME_INCOME_TYPE",
+          "pearson_r": 0.9940117982370125,
+          "absolute_r": 0.9940117982370125
+        },
+        {
+          "feature_a": "LIVINGAREA_AVG",
+          "feature_b": "LIVINGAREA_MEDI",
+          "pearson_r": 0.9939827618423831,
+          "absolute_r": 0.9939827618423831
+        },
+        {
+          "feature_a": "EXT_SOURCE_2_vs_ORGANIZATION_TYPE",
+          "feature_b": "EXT_SOURCE_2_vs_NAME_INCOME_TYPE",
+          "pearson_r": 0.9931105324597493,
+          "absolute_r": 0.9931105324597493
+        },
+        {
+          "feature_a": "AMT_CREDIT",
+          "feature_b": "AMT_CREDIT_vs_NAME_INCOME_TYPE",
+          "pearson_r": 0.9928301082905412,
+          "absolute_r": 0.9928301082905412
+        }
+      ],
+      "correlations_above_0_95": 90,
+      "near_constant": [
+        {
+          "feature": "FLAG_MOBIL",
+          "missing_fraction": 0.0,
+          "dominant_observed_fraction": 0.9999949188541,
+          "distinct_observed": 2
+        },
+        {
+          "feature": "FLAG_DOCUMENT_12",
+          "missing_fraction": 0.0,
+          "dominant_observed_fraction": 0.9999949188541,
+          "distinct_observed": 2
+        },
+        {
+          "feature": "FLAG_DOCUMENT_10",
+          "missing_fraction": 0.0,
+          "dominant_observed_fraction": 0.9999796754163999,
+          "distinct_observed": 2
+        },
+        {
+          "feature": "FLAG_DOCUMENT_2",
+          "missing_fraction": 0.0,
+          "dominant_observed_fraction": 0.9999491885409998,
+          "distinct_observed": 2
+        },
+        {
+          "feature": "FLAG_DOCUMENT_4",
+          "missing_fraction": 0.0,
+          "dominant_observed_fraction": 0.9998932959360995,
+          "distinct_observed": 2
+        },
+        {
+          "feature": "FLAG_DOCUMENT_7",
+          "missing_fraction": 0.0,
+          "dominant_observed_fraction": 0.999791673018099,
+          "distinct_observed": 2
+        },
+        {
+          "feature": "FLAG_DOCUMENT_17",
+          "missing_fraction": 0.0,
+          "dominant_observed_fraction": 0.999781510726299,
+          "distinct_observed": 2
+        },
+        {
+          "feature": "FLAG_DOCUMENT_21",
+          "missing_fraction": 0.0,
+          "dominant_observed_fraction": 0.9996697255164985,
+          "distinct_observed": 2
+        },
+        {
+          "feature": "FLAG_DOCUMENT_20",
+          "missing_fraction": 0.0,
+          "dominant_observed_fraction": 0.9994868042640976,
+          "distinct_observed": 2
+        },
+        {
+          "feature": "FLAG_DOCUMENT_19",
+          "missing_fraction": 0.0,
+          "dominant_observed_fraction": 0.999349613324797,
+          "distinct_observed": 2
+        },
+        {
+          "feature": "FLAG_DOCUMENT_15",
+          "missing_fraction": 0.0,
+          "dominant_observed_fraction": 0.9987754438380944,
+          "distinct_observed": 2
+        },
+        {
+          "feature": "installment_90d_worst_loan_30dpd_rate",
+          "missing_fraction": 0.48002093432110815,
+          "dominant_observed_fraction": 0.9982997019592514,
+          "distinct_observed": 14
+        },
+        {
+          "feature": "FLAG_CONT_MOBILE",
+          "missing_fraction": 0.0,
+          "dominant_observed_fraction": 0.998059002266191,
+          "distinct_observed": 2
+        },
+        {
+          "feature": "FLAG_DOCUMENT_14",
+          "missing_fraction": 0.0,
+          "dominant_observed_fraction": 0.9970478542320864,
+          "distinct_observed": 2
+        },
+        {
+          "feature": "FLAG_DOCUMENT_13",
+          "missing_fraction": 0.0,
+          "dominant_observed_fraction": 0.9965905511010843,
+          "distinct_observed": 2
+        },
+        {
+          "feature": "FLAG_DOCUMENT_9",
+          "missing_fraction": 0.0,
+          "dominant_observed_fraction": 0.9960976799487821,
+          "distinct_observed": 2
+        },
+        {
+          "feature": "FLAG_DOCUMENT_11",
+          "missing_fraction": 0.0,
+          "dominant_observed_fraction": 0.9960976799487821,
+          "distinct_observed": 2
+        }
+      ],
+      "top_anova_effects": [
+        {
+          "feature": "external_mean",
+          "eta_squared": 0.04992219655070032,
+          "variance": 0.022489408307950647,
+          "observed": 196705
+        },
+        {
+          "feature": "external_min",
+          "eta_squared": 0.034782884538070734,
+          "variance": 0.035141375052053316,
+          "observed": 196705
+        },
+        {
+          "feature": "EXT_SOURCE_3",
+          "eta_squared": 0.032283655182114124,
+          "variance": 0.03792340156070228,
+          "observed": 157716
+        },
+        {
+          "feature": "EXT_SOURCE_2_vs_OCCUPATION_TYPE",
+          "eta_squared": 0.027057032885938536,
+          "variance": 0.11288093058042736,
+          "observed": 135038
+        },
+        {
+          "feature": "card_3m_worst_account_utilization",
+          "eta_squared": 0.02667662463553786,
+          "variance": 0.1845683384059838,
+          "observed": 41941
+        },
+        {
+          "feature": "card_3m_account_utilization_mean",
+          "eta_squared": 0.026637140997232585,
+          "variance": 0.18425904992427852,
+          "observed": 41941
+        },
+        {
+          "feature": "EXT_SOURCE_2",
+          "eta_squared": 0.0259642550843194,
+          "variance": 0.03652934684006056,
+          "observed": 196391
+        },
+        {
+          "feature": "EXT_SOURCE_2_vs_ORGANIZATION_TYPE",
+          "eta_squared": 0.02552803076692682,
+          "variance": 0.11407227979440371,
+          "observed": 196062
+        },
+        {
+          "feature": "EXT_SOURCE_2_vs_NAME_INCOME_TYPE",
+          "eta_squared": 0.025317303775399088,
+          "variance": 0.11393154005825461,
+          "observed": 196357
+        },
+        {
+          "feature": "card_recent_utilization_mean",
+          "eta_squared": 0.025280999268679334,
+          "variance": 0.16338132936314695,
+          "observed": 43580
+        },
+        {
+          "feature": "EXT_SOURCE_1",
+          "eta_squared": 0.02452037558894693,
+          "variance": 0.04462776860952037,
+          "observed": 85999
+        },
+        {
+          "feature": "card_12m_worst_account_utilization",
+          "eta_squared": 0.023805594365721643,
+          "variance": 0.1376563273646245,
+          "observed": 45747
+        },
+        {
+          "feature": "card_12m_account_utilization_mean",
+          "eta_squared": 0.023760303365729242,
+          "variance": 0.1374362896366608,
+          "observed": 45747
+        },
+        {
+          "feature": "card_utilization_mean",
+          "eta_squared": 0.018991967600612336,
+          "variance": 0.10599142672593043,
+          "observed": 55121
+        },
+        {
+          "feature": "card_utilization_max",
+          "eta_squared": 0.010088635823257358,
+          "variance": 0.23122006709770904,
+          "observed": 55121
+        },
+        {
+          "feature": "bureau_debt_ratio",
+          "eta_squared": 0.010063646420817704,
+          "variance": 0.09542504287201001,
+          "observed": 163037
+        },
+        {
+          "feature": "installment_730d_average_loan_late_rate",
+          "eta_squared": 0.00702075184914855,
+          "variance": 0.019852542167228093,
+          "observed": 161315
+        },
+        {
+          "feature": "bureau_recent_open_count",
+          "eta_squared": 0.006590959709902279,
+          "variance": 0.7553442074700805,
+          "observed": 168548
+        },
+        {
+          "feature": "installment_90d_worst_delay",
+          "eta_squared": 0.006513246732749133,
+          "variance": 7.0786388396730695,
+          "observed": 102335
+        },
+        {
+          "feature": "previous_730d_refusal_rate",
+          "eta_squared": 0.006491269987032587,
+          "variance": 0.05067504623421346,
+          "observed": 151456
+        }
+      ]
+    },
+    "influence": {
+      "features": [
+        "EXT_SOURCE_1",
+        "EXT_SOURCE_2",
+        "EXT_SOURCE_3",
+        "DAYS_BIRTH",
+        "DAYS_EMPLOYED",
+        "AMT_INCOME_TOTAL",
+        "AMT_CREDIT",
+        "AMT_ANNUITY",
+        "annuity_to_income",
+        "bureau_debt_ratio",
+        "payment_late_rate"
+      ],
+      "top_leverage_p99": 0.00044198097298041197,
+      "near_fit_sensitivity": {
+        "full": {
+          "validation_auc": 0.7325887669579162,
+          "removed_rows": 0,
+          "removed_positives": 0,
+          "coefficient_l2_delta": 0.0
+        },
+        "without_influential": {
+          "validation_auc": 0.7165254782593787,
+          "removed_rows": 1968,
+          "removed_positives": 1951,
+          "coefficient_l2_delta": 0.730650459422829
+        },
+        "without_matched_random": {
+          "validation_auc": 0.7325727639352095,
+          "removed_rows": 1968,
+          "removed_positives": 1951,
+          "coefficient_l2_delta": 0.024182579319369422
+        }
+      }
+    },
+    "ablations": {
+      "full_validation_auc": 0.7841453322717346,
+      "removed_one_group_at_a_time": {
+        "external_scores": {
+          "columns": 10,
+          "validation_auc": 0.7570228805930704,
+          "delta_auc_when_removed": -0.027122451678664117,
+          "paired_bootstrap_ci_95": [
+            -0.03244402692326277,
+            -0.02145585543921314
+          ]
+        },
+        "bureau": {
+          "columns": 40,
+          "validation_auc": 0.7772868319447719,
+          "delta_auc_when_removed": -0.006858500326962669,
+          "paired_bootstrap_ci_95": [
+            -0.008665528322956705,
+            -0.004893644119827021
+          ]
+        },
+        "previous": {
+          "columns": 34,
+          "validation_auc": 0.7786526050471808,
+          "delta_auc_when_removed": -0.0054927272245537395,
+          "paired_bootstrap_ci_95": [
+            -0.007632079625919991,
+            -0.0033398608271385495
+          ]
+        },
+        "repayment": {
+          "columns": 26,
+          "validation_auc": 0.779188121849631,
+          "delta_auc_when_removed": -0.0049572104221035085,
+          "paired_bootstrap_ci_95": [
+            -0.0067252432960415885,
+            -0.002737974340725517
+          ]
+        },
+        "pos_and_cards": {
+          "columns": 20,
+          "validation_auc": 0.7821740743684679,
+          "delta_auc_when_removed": -0.0019712579032666877,
+          "paired_bootstrap_ci_95": [
+            -0.003942375954030536,
+            5.760392390894299e-06
+          ]
+        },
+        "peer_ratios": {
+          "columns": 12,
+          "validation_auc": 0.7834112332647346,
+          "delta_auc_when_removed": -0.0007340990069999442,
+          "paired_bootstrap_ci_95": [
+            -0.002060465083463947,
+            0.000560636816771245
+          ]
+        }
+      }
+    }
+  }
+}

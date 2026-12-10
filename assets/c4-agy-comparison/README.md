@@ -1,0 +1,12 @@
+# AGY and Codex C4 comparison
+
+AGY generated its candidate from repository excerpts at commit `69773d9` without the existing C4 workspace. Codex changed one invalid parent-to-child relationship, let Structurizr supply dynamic numbering, adjusted automatic layout spacing and embedded the generated key in each SVG. [AGY workspace](workspace.dsl) · [AGY evidence notes](evidence.md) · [Existing workspace](../../docs/architecture/c4/workspace.dsl)
+
+| View | AGY | Existing | Review |
+| --- | --- | --- | --- |
+| Context | [Context](svg/structurizr-SystemContext.svg) | [Context](../../docs/architecture/c4/docs/images/L1-Context.svg) | AGY uses two broad audiences. The existing view is better for distinguishing who applies, adjudicates and audits. |
+| Containers | [Containers](svg/structurizr-Containers.svg) | [Full map](../../docs/architecture/c4/docs/images/L2-All.svg) · [Feature pipeline](../../docs/architecture/c4/docs/images/L2-2-Feature-Pipeline.svg) | Both full maps are dense. The smaller feature view makes the three enrichment branches easier to follow. AGY names Flink and the workers but leaves their Kafka publication paths out. |
+| Components | [Applicant portal](svg/structurizr-ApplicantPortalComponents.svg) · [Scoring](svg/structurizr-ScoringServiceComponents.svg) | [Applicant portal](../../docs/architecture/c4/docs/images/L3-Applicant-Portal.svg) · [Scoring](../../docs/architecture/c4/docs/images/L3-Scoring-Service.svg) | AGY's auth routes, OIDC client and session store are a focused explanation of session handling. The existing scoring view is more compact and preserves more of the decision policy. |
+| Dynamic | [Intake to decision](svg/structurizr-IntakeToDecisionFlow.svg) | [Intake](../../docs/architecture/c4/docs/images/D1-Submit-Application.svg) · [Features](../../docs/architecture/c4/docs/images/D2-Feature-Engineering.svg) · [Scoring](../../docs/architecture/c4/docs/images/D3-Score-Application.svg) | AGY gives a useful overview. Between CDC and materialization it skips the work that produces the feature groups. The existing three views make that dependency, timeouts and manual review visible. |
+
+Use the existing workspace as the reference. AGY's focused applicant-session view is a useful candidate for a documentation excerpt. Every SVG in this comparison carries its own legend. The full container views are reference maps that need zoom, and the focused views are the better starting point for reading a flow.

@@ -1,0 +1,41 @@
+{
+  "description": "Synthetic only: booked loans and month-on-book repayment snapshots for KPI contract checks.",
+  "cohort_month": "2026-01",
+  "month_on_book": 1,
+  "loans": [
+    {
+      "loan_ref": "SYN-001",
+      "booked_at": "2026-01-05",
+      "booked_principal": 10000,
+      "snapshot_month": "2026-02",
+      "principal_outstanding": 8000,
+      "days_past_due": 0
+    },
+    {
+      "loan_ref": "SYN-002",
+      "booked_at": "2026-01-12",
+      "booked_principal": 12000,
+      "snapshot_month": "2026-02",
+      "principal_outstanding": 10000,
+      "days_past_due": 35
+    },
+    {
+      "loan_ref": "SYN-003",
+      "booked_at": "2026-01-27",
+      "booked_principal": 8000,
+      "snapshot_month": "2026-02",
+      "principal_outstanding": 6000,
+      "days_past_due": 0
+    }
+  ],
+  "expected": {
+    "booked_loan_count": 3,
+    "booked_principal": 30000,
+    "observed_loan_count": 3,
+    "dpd_30_plus_loan_count": 1,
+    "dpd_30_plus_rate": 0.3333333333333333,
+    "principal_outstanding": 24000,
+    "dpd_30_plus_principal": 10000,
+    "dpd_30_plus_principal_rate": 0.4166666666666667
+  }
+}

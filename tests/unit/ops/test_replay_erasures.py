@@ -68,14 +68,22 @@ async def _setup_engines():
     return ops, aud
 
 
-async def _append_audit(aud_engine, *, action: str, resource_id: str, outcome: str = "allowed", tamper: bool = False):
+async def _append_audit(
+    aud_engine,
+    *,
+    action: str,
+    resource_id: str,
+    outcome: str = "allowed",
+    tamper: bool = False,
+    drill: bool = False,
+):
     async with aud_engine.begin() as conn:
         prev_row = (await conn.execute(text("SELECT hash FROM audit_event ORDER BY id DESC LIMIT 1"))).fetchone()
         prev_hash = bytes(prev_row[0]) if prev_row else GENESIS_HASH
         ts = datetime(2026, 12, 4, 12, 0, tzinfo=timezone.utc).isoformat()
         record = {
             "occurred_at": ts,
-            "actor_sub": "admin-1",
+            "actor_sub": "drill:ops-db-restore" if drill else "admin-1",
             "actor_realm": "staff",
             "actor_roles": ["admin"],
             "action": action,
@@ -190,6 +198,54 @@ async def test_replay_erasures_refuses_tampered_audit_chain():
     try:
         with pytest.raises(mod.ChainTamperedError):
             await mod.replay_erasures(ops, aud, apply=True)
+    finally:
+        await ops.dispose()
+        await aud.dispose()
+
+
+async def test_replay_requires_matching_synthetic_drill_event_when_requested():
+    ops, aud = await _setup_engines()
+    pub_id = "11111111-2222-3333-4444-555555555555"
+    sf = async_sessionmaker(ops, class_=AsyncSession, expire_on_commit=False)
+    async with sf() as db:
+        db.add(
+            LoanApplication(
+                sk_id_curr="SYNTHETIC-ERASURE-DRILL-1",
+                public_id=pub_id,
+                birth_date=date(1990, 5, 1),
+                amt_income_total=150_000,
+                amt_credit=300_000,
+            )
+        )
+        await db.commit()
+    try:
+        with pytest.raises(SystemExit, match="no matching allowed erasure event"):
+            await mod.replay_erasures(ops, aud, apply=True, require_drill_target=pub_id)
+
+        await _append_audit(aud, action="erasure", resource_id=pub_id, drill=True)
+        applied = await mod.replay_erasures(ops, aud, apply=True, require_drill_target=pub_id)
+        assert applied["audit_chain_verified"] is True
+        assert applied["replayed"] == 1
+
+        wrong_ops, wrong_aud = await _setup_engines()
+        try:
+            async with async_sessionmaker(wrong_ops, class_=AsyncSession, expire_on_commit=False)() as db:
+                db.add(
+                    LoanApplication(
+                        sk_id_curr="100501",
+                        public_id=pub_id,
+                        birth_date=date(1990, 5, 1),
+                        amt_income_total=150_000,
+                        amt_credit=300_000,
+                    )
+                )
+                await db.commit()
+            await _append_audit(wrong_aud, action="erasure", resource_id=pub_id, drill=True)
+            with pytest.raises(SystemExit, match="missing or not synthetic"):
+                await mod.replay_erasures(wrong_ops, wrong_aud, apply=True, require_drill_target=pub_id)
+        finally:
+            await wrong_ops.dispose()
+            await wrong_aud.dispose()
     finally:
         await ops.dispose()
         await aud.dispose()

@@ -8,4 +8,5 @@ resources:
   - ../../../../foundation/integration/message-broker/04-kafka-init.yaml
 components:
   - ../../components/kafka-secure
+  - ../../components/kafka-client-users
   - ../../components/kafka-client-security

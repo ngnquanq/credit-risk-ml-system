@@ -1,0 +1,52 @@
+[
+    {
+        "source_sha256": "52e96b895b1112e1c853f670e58372719c8441c5ed1c57ac2f7fad559d784f5f",
+        "features": 119,
+        "train_rows": 2000,
+        "evaluation_rows": 10000,
+        "train_positive": 161,
+        "evaluation_positive": 807,
+        "device": "NVIDIA GeForce RTX 3060",
+        "models": {
+            "tabpfn_v2": {
+                "roc_auc": 0.7273584192271718,
+                "average_precision": 0.2010716439288351,
+                "brier": 0.06995022099415454,
+                "fit_seconds": 1.542,
+                "predict_seconds": 5.572,
+                "peak_vram_mib": 1393.1
+            }
+        },
+        "versions": {
+            "tabpfn": "2.0.9",
+            "torch": "2.7.1",
+            "scikit-learn": "1.5.1",
+            "pandas": "2.2.2"
+        }
+    },
+    {
+        "source_sha256": "52e96b895b1112e1c853f670e58372719c8441c5ed1c57ac2f7fad559d784f5f",
+        "features": 119,
+        "train_rows": 8000,
+        "evaluation_rows": 10000,
+        "train_positive": 646,
+        "evaluation_positive": 807,
+        "device": "NVIDIA GeForce RTX 3060",
+        "models": {
+            "tabpfn_v2": {
+                "roc_auc": 0.7398808775223753,
+                "average_precision": 0.2172787436358919,
+                "brier": 0.06945675990225209,
+                "fit_seconds": 7.888,
+                "predict_seconds": 15.009,
+                "peak_vram_mib": 5638.7
+            }
+        },
+        "versions": {
+            "tabpfn": "2.0.9",
+            "torch": "2.7.1",
+            "scikit-learn": "1.5.1",
+            "pandas": "2.2.2"
+        }
+    }
+]

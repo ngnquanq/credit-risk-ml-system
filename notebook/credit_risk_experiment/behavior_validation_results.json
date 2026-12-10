@@ -1,0 +1,52 @@
+{
+  "source_sha256": "52e96b895b1112e1c853f670e58372719c8441c5ed1c57ac2f7fad559d784f5f",
+  "version": "4.7.0",
+  "train_rows": 196806,
+  "validation_rows": 49202,
+  "holdout_rows": 61503,
+  "best_iteration": 470,
+  "validation_auc": 0.7839747317002791,
+  "roc_auc": 0.7839747317002791,
+  "average_precision": 0.2752534854462146,
+  "brier": 0.06629231204224437,
+  "parameters": {
+    "boosting_type": "gbdt",
+    "class_weight": null,
+    "colsample_bytree": 0.8,
+    "importance_type": "split",
+    "learning_rate": 0.05,
+    "max_depth": 5,
+    "min_child_samples": 20,
+    "min_child_weight": 0.001,
+    "min_split_gain": 0,
+    "n_estimators": 1500,
+    "n_jobs": 8,
+    "num_leaves": 31,
+    "objective": "binary",
+    "random_state": 42,
+    "reg_alpha": 0,
+    "reg_lambda": 1,
+    "subsample": 0.8,
+    "subsample_for_bin": 200000,
+    "subsample_freq": 1,
+    "metric": "auc",
+    "verbosity": -1
+  },
+  "features": 253,
+  "evaluation_split": "validation",
+  "model_search": {
+    "scores": {
+      "lightgbm_reference": 0.7775330196629557,
+      "lightgbm_depth_7": 0.78005922621294,
+      "lightgbm_depth_9": 0.7798337978941248,
+      "xgboost_depth_5": 0.7839747317002791,
+      "xgboost_depth_7": 0.7827993222065848,
+      "mean_all": 0.7838225137314284,
+      "mean_best_families": 0.78388659261748
+    },
+    "selected": "xgboost_depth_5",
+    "members": [
+      "xgboost_depth_5"
+    ]
+  }
+}

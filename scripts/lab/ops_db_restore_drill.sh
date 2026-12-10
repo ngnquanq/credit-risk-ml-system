@@ -4,6 +4,7 @@
 #   scripts/lab/ops_db_restore_drill.sh t0        record live row counts and newest timestamps, then take a backup now (T0)
 #   scripts/lab/ops_db_restore_drill.sh restore   restore the latest backup into a SCRATCH Postgres in namespace ops-db-drill,
 #                                                 verify it, measure RTO/RPO, delete the scratch namespace
+#   scripts/lab/ops_db_restore_drill.sh restore --replay-erasures  also replay authoritative erasures onto scratch only
 #
 # The live database is never written. The scratch Postgres gets its own generated password (shell variable, stdin only), the
 # restore reads the bucket through the read-only identity Secret ops-db-restore-reader-credentials (copied into the scratch
@@ -13,7 +14,18 @@
 set -euo pipefail
 umask 077
 mode="${1:-}"
-case "$mode" in t0|restore) ;; *) echo "usage: $0 t0|restore" >&2; exit 2;; esac
+replay_erasures_opt_in=no
+case "$mode" in
+  t0) [ "$#" -eq 1 ] || { echo "usage: $0 t0|restore [--replay-erasures]" >&2; exit 2; } ;;
+  restore)
+    [ "$#" -le 2 ] || { echo "usage: $0 t0|restore [--replay-erasures]" >&2; exit 2; }
+    if [ "$#" -eq 2 ]; then
+      [ "$2" = "--replay-erasures" ] || { echo "usage: $0 t0|restore [--replay-erasures]" >&2; exit 2; }
+      replay_erasures_opt_in=yes
+    fi
+    ;;
+  *) echo "usage: $0 t0|restore [--replay-erasures]" >&2; exit 2 ;;
+esac
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 NS=data-services
 SCRATCH=ops-db-drill
@@ -227,11 +239,58 @@ kubectl -n "$SCRATCH" wait --for=condition=complete job/audit-verify --timeout=3
 kubectl -n "$SCRATCH" logs job/audit-verify > "$EVID_DIR/ops-db-audit-verify.log" 2>&1 || true
 say "audit chain verification on the copy: ok=$AUDIT_OK ($(tail -1 "$EVID_DIR/ops-db-audit-verify.log" | cut -c1-200))"
 
+if [ "$replay_erasures_opt_in" = yes ]; then
+  drill_public_id="${DRILL_ERASURE_PUBLIC_ID:-}"
+  [ -n "$drill_public_id" ] || { echo "refusing erasure replay: set DRILL_ERASURE_PUBLIC_ID to the synthetic fixture UUID" >&2; exit 2; }
+  python3 -c 'from uuid import UUID; import sys; UUID(sys.argv[1])' "$drill_public_id" || {
+    echo "refusing erasure replay: DRILL_ERASURE_PUBLIC_ID must be a UUID" >&2; exit 2;
+  }
+  # Read the read-only chain-verifier DSN into shell memory. It is sent only over stdin to the API pod.
+  drill_audit_dsn="$(kubectl -n api-gateway get secret audit-secrets -o jsonpath='{.data.verifier-dsn}' | base64 -d)"
+  [ -n "$drill_audit_dsn" ] || { echo "refusing erasure replay: audit verifier DSN is empty" >&2; exit 1; }
+  drill_ops_dsn="postgresql+asyncpg://ops_admin:${pw}@scratch-postgres.${SCRATCH}.svc.cluster.local:5432/operations"
+  replay_erasures_once() {
+    {
+      printf '%s\n%s\n%s\n' "$drill_ops_dsn" "$drill_audit_dsn" "$drill_public_id"
+      cat "$ROOT/scripts/ops/replay_erasures.py"
+    } | kubectl -n api-gateway exec -i deploy/api-service -- python -c '
+import os, sys
+os.environ["DATABASE_URL"] = sys.stdin.readline().rstrip("\n")
+os.environ["AUDIT_DB_DSN"] = sys.stdin.readline().rstrip("\n")
+target = sys.stdin.readline().rstrip("\n")
+sys.argv = ["replay_erasures.py", "--apply", "--no-storage", "--require-drill-target", target]
+__file__ = "/app/scripts/ops/replay_erasures.py"
+source = sys.stdin.read()
+exec(compile(source, __file__, "exec"), globals())
+'
+  }
+  REPLAY_FIRST="$(replay_erasures_once)"
+  printf '%s\n' "$REPLAY_FIRST" | python3 -c '
+import json, sys
+r = json.load(sys.stdin)
+assert r.get("audit_chain_verified") is True, "authoritative audit chain was not verified"
+assert r.get("audit_erasures", 0) > 0, "no authoritative erasures found"
+assert r.get("replayed", 0) >= 1, "the requested fixture was not replayed from this pre-erasure backup"
+print("first replay: chain verified; replayed=%s already_erased=%s" % (r.get("replayed"), r.get("already_erased")))
+'
+  REPLAY_SECOND="$(replay_erasures_once)"
+  printf '%s\n' "$REPLAY_SECOND" | python3 -c '
+import json, sys
+r = json.load(sys.stdin)
+assert r.get("audit_chain_verified") is True, "authoritative audit chain was not verified on second invocation"
+assert r.get("replayed") == 0 and r.get("needs_replay") == 0, "second replay was not idempotent"
+print("second replay: chain verified; replayed=0; idempotent")
+'
+  say "authoritative erasure replay applied to scratch operations DB only (no-storage; two verified invocations)"
+fi
+
 MAXID="$(kubectl -n "$SCRATCH" exec deploy/scratch-postgres -- psql -U ops_admin -d operations -Atc "select coalesce(max(id),0) from applicant_identity")"
 PII="$( { printf '{"dsn":"postgresql+asyncpg://ops_admin:%s@scratch-postgres.%s.svc.cluster.local:5432/operations","audit_dsn":"postgresql+asyncpg://ops_admin:%s@scratch-postgres.%s.svc.cluster.local:5432/audit","kms_sample":%s,"max_id":%s}\n' \
   "$pw" "$SCRATCH" "$pw" "$SCRATCH" "${KMS_SAMPLE:-300}" "$MAXID"; cat "$ROOT/scripts/lab/ops_db_pii_check.py"; } | \
   kubectl -n api-gateway exec -i deploy/api-service -- python -c 'import sys,json; cfg=json.loads(sys.stdin.readline()); exec(sys.stdin.read())' )"
 say "PII and erasure check: $PII"
+
+
 T_VERIFIED="$(date +%s)"; END_ISO="$(now)"
 
 python3 - "$T0_FILE" "$EVID_DIR/ops-db-manifest.json" "$S_OPS" "$S_AUD" "$L_OPS" "$L_AUD" "$S_NEWEST" "$L_NEWEST" "$L_AUD_NEWEST" \

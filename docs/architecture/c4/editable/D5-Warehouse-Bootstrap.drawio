@@ -1,43 +1,65 @@
 <?xml version='1.0' encoding='utf-8'?>
 <mxfile host="app.diagrams.net">
   <diagram id="D5-Warehouse-Bootstrap" name="D5-Warehouse-Bootstrap">
-    <mxGraphModel page="1" pageWidth="2815" pageHeight="1048">
+    <mxGraphModel page="1" pageWidth="3322" pageHeight="1237">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
-        <mxCell id="ent0001" value="Credit Risk Decisioning Platform&#10;[Software System]" style="rounded=1;fillColor=none;strokeColor=#8da2bc;dashed=1;verticalAlign=top;spacingTop=5;" vertex="1" parent="1">
-          <mxGeometry as="geometry" x="592.94" y="208.105" width="2208.1" height="544" />
-        </mxCell>
-        <mxCell id="ent0002" value="4 Warehouse (ns: data-services)" style="rounded=1;fillColor=none;strokeColor=#8da2bc;dashed=1;verticalAlign=top;spacingTop=5;" vertex="1" parent="1">
-          <mxGeometry as="geometry" x="616.94" y="274.105" width="1052.1" height="454" />
-        </mxCell>
-        <mxCell id="ent0008" value="7 Model lifecycle (ns: model-registry, training-data, kubeflow, ray)" style="rounded=1;fillColor=none;strokeColor=#8da2bc;dashed=1;verticalAlign=top;spacingTop=5;" vertex="1" parent="1">
-          <mxGeometry as="geometry" x="1857.04" y="540.105" width="920" height="188" />
-        </mxCell>
-        <mxCell id="ent0003" value="Bureau store (simulated credit&#10;bureau)&#10;[Container: ClickHouse]&#10;&#10;Bureau data" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;fillColor=#e8f5ed;" vertex="1" parent="1">
-          <mxGeometry as="geometry" x="1251.39" y="320.565" width="401.648" height="143.078" />
-        </mxCell>
-        <mxCell id="ent0004" value="Raw internal history&#10;[Container: ClickHouse]&#10;&#10;Raw internal history" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;fillColor=#e8f5ed;" vertex="1" parent="1">
-          <mxGeometry as="geometry" x="1316.17" y="470.375" width="272.087" height="117.469" />
-        </mxCell>
-        <mxCell id="ent0005" value="Feature marts&#10;[Container: ClickHouse]&#10;&#10;Feature tables" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;fillColor=#e8f5ed;" vertex="1" parent="1">
-          <mxGeometry as="geometry" x="1353.9" y="594.375" width="196.634" height="117.469" />
-        </mxCell>
-        <mxCell id="ent0006" value="Warehouse loader&#10;[Container: K8s Jobs]&#10;&#10;Loads source files" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;" vertex="1" parent="1">
-          <mxGeometry as="geometry" x="705.63" y="344.875" width="246.016" height="108.469" />
-        </mxCell>
-        <mxCell id="ent0007" value="Feature mart transformations&#10;[Container: dbt]&#10;&#10;Builds the feature tables" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;" vertex="1" parent="1">
-          <mxGeometry as="geometry" x="632.94" y="483.875" width="391.4" height="108.469" />
-        </mxCell>
-        <mxCell id="ent0009" value="Training snapshot store&#10;[Container: MinIO]&#10;&#10;Holds training snapshots" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;" vertex="1" parent="1">
-          <mxGeometry as="geometry" x="2151.33" y="607.296" width="320.409" height="105.331" />
-        </mxCell>
-        <mxCell id="ent0010" value="Platform engineer&#10;[Person]&#10;&#10;Deploys and operates the platform" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;fillColor=#e7edf7;arcSize=35;" vertex="1" parent="1">
-          <mxGeometry as="geometry" x="7" y="632.938" width="369.941" height="108.469" />
-        </mxCell>
-        <mxCell id="ent0011" value="Home Credit Default Risk dataset&#10;[Software System]&#10;&#10;Stands in for bureau and history data" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;" vertex="1" parent="1">
-          <mxGeometry as="geometry" x="1234.34" y="83.875" width="435.744" height="108.469" />
-        </mxCell>
+        <object id="ent0001" placeholders="1" c4Name="Credit Risk Decisioning Platform" c4Type="SystemScopeBoundary" c4Technology="" c4Description="" label="&lt;b&gt;%c4Name%&lt;/b&gt;&lt;div&gt;[%c4Application%]&lt;/div&gt;" c4Application="Software System">
+          <mxCell style="rounded=1;fontSize=11;whiteSpace=wrap;html=1;dashed=1;arcSize=20;fillColor=none;strokeColor=#666666;fontColor=#333333;labelBackgroundColor=none;align=left;verticalAlign=bottom;labelBorderColor=none;spacingTop=0;spacing=10;dashPattern=8 4;metaEdit=1;rotatable=0;perimeter=rectanglePerimeter;noLabel=0;labelPadding=0;allowArrows=0;connectable=0;expand=0;recursiveResize=0;editable=1;pointerEvents=0;absoluteArcSize=1;points=[[0.25,0,0],[0.5,0,0],[0.75,0,0],[1,0.25,0],[1,0.5,0],[1,0.75,0],[0.75,1,0],[0.5,1,0],[0.25,1,0],[0,0.75,0],[0,0.5,0],[0,0.25,0]];" vertex="1" parent="1">
+            <mxGeometry as="geometry" x="699.669" y="245.564" width="2605.56" height="641.92" />
+          </mxCell>
+        </object>
+        <object id="ent0002" placeholders="1" c4Name="4 Warehouse (ns: data-services)" c4Type="SystemScopeBoundary" c4Technology="" c4Description="" label="&lt;b&gt;%c4Name%&lt;/b&gt;&lt;div&gt;[%c4Application%]&lt;/div&gt;" c4Application="Software System">
+          <mxCell style="rounded=1;fontSize=11;whiteSpace=wrap;html=1;dashed=1;arcSize=20;fillColor=none;strokeColor=#666666;fontColor=#333333;labelBackgroundColor=none;align=left;verticalAlign=bottom;labelBorderColor=none;spacingTop=0;spacing=10;dashPattern=8 4;metaEdit=1;rotatable=0;perimeter=rectanglePerimeter;noLabel=0;labelPadding=0;allowArrows=0;connectable=0;expand=0;recursiveResize=0;editable=1;pointerEvents=0;absoluteArcSize=1;points=[[0.25,0,0],[0.5,0,0],[0.75,0,0],[1,0.25,0],[1,0.5,0],[1,0.75,0],[0.75,1,0],[0.5,1,0],[0.25,1,0],[0,0.75,0],[0,0.5,0],[0,0.25,0]];" vertex="1" parent="1">
+            <mxGeometry as="geometry" x="727.989" y="323.444" width="1241.48" height="535.72" />
+          </mxCell>
+        </object>
+        <object id="ent0008" placeholders="1" c4Name="7 Model lifecycle (ns: model-registry, training-data, kubeflow, ray)" c4Type="SystemScopeBoundary" c4Technology="" c4Description="" label="&lt;b&gt;%c4Name%&lt;/b&gt;&lt;div&gt;[%c4Application%]&lt;/div&gt;" c4Application="Software System">
+          <mxCell style="rounded=1;fontSize=11;whiteSpace=wrap;html=1;dashed=1;arcSize=20;fillColor=none;strokeColor=#666666;fontColor=#333333;labelBackgroundColor=none;align=left;verticalAlign=bottom;labelBorderColor=none;spacingTop=0;spacing=10;dashPattern=8 4;metaEdit=1;rotatable=0;perimeter=rectanglePerimeter;noLabel=0;labelPadding=0;allowArrows=0;connectable=0;expand=0;recursiveResize=0;editable=1;pointerEvents=0;absoluteArcSize=1;points=[[0.25,0,0],[0.5,0,0],[0.75,0,0],[1,0.25,0],[1,0.5,0],[1,0.75,0],[0.75,1,0],[0.5,1,0],[0.25,1,0],[0,0.75,0],[0,0.5,0],[0,0.25,0]];" vertex="1" parent="1">
+            <mxGeometry as="geometry" x="2191.31" y="637.324" width="1085.6" height="221.84" />
+          </mxCell>
+        </object>
+        <object id="ent0003" placeholders="1" c4Name="Bureau store (simulated credit" c4Type="Container" c4Technology="ClickHouse" c4Description="bureau) Bureau data" label="&lt;font style=&quot;font-size:16px&quot;&gt;&lt;b&gt;%c4Name%&lt;/b&gt;&lt;/font&gt;&lt;div&gt;[%c4Type%: %c4Technology%]&lt;/div&gt;&lt;div&gt;&lt;font style=&quot;font-size:11px&quot;&gt;%c4Description%&lt;/font&gt;&lt;/div&gt;">
+          <mxCell style="shape=cylinder3;size=15;whiteSpace=wrap;html=1;boundedLbl=1;rounded=0;labelBackgroundColor=none;fillColor=#23A2D9;fontSize=12;fontColor=#ffffff;align=center;strokeColor=#0E7DAD;metaEdit=1;points=[[0.5,0,0],[1,0.25,0],[1,0.5,0],[1,0.75,0],[0.5,1,0],[0,0.75,0],[0,0.5,0],[0,0.25,0]];resizable=0;" vertex="1" parent="1">
+            <mxGeometry as="geometry" x="1476.64" y="378.267" width="401.648" height="143.078" />
+          </mxCell>
+        </object>
+        <object id="ent0004" placeholders="1" c4Name="Raw internal history" c4Type="Container" c4Technology="ClickHouse" c4Description="Raw internal history" label="&lt;font style=&quot;font-size:16px&quot;&gt;&lt;b&gt;%c4Name%&lt;/b&gt;&lt;/font&gt;&lt;div&gt;[%c4Type%: %c4Technology%]&lt;/div&gt;&lt;div&gt;&lt;font style=&quot;font-size:11px&quot;&gt;%c4Description%&lt;/font&gt;&lt;/div&gt;">
+          <mxCell style="shape=cylinder3;size=15;whiteSpace=wrap;html=1;boundedLbl=1;rounded=0;labelBackgroundColor=none;fillColor=#23A2D9;fontSize=12;fontColor=#ffffff;align=center;strokeColor=#0E7DAD;metaEdit=1;points=[[0.5,0,0],[1,0.25,0],[1,0.5,0],[1,0.75,0],[0.5,1,0],[0,0.75,0],[0,0.5,0],[0,0.25,0]];resizable=0;" vertex="1" parent="1">
+            <mxGeometry as="geometry" x="1553.08" y="555.043" width="272.087" height="117.469" />
+          </mxCell>
+        </object>
+        <object id="ent0005" placeholders="1" c4Name="Feature marts" c4Type="Container" c4Technology="ClickHouse" c4Description="Feature tables" label="&lt;font style=&quot;font-size:16px&quot;&gt;&lt;b&gt;%c4Name%&lt;/b&gt;&lt;/font&gt;&lt;div&gt;[%c4Type%: %c4Technology%]&lt;/div&gt;&lt;div&gt;&lt;font style=&quot;font-size:11px&quot;&gt;%c4Description%&lt;/font&gt;&lt;/div&gt;">
+          <mxCell style="shape=cylinder3;size=15;whiteSpace=wrap;html=1;boundedLbl=1;rounded=0;labelBackgroundColor=none;fillColor=#23A2D9;fontSize=12;fontColor=#ffffff;align=center;strokeColor=#0E7DAD;metaEdit=1;points=[[0.5,0,0],[1,0.25,0],[1,0.5,0],[1,0.75,0],[0.5,1,0],[0,0.75,0],[0,0.5,0],[0,0.25,0]];resizable=0;" vertex="1" parent="1">
+            <mxGeometry as="geometry" x="1597.6" y="701.362" width="196.634" height="117.469" />
+          </mxCell>
+        </object>
+        <object id="ent0006" placeholders="1" c4Name="Warehouse loader" c4Type="Container" c4Technology="K8s Jobs" c4Description="Loads source files" label="&lt;font style=&quot;font-size:16px&quot;&gt;&lt;b&gt;%c4Name%&lt;/b&gt;&lt;/font&gt;&lt;div&gt;[%c4Type%: %c4Technology%]&lt;/div&gt;&lt;div&gt;&lt;font style=&quot;font-size:11px&quot;&gt;%c4Description%&lt;/font&gt;&lt;/div&gt;">
+          <mxCell style="rounded=1;whiteSpace=wrap;html=1;fontSize=11;labelBackgroundColor=none;fillColor=#23A2D9;fontColor=#ffffff;align=center;arcSize=10;strokeColor=#0E7DAD;metaEdit=1;resizable=0;roundedPerimeter=1;points=[[0.25,0,0],[0.5,0,0],[0.75,0,0],[1,0.25,0],[1,0.5,0],[1,0.75,0],[0.75,1,0],[0.5,1,0],[0.25,1,0],[0,0.75,0],[0,0.5,0],[0,0.25,0]];" vertex="1" parent="1">
+            <mxGeometry as="geometry" x="832.643" y="406.952" width="246.016" height="108.469" />
+          </mxCell>
+        </object>
+        <object id="ent0007" placeholders="1" c4Name="Feature mart transformations" c4Type="Container" c4Technology="dbt" c4Description="Builds the feature tables" label="&lt;font style=&quot;font-size:16px&quot;&gt;&lt;b&gt;%c4Name%&lt;/b&gt;&lt;/font&gt;&lt;div&gt;[%c4Type%: %c4Technology%]&lt;/div&gt;&lt;div&gt;&lt;font style=&quot;font-size:11px&quot;&gt;%c4Description%&lt;/font&gt;&lt;/div&gt;">
+          <mxCell style="rounded=1;whiteSpace=wrap;html=1;fontSize=11;labelBackgroundColor=none;fillColor=#23A2D9;fontColor=#ffffff;align=center;arcSize=10;strokeColor=#0E7DAD;metaEdit=1;resizable=0;roundedPerimeter=1;points=[[0.25,0,0],[0.5,0,0],[0.75,0,0],[1,0.25,0],[1,0.5,0],[1,0.75,0],[0.75,1,0],[0.5,1,0],[0.25,1,0],[0,0.75,0],[0,0.5,0],[0,0.25,0]];" vertex="1" parent="1">
+            <mxGeometry as="geometry" x="746.869" y="570.972" width="391.4" height="108.469" />
+          </mxCell>
+        </object>
+        <object id="ent0009" placeholders="1" c4Name="Training snapshot store" c4Type="Container" c4Technology="MinIO" c4Description="Holds training snapshots" label="&lt;font style=&quot;font-size:16px&quot;&gt;&lt;b&gt;%c4Name%&lt;/b&gt;&lt;/font&gt;&lt;div&gt;[%c4Type%: %c4Technology%]&lt;/div&gt;&lt;div&gt;&lt;font style=&quot;font-size:11px&quot;&gt;%c4Description%&lt;/font&gt;&lt;/div&gt;">
+          <mxCell style="rounded=1;whiteSpace=wrap;html=1;fontSize=11;labelBackgroundColor=none;fillColor=#23A2D9;fontColor=#ffffff;align=center;arcSize=10;strokeColor=#0E7DAD;metaEdit=1;resizable=0;roundedPerimeter=1;points=[[0.25,0,0],[0.5,0,0],[0.75,0,0],[1,0.25,0],[1,0.5,0],[1,0.75,0],[0.75,1,0],[0.5,1,0],[0.25,1,0],[0,0.75,0],[0,0.5,0],[0,0.25,0]];" vertex="1" parent="1">
+            <mxGeometry as="geometry" x="2538.57" y="716.609" width="320.409" height="105.331" />
+          </mxCell>
+        </object>
+        <object id="ent0010" placeholders="1" c4Name="Platform engineer" c4Type="Person" c4Technology="" c4Description="Deploys and operates the platform" label="&lt;font style=&quot;font-size:16px&quot;&gt;&lt;b&gt;%c4Name%&lt;/b&gt;&lt;/font&gt;&lt;div&gt;[%c4Type%]&lt;/div&gt;&lt;div&gt;&lt;font style=&quot;font-size:11px&quot;&gt;%c4Description%&lt;/font&gt;&lt;/div&gt;">
+          <mxCell style="html=1;fontSize=11;dashed=0;whiteSpace=wrap;fillColor=#083F75;strokeColor=#06315C;fontColor=#ffffff;shape=mxgraph.c4.person2;align=center;metaEdit=1;points=[[0.5,0,0],[1,0.5,0],[1,0.75,0],[0.75,1,0],[0.5,1,0],[0.25,1,0],[0,0.75,0],[0,0.5,0]];resizable=0;" vertex="1" parent="1">
+            <mxGeometry as="geometry" x="8.26" y="746.867" width="369.941" height="108.469" />
+          </mxCell>
+        </object>
+        <object id="ent0011" placeholders="1" c4Name="Home Credit Default Risk dataset" c4Type="Software System" c4Technology="" c4Description="Stands in for bureau and history data" label="&lt;font style=&quot;font-size:16px&quot;&gt;&lt;b&gt;%c4Name%&lt;/b&gt;&lt;/font&gt;&lt;div&gt;[%c4Type%]&lt;/div&gt;&lt;div&gt;&lt;font style=&quot;font-size:11px&quot;&gt;%c4Description%&lt;/font&gt;&lt;/div&gt;">
+          <mxCell style="rounded=1;whiteSpace=wrap;html=1;labelBackgroundColor=none;fillColor=#1061B0;fontColor=#ffffff;align=center;arcSize=10;strokeColor=#0D5091;metaEdit=1;resizable=0;roundedPerimeter=1;points=[[0.25,0,0],[0.5,0,0],[0.75,0,0],[1,0.25,0],[1,0.5,0],[1,0.75,0],[0.75,1,0],[0.5,1,0],[0.25,1,0],[0,0.75,0],[0,0.5,0],[0,0.25,0]];" vertex="1" parent="1">
+            <mxGeometry as="geometry" x="1456.52" y="98.9725" width="435.744" height="108.469" />
+          </mxCell>
+        </object>
         <mxCell id="lnk12" value="1: make k8s-load-dwh&#10;[kubectl]" edge="1" parent="1" source="ent0010" target="ent0006" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
           <mxGeometry as="geometry" relative="1" />
         </mxCell>
@@ -66,7 +88,7 @@
           <mxGeometry as="geometry" relative="1" />
         </mxCell>
         <mxCell id="view-key" value="Legend  •  Container, Database  |  Container, Database, Risk  |  Container, Job  |  Container, Storage  |  Person  |  Software System, External  |  Arrow: labeled dependency or numbered runtime interaction" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;align=left;" vertex="1" parent="1">
-          <mxGeometry as="geometry" x="12" y="790" width="2791" height="52" />
+          <mxGeometry as="geometry" x="14.16" y="932.2" width="2791" height="52" />
         </mxCell>
       </root>
     </mxGraphModel>

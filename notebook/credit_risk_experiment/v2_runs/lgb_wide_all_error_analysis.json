@@ -1,0 +1,287 @@
+{
+  "run": "lgb_wide_all",
+  "rows": 196806,
+  "default_rate": 0.08072924605957135,
+  "auc": 0.7874272865402226,
+  "segments_weakest_auc": [
+    {
+      "segment": "age_band",
+      "level": "(60, 100]",
+      "n": 22429,
+      "default_rate": 0.0485,
+      "auc": 0.7436,
+      "observed_over_predicted": 1.025
+    },
+    {
+      "segment": "age_band",
+      "level": "(0, 25]",
+      "n": 7878,
+      "default_rate": 0.124,
+      "auc": 0.7457,
+      "observed_over_predicted": 0.985
+    },
+    {
+      "segment": "income_type",
+      "level": "Pensioner",
+      "n": 35207,
+      "default_rate": 0.0539,
+      "auc": 0.7536,
+      "observed_over_predicted": 1.012
+    },
+    {
+      "segment": "employment",
+      "level": "no_employment_sentinel",
+      "n": 35214,
+      "default_rate": 0.054,
+      "auc": 0.754,
+      "observed_over_predicted": 1.013
+    },
+    {
+      "segment": "education",
+      "level": "Incomplete higher",
+      "n": 6692,
+      "default_rate": 0.085,
+      "auc": 0.766,
+      "observed_over_predicted": 1.013
+    },
+    {
+      "segment": "credit_to_income",
+      "level": "(5.787, 49.227]",
+      "n": 39361,
+      "default_rate": 0.0726,
+      "auc": 0.7685,
+      "observed_over_predicted": 1.019
+    },
+    {
+      "segment": "age_band",
+      "level": "(25, 30]",
+      "n": 21216,
+      "default_rate": 0.1108,
+      "auc": 0.7699,
+      "observed_over_predicted": 1.004
+    },
+    {
+      "segment": "education",
+      "level": "Lower secondary",
+      "n": 2465,
+      "default_rate": 0.1103,
+      "auc": 0.7706,
+      "observed_over_predicted": 1.08
+    },
+    {
+      "segment": "age_band",
+      "level": "(50, 60]",
+      "n": 43679,
+      "default_rate": 0.061,
+      "auc": 0.7752,
+      "observed_over_predicted": 0.992
+    },
+    {
+      "segment": "has_bureau",
+      "level": "False",
+      "n": 28224,
+      "default_rate": 0.1019,
+      "auc": 0.7775,
+      "observed_over_predicted": 1.01
+    },
+    {
+      "segment": "ext_scores_observed",
+      "level": "1",
+      "n": 23465,
+      "default_rate": 0.1004,
+      "auc": 0.7798,
+      "observed_over_predicted": 1.001
+    },
+    {
+      "segment": "contract",
+      "level": "Revolving loans",
+      "n": 18741,
+      "default_rate": 0.055,
+      "auc": 0.7813,
+      "observed_over_predicted": 0.977
+    }
+  ],
+  "segments_strongest_auc": [
+    {
+      "segment": "credit_to_income",
+      "level": "(2.766, 3.907]",
+      "n": 39352,
+      "default_rate": 0.0893,
+      "auc": 0.7939,
+      "observed_over_predicted": 1.019
+    },
+    {
+      "segment": "credit_to_income",
+      "level": "(0.00381, 1.818]",
+      "n": 39382,
+      "default_rate": 0.0732,
+      "auc": 0.7943,
+      "observed_over_predicted": 1.006
+    },
+    {
+      "segment": "has_previous_loans",
+      "level": "False",
+      "n": 10621,
+      "default_rate": 0.0568,
+      "auc": 0.7948,
+      "observed_over_predicted": 1.014
+    },
+    {
+      "segment": "has_pos",
+      "level": "False",
+      "n": 11634,
+      "default_rate": 0.064,
+      "auc": 0.8065,
+      "observed_over_predicted": 1.003
+    },
+    {
+      "segment": "has_installments",
+      "level": "False",
+      "n": 10212,
+      "default_rate": 0.0567,
+      "auc": 0.8065,
+      "observed_over_predicted": 1.017
+    }
+  ],
+  "missed_defaulters": {
+    "n": 1453,
+    "share_of_defaulters": 0.09145266868076536,
+    "caught_n": 8983
+  },
+  "missed_vs_safe_nondefaulters_numeric_smd": {
+    "new_ext_weighted": -0.19310985199628825,
+    "external_mean": -0.19259805682025338,
+    "new_prev_recent_rate_mean": 0.18998576202136874,
+    "new_ext23_prod": -0.1846398486411949,
+    "card_utilization_max": 0.15852733847650038,
+    "external_min": -0.15823911094487372,
+    "EXT_SOURCE_1": -0.148451379865952,
+    "EXT_SOURCE_3": -0.12951981503527948,
+    "new_ext_prod": -0.12068772365111358,
+    "EXT_SOURCE_2": -0.11612046565064303,
+    "EXT_SOURCE_2_vs_NAME_INCOME_TYPE": -0.11265087681454647,
+    "EXT_SOURCE_2_vs_ORGANIZATION_TYPE": -0.11099159668310826,
+    "credit_to_annuity": 0.11032620825453515,
+    "previous_365d_term_mean": 0.10822234513925814,
+    "bureau_active_count": 0.10324594015435724
+  },
+  "missed_vs_caught_numeric_smd": {
+    "new_ext_weighted": 2.4426286770457666,
+    "new_ext23_prod": 2.433770322216045,
+    "external_mean": 2.426987679784334,
+    "new_ext_mean_x_age": 2.071446899072895,
+    "external_min": 2.012526635051461,
+    "EXT_SOURCE_3": 1.823834102673071,
+    "new_ext_mean_x_credit_term": 1.615807984230783,
+    "EXT_SOURCE_1": 1.5240441541649667,
+    "card_3m_account_utilization_mean": -1.4932088785808812,
+    "card_3m_worst_account_utilization": -1.4825893932305165,
+    "EXT_SOURCE_2_vs_OCCUPATION_TYPE": 1.4773314455488507,
+    "EXT_SOURCE_2": 1.4615692150963104,
+    "card_recent_utilization_mean": -1.4564697506868955,
+    "EXT_SOURCE_2_vs_ORGANIZATION_TYPE": 1.446173271421333,
+    "EXT_SOURCE_2_vs_NAME_INCOME_TYPE": 1.4386737543618937
+  },
+  "categorical_lift_missed_vs_safe": [
+    {
+      "column": "OCCUPATION_TYPE",
+      "level": "Drivers",
+      "share_in_missed": 0.054,
+      "share_in_safe_nondefaulters": 0.038,
+      "lift": 1.42
+    },
+    {
+      "column": "ORGANIZATION_TYPE",
+      "level": "Transport: type 4",
+      "share_in_missed": 0.021,
+      "share_in_safe_nondefaulters": 0.015,
+      "lift": 1.4
+    },
+    {
+      "column": "ORGANIZATION_TYPE",
+      "level": "Business Entity Type 2",
+      "share_in_missed": 0.023,
+      "share_in_safe_nondefaulters": 0.032,
+      "lift": 0.72
+    },
+    {
+      "column": "OCCUPATION_TYPE",
+      "level": "Accountants",
+      "share_in_missed": 0.035,
+      "share_in_safe_nondefaulters": 0.047,
+      "lift": 0.75
+    },
+    {
+      "column": "NAME_HOUSING_TYPE",
+      "level": "Municipal apartment",
+      "share_in_missed": 0.043,
+      "share_in_safe_nondefaulters": 0.034,
+      "lift": 1.27
+    },
+    {
+      "column": "NAME_FAMILY_STATUS",
+      "level": "Separated",
+      "share_in_missed": 0.08,
+      "share_in_safe_nondefaulters": 0.064,
+      "lift": 1.25
+    },
+    {
+      "column": "NAME_CONTRACT_TYPE",
+      "level": "Revolving loans",
+      "share_in_missed": 0.095,
+      "share_in_safe_nondefaulters": 0.119,
+      "lift": 0.8
+    },
+    {
+      "column": "NAME_INCOME_TYPE",
+      "level": "State servant",
+      "share_in_missed": 0.078,
+      "share_in_safe_nondefaulters": 0.095,
+      "lift": 0.82
+    },
+    {
+      "column": "NAME_FAMILY_STATUS",
+      "level": "Widow",
+      "share_in_missed": 0.079,
+      "share_in_safe_nondefaulters": 0.065,
+      "lift": 1.21
+    },
+    {
+      "column": "OCCUPATION_TYPE",
+      "level": "Managers",
+      "share_in_missed": 0.076,
+      "share_in_safe_nondefaulters": 0.089,
+      "lift": 0.86
+    },
+    {
+      "column": "NAME_EDUCATION_TYPE",
+      "level": "Incomplete higher",
+      "share_in_missed": 0.034,
+      "share_in_safe_nondefaulters": 0.029,
+      "lift": 1.16
+    },
+    {
+      "column": "OCCUPATION_TYPE",
+      "level": "Laborers",
+      "share_in_missed": 0.11,
+      "share_in_safe_nondefaulters": 0.127,
+      "lift": 0.87
+    }
+  ],
+  "safe_band": {
+    "rows": 78722,
+    "defaults": 1453,
+    "default_rate": 0.018457356266355023,
+    "main_model_auc_inside_band": 0.6214075892589894,
+    "specialist_auc_inside_band": 0.5774780584594766,
+    "note": "specialist trained and scored by 5-fold CV on the band only"
+  },
+  "low_score_positives_bottom20": {
+    "n": 463,
+    "share_of_class": 0.029141490433031218
+  },
+  "high_score_negatives_top10": {
+    "n": 13788,
+    "share_of_class": 0.0762113222564919
+  }
+}

@@ -217,7 +217,7 @@ workspace "Credit Risk Decisioning Platform" "Event-driven loan scoring: CDC -> 
 
             # ============ Current decision, identity and audit runtime ============
             group "10 Decision delivery (ns: api-gateway)" {
-                decisionRecorder = container "Decision recorder" "Records each decision and status" "Python, Kafka" {
+                decisionRecorder = container "Decision recorder" "Consumes scoring, timeout and failure events; persists automated decisions and manual-review referrals in the operational status log" "Python, Kafka" {
                     consume = component "Kafka consumer" "Reads scoring, timeout and failure events" "Python"
                     dispatch = component "Decision handlers" "Map events to decision or referral" "Python"
                     persist = component "Status writer" "Persists idempotent outcomes" "PostgreSQL"
@@ -250,7 +250,7 @@ workspace "Credit Risk Decisioning Platform" "Event-driven loan scoring: CDC -> 
                     publish = component "Mart publisher" "Builds and validates reporting marts" "Airflow task"
                     retrain = component "Retraining gate" "Checks evidence and submits eligible candidates" "Airflow DAG"
                 }
-                superset = container "Reporting dashboards" "Queries operational and portfolio views" "Apache Superset"
+                superset = container "Reporting dashboards" "Lab-hosted Superset reads operational PostgreSQL views and published ClickHouse marts; deployed location depends on the environment" "Apache Superset"
             }
             group "13 Audit (ns: api-gateway)" {
                 auditDb = container "Audit log" "Append-only audit log" "PostgreSQL" "Database"
@@ -273,7 +273,7 @@ workspace "Credit Risk Decisioning Platform" "Event-driven loan scoring: CDC -> 
         # ==================================================================
         # Relationships — intake
         # ==================================================================
-        applicant -> crs.ingress "Opens the web UI" "HTTP :80"
+        applicant -> crs.ingress "Opens the applicant portal" "Portal TLS termination unverified"
         crs.ingress -> crs.frontend "Legacy route (retired)" "HTTP :8501" "Optional"
         crs.ingress -> crs.api.routes "Routes '/api/*' (rewrite)" "HTTP :80 -> :8000"
         crs.frontend -> crs.api.routes "Legacy submit path (retired)" "HTTP/JSON" "Optional"
@@ -497,8 +497,7 @@ workspace "Credit Risk Decisioning Platform" "Event-driven loan scoring: CDC -> 
         crs.staffPortal -> crs.api.routes "Calls the API as the user" "HTTP/JSON"
         crs.applicantPortal -> crs.api.routes "Calls the API as the user" "HTTP/JSON"
         crs.staffPortal -> crs.api.reviewRoutes "Review queue" "HTTP/JSON"
-        crs.staffPortal -> crs.docStore "Browser uploads documents" "HTTPS PUT"
-        crs.applicantPortal -> crs.docStore "Browser uploads documents" "HTTPS PUT"
+        applicant -> crs.docStore "Uploads document bytes with a presigned request" "S3 URL; scheme depends on endpoint"
         crs.api.routes -> crs.api.authn "Verifies the token" "FastAPI Depends"
         crs.api.reviewRoutes -> crs.api.authn "Every request: verify the bearer token" "FastAPI Depends"
         crs.api.authn -> crs.keycloak "Fetches and caches signing keys" "HTTPS"
@@ -508,8 +507,7 @@ workspace "Credit Risk Decisioning Platform" "Event-driven loan scoring: CDC -> 
         crs.api.reviewRoutes -> crs.api.auditWriter "Records claims" "In-process call"
         crs.api.reviewRoutes -> crs.opsDb "Claims and resolves manual reviews" "asyncpg"
         crs.api.reviewRoutes -> crs.auditDb "Reads the audit view" "asyncpg"
-        crs.api.auditWriter -> crs.auditDb "INSERT audit_event (hash-chained)" "asyncpg"
-        crs.decisionRecorder -> crs.auditDb "Records automated decisions" "asyncpg"
+        crs.api.auditWriter -> crs.auditDb "INSERT audit_event (hash-chained), when audit DB is configured" "asyncpg" "Optional"
         crs.decisionRecorder -> crs.tDlq "Consumes failures for manual review" "Kafka"
         crs.mlflowWatcher -> crs.auditDb "Records model promotions" "asyncpg"
         crs.elastic -> crs.auditDb "Indexes audit_event for search" "Logstash JDBC input"
@@ -865,7 +863,7 @@ workspace "Credit Risk Decisioning Platform" "Event-driven loan scoring: CDC -> 
         # ------------------------------------------------------------------
         # Level 2 — containers (one overview + one view per plane)
         # ------------------------------------------------------------------
-        container crs "L2-All" "Current runtime: portals, CDC-driven features, readiness, Knative/Triton scoring, status recording and model promotion." {
+        container crs "L2-All" "Index of the core application-to-decision path. Use the focused views for reporting, monitoring and deployment details." {
             include applicant scientist crs.ingress crs.staffIngress crs.staffPortal crs.applicantPortal crs.keycloak crs.sessionRedis crs.api crs.opsDb crs.decisionRecorder crs.debezium crs.kafka crs.flink crs.bureauConsumer crs.dwhConsumer crs.feastStream crs.redis crs.tReady crs.tTimeout crs.sequence crs.scoring crs.servingWatcher crs.mlflow crs.kfp
             autoLayout lr 100 72
         }
@@ -1039,7 +1037,7 @@ workspace "Credit Risk Decisioning Platform" "Event-driven loan scoring: CDC -> 
         dynamic crs "D4-Upload-Document" "S4: an applicant document is uploaded with a presigned URL." {
             crs.applicantPortal -> crs.api "POST /api/v1/presigned-url"
             crs.api -> crs.docStore "presigned_put_object"
-            crs.applicantPortal -> crs.docStore "Browser PUTs file bytes to the presigned URL"
+            applicant -> crs.docStore "PUTs document bytes using the presigned URL"
             crs.applicantPortal -> crs.api "Submits the application"
             crs.api -> crs.opsDb "Stores document references"
             autoLayout lr 100 72
@@ -1165,7 +1163,7 @@ workspace "Credit Risk Decisioning Platform" "Event-driven loan scoring: CDC -> 
             crs.applicantPortal -> crs.keycloak "Redirect: register or sign in"
             applicant -> crs.keycloak "Verifies email, signs in"
             crs.applicantPortal -> crs.api "POST /api/v1/presigned-url"
-            crs.applicantPortal -> crs.docStore "Browser PUTs the document"
+            applicant -> crs.docStore "PUTs document bytes using the presigned URL"
             crs.applicantPortal -> crs.api "POST /api/v1/applications"
             crs.api -> crs.opsDb "INSERT application"
             crs.api -> crs.auditDb "audit_event submit_application allowed"
@@ -1174,8 +1172,7 @@ workspace "Credit Risk Decisioning Platform" "Event-driven loan scoring: CDC -> 
             autoLayout lr 100 72
         }
         dynamic crs "T-D13-Review-and-Audit" "E5/E13 target flow: an under-review decision is resolved by an underwriter and traced by an auditor." {
-            crs.decisionRecorder -> crs.opsDb "Records a review decision"
-            crs.decisionRecorder -> crs.auditDb "audit_event decision"
+            crs.api -> crs.opsDb "Persists human review outcome"
             underwriter -> crs.staffIngress "Opens the review queue"
             crs.staffIngress -> crs.staffPortal "Routes the staff host"
             crs.staffPortal -> crs.api "POST /api/v1/reviews/{id}/claim"
@@ -1194,7 +1191,6 @@ workspace "Credit Risk Decisioning Platform" "Event-driven loan scoring: CDC -> 
             crs.dlqSink -> crs.tDlq "Produce failed event"
             crs.decisionRecorder -> crs.tDlq "Consume"
             crs.decisionRecorder -> crs.opsDb "manual_review"
-            crs.decisionRecorder -> crs.auditDb "audit_event decision (fallback)"
             underwriter -> crs.staffIngress "Sees the application in the queue"
             autoLayout lr 100 72
         }

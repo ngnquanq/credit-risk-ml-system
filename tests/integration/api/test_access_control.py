@@ -408,3 +408,33 @@ async def test_override_requiring_independent_approval_refuses_single_actor(api_
     response = await api_client.post(f"/api/v1/applications/{row.public_id}/override",
                                     json={"direction": "high_side", "reason_code": "OVR_DOCUMENTS_INCONSISTENT"})
     assert response.status_code == 503
+
+
+async def test_review_queue_batches_queries_and_bounds_selected_refs_by_limit(api_client, act_as, apps, db_session):
+    """Regression: large manual-review queues (>32,767 referrals) must slice to ``limit`` before IN(...) and avoid N+1."""
+    from sqlalchemy import event
+
+    for idx in range(25):
+        sk = f"BULK_{idx:03d}"
+        await _application(db_session, sk, channel="staff", created_by_sub="off-9", branch_id="HN01")
+        await _status(db_session, sk, "manual_review", reasons=["thin_file"])
+
+    statements: list[str] = []
+
+    def capture(_conn, _cursor, statement, _parameters, _context, _executemany):
+        statements.append(statement)
+
+    sync_engine = db_session.bind.sync_engine
+    event.listen(sync_engine, "before_cursor_execute", capture)
+    try:
+        act_as("uw-1", "staff", {"underwriter"})
+        resp = await api_client.get("/api/v1/reviews?limit=2")
+    finally:
+        event.remove(sync_engine, "before_cursor_execute", capture)
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert len(body) == 2
+    # At most 3 SELECTs (active status history, bounded loan_applications, optional bounded review_lease), never O(N).
+    selects = [s for s in statements if s.lstrip().upper().startswith("SELECT")]
+    assert len(selects) <= 4, f"Expected bounded query count, got {len(selects)}: {selects}"

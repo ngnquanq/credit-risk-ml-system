@@ -151,9 +151,38 @@ async def replay_erasures(
     apply: bool = False,
     verify_audit_chain: bool = True,
     document_store: Any = None,
+    require_drill_target: Optional[str] = None,
 ) -> dict[str, Any]:
     """Inspect or apply all authoritative audit erasures onto ``ops_engine``."""
     targets = await load_and_verify_audit_erasures(audit_engine, verify=verify_audit_chain)
+    if require_drill_target:
+        async with audit_engine.connect() as conn:
+            result = await conn.execute(
+                text(
+                    "SELECT DISTINCT resource_id FROM audit_event "
+                    "WHERE actor_sub = 'drill:ops-db-restore' AND action = 'erasure' "
+                    "AND resource_type = 'application' AND outcome = 'allowed' "
+                    "AND resource_id = :public_id"
+                ),
+                {"public_id": require_drill_target},
+            )
+            drill_ids = {str(row[0]) for row in result.fetchall()}
+        if not drill_ids:
+            raise SystemExit("refusing replay: authoritative audit has no matching allowed erasure event")
+        if drill_ids != {require_drill_target}:
+            raise SystemExit("refusing replay: authoritative audit target does not match requested fixture UUID")
+        replay_ids = {public_id for public_id, _actor in targets}
+        if not drill_ids.issubset(replay_ids):
+            raise SystemExit("refusing replay: drill fixture event is not in the verified erasure set")
+        async with ops_engine.connect() as conn:
+            for public_id in drill_ids:
+                ref = (
+                    await conn.execute(
+                        select(LoanApplication.sk_id_curr).where(LoanApplication.public_id == public_id)
+                    )
+                ).scalar_one_or_none()
+                if ref is None or not str(ref).startswith("SYNTHETIC-"):
+                    raise SystemExit("refusing replay: drill audit target is missing or not synthetic in restored DB")
     session_factory = async_sessionmaker(ops_engine, class_=AsyncSession, expire_on_commit=False)
 
     already_erased = 0
@@ -268,6 +297,7 @@ async def _cli_async(args: argparse.Namespace) -> int:
             apply=args.apply,
             verify_audit_chain=not args.skip_chain_verify,
             document_store=store,
+            require_drill_target=args.require_drill_target,
         )
     finally:
         await ops_engine.dispose()
@@ -283,7 +313,17 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--apply", action="store_true", help="Execute shredding (default is dry-run)")
     ap.add_argument("--no-storage", action="store_true", help="Skip object-storage document deletion")
     ap.add_argument("--skip-chain-verify", action="store_true", help="Break-glass: skip full E13 hash-chain check")
+    ap.add_argument(
+        "--require-drill-target",
+        metavar="PUBLIC_UUID",
+        help="require this exact verified ops-db-restore event linked to a synthetic restored applicant",
+    )
     args = ap.parse_args(argv)
+    if args.require_drill_target:
+        try:
+            args.require_drill_target = str(__import__("uuid").UUID(args.require_drill_target))
+        except ValueError:
+            ap.error("--require-drill-target must be a valid UUID")
     try:
         return asyncio.run(_cli_async(args))
     except ChainTamperedError as exc:

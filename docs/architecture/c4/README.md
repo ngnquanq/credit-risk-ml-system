@@ -2,6 +2,8 @@
 
 The architecture of the Credit Risk Decisioning Platform in [Structurizr DSL](https://docs.structurizr.com/dsl). The current runtime is modeled once: applicant and staff portals with Keycloak, CDC-driven feature processing, Feast readiness and hard timeouts, Knative/Triton scoring, decision recording and model promotion. The lab and both AWS targets have separate deployment views. Production views describe configuration and are not evidence of a production deployment.
 
+For the code-backed reading order, six domain summaries, deployment caveats and visual acceptance criteria, see the [C4 design handoff](CLAUDE-DESIGN-HANDOFF.md). Start with that guide before reviewing the detailed diagrams.
+
 | Path | What it is |
 |---|---|
 | [`workspace.dsl`](workspace.dsl) | **Source of truth.** C4 model, runtime relationships, deployment environments, views and styles. |
@@ -51,9 +53,10 @@ The visual references are the [FSDS project overview](https://github.com/cvinhng
 | --- | --- | --- |
 | Intake and identity | `L2-1-Intake`, `L3-Applicant-Portal`, `L3-Staff-Portal`, `L3-API` | [Intake, identity and review](../components/intake.md) |
 | Streaming and readiness | `L2-2-Feature-Pipeline`, `L2-7-Feature-Topics`, `L3-Flink`, `L3-Bureau-Service`, `L3-DWH-Service`, `L3-Feast-Materialiser` | [CDC and readiness](../components/streaming.md) |
-| Decisions | `L2-3-Scoring`, `L2-7-Decision-Topics`, `L3-Scoring-Service`, `L3-Decision-Recorder` | [Scoring and decision recording](../components/scoring.md) |
-| Reporting | `L2-8-Reporting`, `L3-Airflow`, `L3-dbt` | [Reporting and publication](../components/reporting.md) |
-| Model lifecycle | `L2-5-Model-Lifecycle`, `L3-Training-Pipeline`, `L3-Model-Promoter` | [Training and promotion](../components/model-lifecycle.md) |
+| Scoring and decision recording | `L2-3-Scoring`, `L2-7-Decision-Topics`, `L3-Scoring-Service`, `L3-Decision-Recorder` | [Scoring and decision recording](../components/scoring.md) |
+| Model lifecycle and monitoring | `L2-5-Model-Lifecycle`, `L2-6-Ops`, `L3-Training-Pipeline`, `L3-Model-Promoter` | [Training, promotion and drift](../components/model-lifecycle.md) |
+| Warehouse and BI | `L2-4-Warehouse`, `L2-8-Reporting`, `L3-Airflow`, `L3-dbt` | [Warehouse, reporting and business impact](../components/reporting.md) |
+| Platform, deployment and operations | `L2-6-Ops`, deployment views | [Platform and operations](../components/platform-operations.md) |
 
 The overview and complete Kafka topology are reference views. The focused Kafka readiness and scoring illustrations in [presentation/](presentation/) cover the runtime paths in `L2-2-Feature-Pipeline` and `L2-3-Scoring`. Numbered arrows describe runtime order. C2/C3 dependency arrows identify callers and dependencies.
 

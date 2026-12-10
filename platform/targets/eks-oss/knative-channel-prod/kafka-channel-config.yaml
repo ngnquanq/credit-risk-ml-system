@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kafka-channel-config
+  namespace: knative-eventing
+data:
+  bootstrap.servers: "kafka-broker.data-services.svc.cluster.local:9092"
+  # Secret in this namespace with protocol, sasl.mechanism, user, password, ca.crt (knative-extensions/eventing-kafka-broker, KafkaChannel authentication).
+  auth.secret.ref.name: knative-kafka-auth

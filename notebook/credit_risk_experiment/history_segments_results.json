@@ -1,0 +1,93 @@
+{
+    "source_sha256": "52e96b895b1112e1c853f670e58372719c8441c5ed1c57ac2f7fad559d784f5f",
+    "holdout_rows": 61503,
+    "history_segment_holdout": {
+        "scores": {
+            "neither_observed": {
+                "rows": 458,
+                "positives": 34,
+                "default_rate": 0.07423580786026202,
+                "mean_prediction": 0.06573964655399323,
+                "roc_auc": 0.7663706992230855,
+                "average_precision": 0.28949231859626345,
+                "brier": 0.06197113964734811,
+                "specialist_mean_prediction": 0.0685554042287724,
+                "specialist_roc_auc": 0.7740704772475028,
+                "specialist_average_precision": 0.2730302551757719,
+                "specialist_brier": 0.06431486539571521
+            },
+            "any_observed": {
+                "rows": 61045,
+                "positives": 4931,
+                "default_rate": 0.08077647636989106,
+                "mean_prediction": 0.08049693703651428,
+                "roc_auc": 0.7593965559594269,
+                "average_precision": 0.2470085962996685,
+                "brier": 0.06769416455701169,
+                "specialist_mean_prediction": 0.0800258671494272,
+                "specialist_roc_auc": 0.7600988555997996,
+                "specialist_average_precision": 0.24933164384610038,
+                "specialist_brier": 0.06763222422452943
+            },
+            "internal_only": {
+                "rows": 8318,
+                "positives": 856,
+                "default_rate": 0.10290935320990623,
+                "mean_prediction": 0.10089585930109024,
+                "roc_auc": 0.7294045281137826,
+                "average_precision": 0.25789965606628334,
+                "brier": 0.08507511552461917,
+                "specialist_mean_prediction": 0.10056971989713236,
+                "specialist_roc_auc": 0.7289259350177973,
+                "specialist_average_precision": 0.26257923869269667,
+                "specialist_brier": 0.08485504980702524
+            },
+            "prior_bureau_only": {
+                "rows": 2635,
+                "positives": 146,
+                "default_rate": 0.05540796963946869,
+                "mean_prediction": 0.05858912318944931,
+                "roc_auc": 0.7938160784162643,
+                "average_precision": 0.22291761791080883,
+                "brier": 0.047523184695343654,
+                "specialist_mean_prediction": 0.05648205516699956,
+                "specialist_roc_auc": 0.7928859584913345,
+                "specialist_average_precision": 0.22476600762791593,
+                "specialist_brier": 0.04757863399087817
+            },
+            "both_observed": {
+                "rows": 50092,
+                "positives": 3929,
+                "default_rate": 0.07843567835183263,
+                "mean_prediction": 0.07826201617717743,
+                "roc_auc": 0.7608218439747297,
+                "average_precision": 0.24561108257323191,
+                "brier": 0.06586903842483363,
+                "specialist_mean_prediction": 0.07785294886743177,
+                "specialist_roc_auc": 0.7619188756968478,
+                "specialist_average_precision": 0.24761895218916943,
+                "specialist_brier": 0.06582718044649043
+            },
+            "all": {
+                "rows": 61503,
+                "positives": 4965,
+                "default_rate": 0.08072776937710356,
+                "mean_prediction": 0.08038704842329025,
+                "roc_auc": 0.7594397401428663,
+                "average_precision": 0.24714428314850406,
+                "brier": 0.06765154638540014,
+                "specialist_mean_prediction": 0.0799404490069356,
+                "specialist_roc_auc": 0.7600085846245448,
+                "specialist_average_precision": 0.249019776660238,
+                "specialist_brier": 0.06760752054595119
+            }
+        },
+        "source_counts": {
+            "prior_approved": 58042,
+            "prior_payment": 58318,
+            "both_internal_sources": 57950,
+            "payment_without_approval_record": 368,
+            "prior_bureau": 52727
+        }
+    }
+}

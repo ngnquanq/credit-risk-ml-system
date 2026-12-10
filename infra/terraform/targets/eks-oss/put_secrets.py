@@ -21,6 +21,7 @@ import argparse
 import configparser
 import json
 import os
+import secrets
 import sys
 from pathlib import Path
 
@@ -43,10 +44,8 @@ SOURCES: dict[str, dict[str, str]] = {
     "kserve/feast-registry-reader": {"AWS_ACCESS_KEY_ID": "FEAST_READER_ACCESS_KEY", "AWS_SECRET_ACCESS_KEY": "FEAST_READER_SECRET_KEY"},
     "kserve/model-bundles-reader": {"AWS_ACCESS_KEY_ID": "BUNDLE_READER_ACCESS_KEY", "AWS_SECRET_ACCESS_KEY": "BUNDLE_READER_SECRET_KEY"},
     "kserve/monitoring-clickhouse-reader": {"CLICKHOUSE_USER": "MONITORING_CH_USER", "CLICKHOUSE_PASSWORD": "MONITORING_CH_PASSWORD"},
-    "kserve/knative-kafka-auth": {
-        "protocol": "KNATIVE_KAFKA_PROTOCOL", "sasl.mechanism": "KNATIVE_KAFKA_SASL_MECHANISM", "user": "KAFKA_SASL_USERNAME",
-        "password": "KAFKA_SASL_PASSWORD", "ca.crt": "KNATIVE_KAFKA_CA_CRT",
-    },
+    # user and password of this one are generated (GENERATED below): the Knative scoring user, never the shared Kafka user.
+    "kserve/knative-kafka-auth": {"protocol": "KNATIVE_KAFKA_PROTOCOL", "sasl.mechanism": "KNATIVE_KAFKA_SASL_MECHANISM", "ca.crt": "KNATIVE_KAFKA_CA_CRT"},
     "feature-registry/feast-registry-writer": {"AWS_ACCESS_KEY_ID": "FEAST_WRITER_ACCESS_KEY", "AWS_SECRET_ACCESS_KEY": "FEAST_WRITER_SECRET_KEY"},
     "feature-registry/feast-redis-auth": {"FEAST_REDIS_PASSWORD": "FEAST_REDIS_PASSWORD"},
     "feature-registry/feast-redis-server-auth": {"password": "FEAST_REDIS_PASSWORD"},
@@ -59,6 +58,21 @@ SOURCES: dict[str, dict[str, str]] = {
         "superset": "SUPERSET_CLIENT_SECRET",
     },
     "portals/portal-secrets": {"staff-portal": "STAFF_PORTAL_CLIENT_SECRET", "applicant-portal": "APPLICANT_PORTAL_CLIENT_SECRET"},
+}
+
+# Per-client Kafka SCRAM users of the in-cluster broker (eks-oss prod, platform/targets/eks-oss/components/kafka-client-users):
+# secret -> {key: "user:<prefix>" or "password"}, generated here, never read from an env file and never the shared user of
+# data-services/kafka-client-credentials. A value already stored is kept (re-running must not rotate a password the broker
+# applied); the broker sidecar re-applies the user every 5 minutes, so a deliberate rotation is: delete the key, run again.
+# Passwords are URL-safe (A-Z a-z 0-9 _ -): kafka-configs needs no "," or "]" in them.
+GENERATED: dict[str, dict[str, str]] = {
+    "kserve/knative-kafka-auth": {"user": "user:knative-scoring", "password": "password"},
+    "knative-eventing/knative-channel-kafka-auth": {"user": "user:knative-channel", "password": "password"},
+    "kserve/model-monitoring-kafka-credentials": {"KAFKA_SASL_USERNAME": "user:model-monitoring", "KAFKA_SASL_PASSWORD": "password"},
+}
+# Not secrets: the rest of the knative-channel-kafka-auth Secret (same shape as knative-kafka-auth), from the same variables.
+EXTRA_SOURCES: dict[str, dict[str, str]] = {
+    "knative-eventing/knative-channel-kafka-auth": {"protocol": "KNATIVE_KAFKA_PROTOCOL", "sasl.mechanism": "KNATIVE_KAFKA_SASL_MECHANISM", "ca.crt": "KNATIVE_KAFKA_CA_CRT"},
 }
 
 # Defaults of values the Makefile targets write as literals (not secrets, but part of the same Secret).
@@ -100,12 +114,25 @@ def read_emulator_credentials(path: Path) -> tuple[str, str]:
     return section["aws_access_key_id"], section["aws_secret_access_key"]
 
 
-def build_payloads(env: dict[str, str], emulator_keys: tuple[str, str] | None = None):
-    """Return ({secret: json text}, {secret: [missing variable names]}). Values stay inside the JSON text."""
+def generate_value(kind: str) -> str:
+    if kind == "password":
+        return secrets.token_urlsafe(32)
+    return f"{kind.split(':', 1)[1]}-{secrets.token_hex(3)}"
+
+
+def build_payloads(env: dict[str, str], emulator_keys: tuple[str, str] | None = None, existing: dict[str, dict[str, str]] | None = None):
+    """Return ({secret: json text}, {secret: [missing variable names]}). Values stay inside the JSON text.
+
+    `existing` is what Secrets Manager already holds per secret; generated keys found there are kept.
+    """
     merged = {**LITERALS, **env}
+    existing = existing or {}
     payloads: dict[str, str] = {}
     missing: dict[str, list[str]] = {}
-    for secret, mapping in SOURCES.items():
+    sources: dict[str, dict[str, str]] = {**SOURCES, **EXTRA_SOURCES}
+    for secret in GENERATED.keys() - sources.keys():
+        sources[secret] = {}
+    for secret, mapping in sources.items():
         obj: dict[str, str] = {}
         absent: list[str] = []
         for key, var in mapping.items():
@@ -123,11 +150,26 @@ def build_payloads(env: dict[str, str], emulator_keys: tuple[str, str] | None = 
                 obj[key] = merged[var]
             else:
                 absent.append(var)
+        for key, kind in GENERATED.get(secret, {}).items():
+            obj[key] = existing.get(secret, {}).get(key) or generate_value(kind)
         if absent:
             missing[secret] = absent
         else:
             payloads[secret] = json.dumps(obj, sort_keys=True)
     return payloads, missing
+
+
+def read_existing(client) -> dict[str, dict[str, str]]:
+    """Current values of the secrets that hold generated keys (empty on a dry run or when a secret has no value yet)."""
+    found: dict[str, dict[str, str]] = {}
+    if client is None:
+        return found
+    for secret in GENERATED:
+        try:
+            found[secret] = json.loads(client.get_secret_value(SecretId=f"crs/{secret}")["SecretString"])
+        except Exception:  # no value yet (ResourceNotFoundException) or not JSON: generate
+            continue
+    return found
 
 
 def apply_s3_secrets_to_cluster(payloads: dict[str, str]) -> None:
@@ -165,7 +207,12 @@ def main(argv: list[str] | None = None) -> int:
     for item in args.env_file:
         env.update(parse_env_file(Path(item).expanduser()))
     emulator_keys = read_emulator_credentials(Path(args.emulator_credentials).expanduser()) if args.emulator_credentials else None
-    payloads, missing = build_payloads(env, emulator_keys)
+    client = None
+    if args.apply:
+        import boto3
+
+        client = boto3.client("secretsmanager", region_name=args.region)
+    payloads, missing = build_payloads(env, emulator_keys, read_existing(client))
 
     if args.s3_secrets_to_cluster:
         if not (args.apply and emulator_keys):
@@ -173,11 +220,6 @@ def main(argv: list[str] | None = None) -> int:
         apply_s3_secrets_to_cluster(payloads)
         return 0
 
-    client = None
-    if args.apply:
-        import boto3
-
-        client = boto3.client("secretsmanager", region_name=args.region)
     written = 0
     for secret, text in sorted(payloads.items()):
         keys = sorted(json.loads(text))

@@ -1,0 +1,25 @@
+{
+  "source_sha256": "52e96b895b1112e1c853f670e58372719c8441c5ed1c57ac2f7fad559d784f5f",
+  "features": 119,
+  "train_rows": 2000,
+  "evaluation_rows": 61503,
+  "train_positive": 161,
+  "evaluation_positive": 4965,
+  "device": "NVIDIA GeForce RTX 3060",
+  "models": {
+    "tabpfn_v2": {
+      "roc_auc": 0.7224916201232748,
+      "average_precision": 0.19873604938434897,
+      "brier": 0.07039105062779477,
+      "fit_seconds": 1.961,
+      "predict_seconds": 34.473,
+      "peak_vram_mib": 1412.1
+    }
+  },
+  "versions": {
+    "tabpfn": "2.0.9",
+    "torch": "2.7.1",
+    "scikit-learn": "1.5.1",
+    "pandas": "2.2.2"
+  }
+}

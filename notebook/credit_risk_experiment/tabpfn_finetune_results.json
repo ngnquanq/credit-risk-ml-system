@@ -1,0 +1,40 @@
+{
+  "data_sha256": "52e96b895b1112e1c853f670e58372719c8441c5ed1c57ac2f7fad559d784f5f",
+  "checkpoint_sha256": "f65a35685aeef42e31b796d9bfa34e68d6fc780bc98e7bff7763802964cf435f",
+  "tabpfn": "9.2.0",
+  "torch": "2.7.1",
+  "device": "NVIDIA GeForce RTX 3060",
+  "context_rows": 8000,
+  "epoch_validation_rows": 2048,
+  "selection_rows": 10000,
+  "holdout_rows": 61503,
+  "epochs": 2,
+  "learning_rate": 1e-05,
+  "training_episode_rows": 256,
+  "original_candidate": {
+    "roc_auc": 0.7392548961408733,
+    "average_precision": 0.2176649828651076,
+    "brier": 0.06928168845897398,
+    "prediction_seconds": 9.7
+  },
+  "fine_tuning_seconds": 38.46,
+  "fine_tuned_candidate": {
+    "roc_auc": 0.7415968671815512,
+    "average_precision": 0.21993180323817438,
+    "brier": 0.06918895902142755,
+    "prediction_seconds": 88.96
+  },
+  "winner": "fine_tuned_candidate",
+  "cached_validation": {
+    "roc_auc": 0.741605898351353,
+    "average_precision": 0.21995903588588667,
+    "brier": 0.06918366502807571,
+    "prediction_seconds": 20.94
+  },
+  "holdout": {
+    "roc_auc": 0.7269897453670975,
+    "average_precision": 0.20727504943201164,
+    "brier": 0.0697924952983162,
+    "prediction_seconds": 127.27
+  }
+}

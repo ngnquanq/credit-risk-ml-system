@@ -737,45 +737,103 @@ async def list_reviews(
         await require_action(principal, Action.CLAIM_REVIEW, Resource(type="review_queue", id="-"), audit)
     # "since" and "reasons" come from the row that opened the review; a later attached score (reasons
     # ["score_attached"], E5 update 2026-11-28) only adds the score, it must not reset the waiting time.
-    latest: dict[str, DbApplicationStatusLog] = {}
-    opened: dict[str, DbApplicationStatusLog] = {}
-    for row in (await db.execute(select(DbApplicationStatusLog).order_by(DbApplicationStatusLog.id))).scalars():
-        previous = latest.get(row.sk_id_curr)
-        if row.status == "manual_review" and (previous is None or previous.status != "manual_review"):
-            opened[row.sk_id_curr] = row
-        latest[row.sk_id_curr] = row
-    in_review = {ref: opened[ref] for ref, row in latest.items() if row.status == "manual_review" and ref in opened}
+    latest_ids = (
+        select(func.max(DbApplicationStatusLog.id).label("max_id"))
+        .group_by(DbApplicationStatusLog.sk_id_curr)
+        .subquery()
+    )
+    active_refs = (
+        select(DbApplicationStatusLog.sk_id_curr)
+        .join(latest_ids, DbApplicationStatusLog.id == latest_ids.c.max_id)
+        .where(DbApplicationStatusLog.status == "manual_review")
+    )
+    status_rows = (
+        await db.execute(
+            select(
+                DbApplicationStatusLog.id,
+                DbApplicationStatusLog.sk_id_curr,
+                DbApplicationStatusLog.status,
+                DbApplicationStatusLog.created_at,
+                DbApplicationStatusLog.event_metadata,
+            )
+            .where(DbApplicationStatusLog.sk_id_curr.in_(active_refs))
+            .order_by(DbApplicationStatusLog.id)
+        )
+    ).all()
+    latest: dict[str, tuple] = {}
+    opened: dict[str, tuple] = {}
+    for row_id, ref, row_status, created_at, event_metadata in status_rows:
+        previous = latest.get(ref)
+        entry = (row_id, created_at, row_status, event_metadata)
+        if row_status == "manual_review" and (previous is None or previous[2] != "manual_review"):
+            opened[ref] = entry
+        latest[ref] = entry
+    in_review = {ref: opened[ref] for ref, entry in latest.items() if entry[2] == "manual_review" and ref in opened}
     if reason:
         wanted = set(reason)
-        in_review = {ref: row for ref, row in in_review.items()
-                     if wanted & set((row.event_metadata or {}).get("reasons") or [])}
-    applications = (await db.execute(
-        select(DbLoanApplication).where(DbLoanApplication.sk_id_curr.in_(list(in_review)))
-    )).scalars().all() if in_review else []
+        in_review = {
+            ref: entry
+            for ref, entry in in_review.items()
+            if wanted & set((entry[3] or {}).get("reasons") or [])
+        }
+    selected_refs = sorted(in_review, key=lambda ref: (in_review[ref][1], in_review[ref][0]))[:limit]
+    if not selected_refs:
+        return []
+    app_by_ref = {
+        app_row.sk_id_curr: app_row
+        for app_row in (
+            await db.execute(select(DbLoanApplication).where(DbLoanApplication.sk_id_curr.in_(selected_refs)))
+        ).scalars()
+    }
+    leases_by_ref = (
+        {
+            lease_row.sk_id_curr: lease_row
+            for lease_row in (
+                await db.execute(
+                    select(DbReviewLease).where(
+                        DbReviewLease.sk_id_curr.in_(selected_refs),
+                        DbReviewLease.expires_at > func.now(),
+                    )
+                )
+            ).scalars()
+        }
+        if settings.review_leases_enabled
+        else {}
+    )
     queue = []
-    for application in applications:
-        status_row = in_review[application.sk_id_curr]
-        resource = await _resource(db, application)
-        meta = status_row.event_metadata or {}
-        latest_meta = latest[application.sk_id_curr].event_metadata or {}
-        lease = (await db.execute(select(DbReviewLease).where(
-            DbReviewLease.sk_id_curr == application.sk_id_curr,
-            DbReviewLease.expires_at > func.now(),
-        ))).scalar_one_or_none() if settings.review_leases_enabled else None
+    for ref in selected_refs:
+        application = app_by_ref.get(ref)
+        if application is None:
+            continue
+        status_entry = in_review[ref]
+        latest_entry = latest[ref]
+        resource = Resource(
+            type="application",
+            id=str(application.public_id),
+            channel=application.channel,
+            applicant_sub=application.applicant_sub,
+            created_by_sub=application.created_by_sub,
+            branch_id=application.branch_id,
+            status=latest_entry[2],
+            consent_recorded=application.bureau_consent_at is not None,
+        )
+        meta = status_entry[3] or {}
+        latest_meta = latest_entry[3] or {}
+        lease = leases_by_ref.get(ref)
         queue.append({
             "application_id": resource.id,
-            "since": status_row.created_at,
+            "since": status_entry[1],
             "amt_credit": float(application.amt_credit),
             "score": latest_meta.get("score", meta.get("score")),
             "reasons": meta.get("reasons", []),
             "branch_id": application.branch_id,
             "can_review": authorize(principal, Action.REVIEW_DECISION, resource).allowed,
             "lease_active": lease is not None,
-            "lease_held_by_you": lease is not None and lease.reviewer_sub == principal.sub,
             "lease_expires_at": lease.expires_at if lease else None,
+            "lease_held_by_you": lease is not None and lease.reviewer_sub == principal.sub,
             "review_lease_required": settings.review_leases_enabled,
         })
-    return sorted(queue, key=lambda r: r["since"])[:limit]
+    return queue
 
 
 @app.post("/api/v1/reviews/{application_id}/decision", status_code=status.HTTP_201_CREATED, tags=["Reviews"])

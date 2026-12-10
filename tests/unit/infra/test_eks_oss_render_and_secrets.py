@@ -105,3 +105,29 @@ def test_dry_run_never_prints_a_value(tmp_path, capsys):
     assert put_secrets.main(["--env-file", str(env_file)]) == 0
     out = capsys.readouterr().out
     assert "dry-run  crs/data-services/db-secrets" in out and "super-secret-value" not in out
+
+
+def test_kafka_client_users_are_generated_distinct_url_safe_and_kept_on_rerun():
+    env = {"KAFKA_SASL_USERNAME": "shared-user", "KAFKA_SASL_PASSWORD": "shared-pw", "KNATIVE_KAFKA_PROTOCOL": "SASL_SSL",
+           "KNATIVE_KAFKA_SASL_MECHANISM": "SCRAM-SHA-512", "KNATIVE_KAFKA_CA_CRT": "CA"}
+    payloads, missing = put_secrets.build_payloads(env)
+    names = ("kserve/knative-kafka-auth", "knative-eventing/knative-channel-kafka-auth", "kserve/model-monitoring-kafka-credentials")
+    assert not [n for n in names if n in missing]
+    pairs = []
+    for name in names:
+        obj = json.loads(payloads[name])
+        user = next(v for k, v in obj.items() if k in ("user", "KAFKA_SASL_USERNAME"))
+        password = next(v for k, v in obj.items() if k in ("password", "KAFKA_SASL_PASSWORD"))
+        pairs.append((user, password))
+        assert user != "shared-user" and password != "shared-pw"
+        assert len(password) >= 32 and all(c.isalnum() or c in "_-" for c in password)  # no "," or "]"
+    assert len({u for u, _ in pairs}) == 3 and len({p for _, p in pairs}) == 3
+    assert json.loads(payloads[names[1]])["ca.crt"] == "CA" and json.loads(payloads[names[0]])["protocol"] == "SASL_SSL"
+    again, _ = put_secrets.build_payloads(env, existing={n: json.loads(payloads[n]) for n in names})
+    assert all(again[n] == payloads[n] for n in names)  # an applied password is not rotated by a re-run
+
+
+def test_kafka_client_user_secrets_have_terraform_containers():
+    tf = (TF / "main.tf").read_text()
+    for name in put_secrets.GENERATED:
+        assert f'"{name}"' in tf

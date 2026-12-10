@@ -1,31 +1,45 @@
 <?xml version='1.0' encoding='utf-8'?>
 <mxfile host="app.diagrams.net">
   <diagram id="L3-Training-Pipeline" name="L3-Training-Pipeline">
-    <mxGraphModel page="1" pageWidth="1928" pageHeight="771">
+    <mxGraphModel page="1" pageWidth="2275" pageHeight="910">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
-        <mxCell id="ent0001" value="Credit Risk Decisioning Platform&#10;[Software System]" style="rounded=1;fillColor=none;strokeColor=#8da2bc;dashed=1;verticalAlign=top;spacingTop=5;" vertex="1" parent="1">
-          <mxGeometry as="geometry" x="7" y="84.092" width="1907.37" height="406" />
-        </mxCell>
-        <mxCell id="ent0002" value="Training pipeline&#10;[Container: Kubeflow Pipelines]" style="rounded=1;fillColor=none;strokeColor=#8da2bc;dashed=1;verticalAlign=top;spacingTop=5;" vertex="1" parent="1">
-          <mxGeometry as="geometry" x="31" y="284.092" width="1264.75" height="182" />
-        </mxCell>
-        <mxCell id="ent0006" value="Experiment tracking and model&#10;registry&#10;[Container: MLflow]&#10;&#10;Tracks experiments, registers models" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;" vertex="1" parent="1">
-          <mxGeometry as="geometry" x="1487.75" y="329.052" width="410.618" height="134.078" />
-        </mxCell>
-        <mxCell id="ent0007" value="Training snapshot store&#10;[Container: MinIO]&#10;&#10;Holds training snapshots" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;" vertex="1" parent="1">
-          <mxGeometry as="geometry" x="531.23" y="163.283" width="320.409" height="105.331" />
-        </mxCell>
-        <mxCell id="ent0003" value="fetch_minio_snapshot&#10;[Component: KFP component]&#10;&#10;Fetches the snapshot" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;" vertex="1" parent="1">
-          <mxGeometry as="geometry" x="47" y="341.862" width="288.232" height="108.469" />
-        </mxCell>
-        <mxCell id="ent0004" value="ray_tune_hyperparams&#10;[Component: KFP component]&#10;&#10;Tunes hyperparameters" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;" vertex="1" parent="1">
-          <mxGeometry as="geometry" x="545.12" y="341.862" width="302.627" height="108.469" />
-        </mxCell>
-        <mxCell id="ent0005" value="train_and_register&#10;[Component: KFP component]&#10;&#10;Trains and registers" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;" vertex="1" parent="1">
-          <mxGeometry as="geometry" x="1033.64" y="341.862" width="246.112" height="108.469" />
-        </mxCell>
+        <object id="ent0001" placeholders="1" c4Name="Credit Risk Decisioning Platform" c4Type="ContainerScopeBoundary" c4Technology="" c4Description="" label="&lt;b&gt;%c4Name%&lt;/b&gt;&lt;div&gt;[%c4Application%]&lt;/div&gt;" c4Application="Container">
+          <mxCell style="rounded=1;fontSize=11;whiteSpace=wrap;html=1;dashed=1;arcSize=20;fillColor=none;strokeColor=#666666;fontColor=#333333;labelBackgroundColor=none;align=left;verticalAlign=bottom;labelBorderColor=none;spacingTop=0;spacing=10;dashPattern=8 4;metaEdit=1;rotatable=0;perimeter=rectanglePerimeter;noLabel=0;labelPadding=0;allowArrows=0;connectable=0;expand=0;recursiveResize=0;editable=1;pointerEvents=0;absoluteArcSize=1;points=[[0.25,0,0],[0.5,0,0],[0.75,0,0],[1,0.25,0],[1,0.5,0],[1,0.75,0],[0.75,1,0],[0.5,1,0],[0.25,1,0],[0,0.75,0],[0,0.5,0],[0,0.25,0]];" vertex="1" parent="1">
+            <mxGeometry as="geometry" x="8.26" y="99.2286" width="2250.7" height="479.08" />
+          </mxCell>
+        </object>
+        <object id="ent0002" placeholders="1" c4Name="Training pipeline" c4Type="ContainerScopeBoundary" c4Technology="Kubeflow Pipelines" c4Description="" label="&lt;b&gt;%c4Name%&lt;/b&gt;&lt;div&gt;[%c4Application%]&lt;/div&gt;" c4Application="Container">
+          <mxCell style="rounded=1;fontSize=11;whiteSpace=wrap;html=1;dashed=1;arcSize=20;fillColor=none;strokeColor=#666666;fontColor=#333333;labelBackgroundColor=none;align=left;verticalAlign=bottom;labelBorderColor=none;spacingTop=0;spacing=10;dashPattern=8 4;metaEdit=1;rotatable=0;perimeter=rectanglePerimeter;noLabel=0;labelPadding=0;allowArrows=0;connectable=0;expand=0;recursiveResize=0;editable=1;pointerEvents=0;absoluteArcSize=1;points=[[0.25,0,0],[0.5,0,0],[0.75,0,0],[1,0.25,0],[1,0.5,0],[1,0.75,0],[0.75,1,0],[0.5,1,0],[0.25,1,0],[0,0.75,0],[0,0.5,0],[0,0.25,0]];" vertex="1" parent="1">
+            <mxGeometry as="geometry" x="36.58" y="335.229" width="1492.4" height="214.76" />
+          </mxCell>
+        </object>
+        <object id="ent0006" placeholders="1" c4Name="Experiment tracking and model" c4Type="Container" c4Technology="MLflow" c4Description="registry Tracks experiments, registers models" label="&lt;font style=&quot;font-size:16px&quot;&gt;&lt;b&gt;%c4Name%&lt;/b&gt;&lt;/font&gt;&lt;div&gt;[%c4Type%: %c4Technology%]&lt;/div&gt;&lt;div&gt;&lt;font style=&quot;font-size:11px&quot;&gt;%c4Description%&lt;/font&gt;&lt;/div&gt;">
+          <mxCell style="rounded=1;whiteSpace=wrap;html=1;fontSize=11;labelBackgroundColor=none;fillColor=#23A2D9;fontColor=#ffffff;align=center;arcSize=10;strokeColor=#0E7DAD;metaEdit=1;resizable=0;roundedPerimeter=1;points=[[0.25,0,0],[0.5,0,0],[0.75,0,0],[1,0.25,0],[1,0.5,0],[1,0.75,0],[0.75,1,0],[0.5,1,0],[0.25,1,0],[0,0.75,0],[0,0.5,0],[0,0.25,0]];" vertex="1" parent="1">
+            <mxGeometry as="geometry" x="1755.54" y="388.281" width="410.618" height="134.078" />
+          </mxCell>
+        </object>
+        <object id="ent0007" placeholders="1" c4Name="Training snapshot store" c4Type="Container" c4Technology="MinIO" c4Description="Holds training snapshots" label="&lt;font style=&quot;font-size:16px&quot;&gt;&lt;b&gt;%c4Name%&lt;/b&gt;&lt;/font&gt;&lt;div&gt;[%c4Type%: %c4Technology%]&lt;/div&gt;&lt;div&gt;&lt;font style=&quot;font-size:11px&quot;&gt;%c4Description%&lt;/font&gt;&lt;/div&gt;">
+          <mxCell style="rounded=1;whiteSpace=wrap;html=1;fontSize=11;labelBackgroundColor=none;fillColor=#23A2D9;fontColor=#ffffff;align=center;arcSize=10;strokeColor=#0E7DAD;metaEdit=1;resizable=0;roundedPerimeter=1;points=[[0.25,0,0],[0.5,0,0],[0.75,0,0],[1,0.25,0],[1,0.5,0],[1,0.75,0],[0.75,1,0],[0.5,1,0],[0.25,1,0],[0,0.75,0],[0,0.5,0],[0,0.25,0]];" vertex="1" parent="1">
+            <mxGeometry as="geometry" x="626.851" y="192.674" width="320.409" height="105.331" />
+          </mxCell>
+        </object>
+        <object id="ent0003" placeholders="1" c4Name="fetch_minio_snapshot" c4Type="Component" c4Technology="KFP component" c4Description="Fetches the snapshot" label="&lt;font style=&quot;font-size:16px&quot;&gt;&lt;b&gt;%c4Name%&lt;/b&gt;&lt;/font&gt;&lt;div&gt;[%c4Type%: %c4Technology%]&lt;/div&gt;&lt;div&gt;&lt;font style=&quot;font-size:11px&quot;&gt;%c4Description%&lt;/font&gt;&lt;/div&gt;">
+          <mxCell style="rounded=1;whiteSpace=wrap;html=1;labelBackgroundColor=none;fillColor=#63BEF2;fontColor=#ffffff;align=center;arcSize=6;strokeColor=#2086C9;metaEdit=1;resizable=0;roundedPerimeter=1;points=[[0.25,0,0],[0.5,0,0],[0.75,0,0],[1,0.25,0],[1,0.5,0],[1,0.75,0],[0.75,1,0],[0.5,1,0],[0.25,1,0],[0,0.75,0],[0,0.5,0],[0,0.25,0]];" vertex="1" parent="1">
+            <mxGeometry as="geometry" x="55.46" y="403.397" width="288.232" height="108.469" />
+          </mxCell>
+        </object>
+        <object id="ent0004" placeholders="1" c4Name="ray_tune_hyperparams" c4Type="Component" c4Technology="KFP component" c4Description="Tunes hyperparameters" label="&lt;font style=&quot;font-size:16px&quot;&gt;&lt;b&gt;%c4Name%&lt;/b&gt;&lt;/font&gt;&lt;div&gt;[%c4Type%: %c4Technology%]&lt;/div&gt;&lt;div&gt;&lt;font style=&quot;font-size:11px&quot;&gt;%c4Description%&lt;/font&gt;&lt;/div&gt;">
+          <mxCell style="rounded=1;whiteSpace=wrap;html=1;labelBackgroundColor=none;fillColor=#63BEF2;fontColor=#ffffff;align=center;arcSize=6;strokeColor=#2086C9;metaEdit=1;resizable=0;roundedPerimeter=1;points=[[0.25,0,0],[0.5,0,0],[0.75,0,0],[1,0.25,0],[1,0.5,0],[1,0.75,0],[0.75,1,0],[0.5,1,0],[0.25,1,0],[0,0.75,0],[0,0.5,0],[0,0.25,0]];" vertex="1" parent="1">
+            <mxGeometry as="geometry" x="643.242" y="403.397" width="302.627" height="108.469" />
+          </mxCell>
+        </object>
+        <object id="ent0005" placeholders="1" c4Name="train_and_register" c4Type="Component" c4Technology="KFP component" c4Description="Trains and registers" label="&lt;font style=&quot;font-size:16px&quot;&gt;&lt;b&gt;%c4Name%&lt;/b&gt;&lt;/font&gt;&lt;div&gt;[%c4Type%: %c4Technology%]&lt;/div&gt;&lt;div&gt;&lt;font style=&quot;font-size:11px&quot;&gt;%c4Description%&lt;/font&gt;&lt;/div&gt;">
+          <mxCell style="rounded=1;whiteSpace=wrap;html=1;labelBackgroundColor=none;fillColor=#63BEF2;fontColor=#ffffff;align=center;arcSize=6;strokeColor=#2086C9;metaEdit=1;resizable=0;roundedPerimeter=1;points=[[0.25,0,0],[0.5,0,0],[0.75,0,0],[1,0.25,0],[1,0.5,0],[1,0.75,0],[0.75,1,0],[0.5,1,0],[0.25,1,0],[0,0.75,0],[0,0.5,0],[0,0.25,0]];" vertex="1" parent="1">
+            <mxGeometry as="geometry" x="1219.7" y="403.397" width="246.112" height="108.469" />
+          </mxCell>
+        </object>
         <mxCell id="lnk8" value="Downloads snapshot&#10;CSV&#10;[S3 API]" edge="1" parent="1" source="ent0003" target="ent0007" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeColor=#355779;labelBackgroundColor=#ffffff;whiteSpace=wrap;html=0;">
           <mxGeometry as="geometry" relative="1" />
         </mxCell>
@@ -39,7 +53,7 @@
           <mxGeometry as="geometry" relative="1" />
         </mxCell>
         <mxCell id="view-key" value="Legend  •  Component  |  Component, Risk  |  Container  |  Container, Storage  |  Arrow: labeled dependency or numbered runtime interaction" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eef5ff;strokeColor=#526b87;fontColor=#172d49;spacing=6;align=left;" vertex="1" parent="1">
-          <mxGeometry as="geometry" x="12" y="528" width="1904" height="52" />
+          <mxGeometry as="geometry" x="14.16" y="623.04" width="1904" height="52" />
         </mxCell>
       </root>
     </mxGraphModel>

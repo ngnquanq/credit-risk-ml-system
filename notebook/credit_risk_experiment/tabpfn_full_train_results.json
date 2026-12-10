@@ -1,0 +1,74 @@
+{
+  "data_sha256": "52e96b895b1112e1c853f670e58372719c8441c5ed1c57ac2f7fad559d784f5f",
+  "checkpoint_sha256": "f65a35685aeef42e31b796d9bfa34e68d6fc780bc98e7bff7763802964cf435f",
+  "tabpfn": "9.2.0",
+  "torch": "2.7.1",
+  "device": "NVIDIA GeForce RTX 3060",
+  "context_rows": 8000,
+  "epoch_validation_rows": 2048,
+  "selection_rows": 10000,
+  "holdout_rows": 61503,
+  "epochs": 1,
+  "learning_rate": 1e-05,
+  "training_rows": 196806,
+  "training_episode_rows": 256,
+  "original_candidate": {
+    "roc_auc": 0.7392548961408733,
+    "average_precision": 0.2176649828651076,
+    "brier": 0.06928168845897398,
+    "prediction_seconds": 9.69
+  },
+  "fine_tuning_seconds": 222.54,
+  "fine_tuned_candidate": {
+    "roc_auc": 0.740038316422805,
+    "average_precision": 0.21467234907906707,
+    "brier": 0.06962194423828451,
+    "prediction_seconds": 87.87
+  },
+  "winner": "fine_tuned_candidate",
+  "cached_validation": {
+    "roc_auc": 0.7400122338652424,
+    "average_precision": 0.21459004583219732,
+    "brier": 0.06962193285382626,
+    "prediction_seconds": 9.71
+  },
+  "holdout": {
+    "roc_auc": 0.7235165615247872,
+    "average_precision": 0.20597274470766747,
+    "brier": 0.07011686846199917,
+    "prediction_seconds": 66.74
+  },
+  "purchase_history": {
+    "distinct_eligible_loans": 107070,
+    "loans_with_prior_pos_snapshot": 104389,
+    "scores": {
+      "zero_observed": {
+        "rows": 8210,
+        "positives": 705,
+        "default_rate": 0.08587088915956151,
+        "mean_prediction": 0.060717325657606125,
+        "roc_auc": 0.7342104790659654,
+        "average_precision": 0.22776115986178203,
+        "brier": 0.074077011523983
+      },
+      "one": {
+        "rows": 25366,
+        "positives": 2363,
+        "default_rate": 0.09315619332965387,
+        "mean_prediction": 0.06583122909069061,
+        "roc_auc": 0.7242175389035072,
+        "average_precision": 0.23036238639970186,
+        "brier": 0.07998639986655956
+      },
+      "two_or_more": {
+        "rows": 27927,
+        "positives": 1897,
+        "default_rate": 0.06792709564221004,
+        "mean_prediction": 0.06523258984088898,
+        "roc_auc": 0.7200857208067168,
+        "average_precision": 0.17987611939756765,
+        "brier": 0.05998820057261019
+      }
+    }
+  }
+}

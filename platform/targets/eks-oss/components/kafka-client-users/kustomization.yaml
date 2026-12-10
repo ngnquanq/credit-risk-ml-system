@@ -1,0 +1,50 @@
+# Target eks-oss, prod: ACLs on the in-cluster broker and one least-privilege SCRAM user per Knative / monitoring client.
+# Include after ../kafka-secure. The broker is the repository's StatefulSet (not Strimzi), so users and ACLs are applied by a
+# sidecar (apply-acls.sh) through kafka-configs / kafka-acls on the loopback listener.
+#   authorizer     StandardAuthorizer (KRaft), allow.everyone.if.no.acl.found=false: a principal without an ACL gets nothing.
+#   super users    User:ANONYMOUS is the loopback listener (inter-broker, the sidecars). The shared user of Secret
+#                  kafka-client-credentials (Flink, Feast, consumers, decision recorder, Connect, Schema Registry, Kafka UI,
+#                  topic Job) stays a super user until each of those clients has its own user: it had full access before, so
+#                  nothing regresses, but it is not least privilege yet (open item in the threat model, T15).
+#   users          scoring (KafkaSource + KafkaSinks), channel (KafkaChannel), monitoring; passwords from kafka-scram-users.
+# Never run on a cluster from here: rendered with kubectl kustomize and unit-tested.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - external-secret.yaml
+generatorOptions:
+  disableNameSuffixHash: true
+configMapGenerator:
+  - name: kafka-acls-script
+    files:
+      - apply-acls.sh
+patches:
+  - target: {kind: StatefulSet, name: kafka-broker}
+    patch: |-
+      apiVersion: apps/v1
+      kind: StatefulSet
+      metadata: {name: kafka-broker}
+      spec:
+        template:
+          spec:
+            volumes:
+              - {name: acls-script, configMap: {name: kafka-acls-script, defaultMode: 0555}}
+            containers:
+              - name: kafka
+                env:
+                  - {name: KAFKA_SHARED_USER, valueFrom: {secretKeyRef: {name: kafka-client-credentials, key: KAFKA_SASL_USERNAME}}}
+                  - {name: KAFKA_AUTHORIZER_CLASS_NAME, value: "org.apache.kafka.metadata.authorizer.StandardAuthorizer"}
+                  - {name: KAFKA_ALLOW_EVERYONE_IF_NO_ACL_FOUND, value: "false"}
+                  - {name: KAFKA_SUPER_USERS, value: "User:ANONYMOUS;User:$(KAFKA_SHARED_USER)"}
+              - name: kafka-acls
+                image: confluentinc/cp-kafka:7.7.1
+                command: ["bash", "/scripts/apply-acls.sh"]
+                envFrom:
+                  - configMapRef: {name: shared-topics}
+                  - secretRef: {name: kafka-scram-users}
+                env:
+                  - {name: KAFKA_HEAP_OPTS, value: "-Xms64m -Xmx128m"}
+                volumeMounts:
+                  - {name: acls-script, mountPath: /scripts, readOnly: true}
+                resources: {requests: {cpu: 20m, memory: 128Mi}, limits: {cpu: 200m, memory: 256Mi}}
+                securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}

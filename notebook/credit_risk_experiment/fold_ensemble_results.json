@@ -1,0 +1,86 @@
+{
+  "oof_auc": {
+    "xgboost_full": 0.7846547395968679,
+    "xgboost_compact": 0.7843532225044687,
+    "lightgbm_compact": 0.782844573875736,
+    "compact_blend": 0.7849343076954782,
+    "three_model_blend": 0.7855178508611879
+  },
+  "selected": "three_model_blend",
+  "folds": [
+    {
+      "fold": 1,
+      "train_rows": 164005,
+      "validation_rows": 82003,
+      "full_features": 253,
+      "removed_columns": [
+        "BASEMENTAREA_MEDI",
+        "COMMONAREA_MEDI",
+        "ENTRANCES_MEDI",
+        "FLAG_EMP_PHONE",
+        "FLOORSMAX_MEDI",
+        "FLOORSMIN_MEDI",
+        "LIVINGAREA_MEDI",
+        "NONLIVINGAPARTMENTS_MEDI",
+        "NONLIVINGAREA_MEDI",
+        "OBS_60_CNT_SOCIAL_CIRCLE",
+        "YEARS_BUILD_MEDI",
+        "card_12m_worst_account_utilization",
+        "card_3m_worst_account_utilization"
+      ]
+    },
+    {
+      "fold": 2,
+      "train_rows": 164005,
+      "validation_rows": 82003,
+      "full_features": 253,
+      "removed_columns": [
+        "APARTMENTS_MEDI",
+        "ELEVATORS_MEDI",
+        "ENTRANCES_MEDI",
+        "FLAG_DOCUMENT_12",
+        "FLAG_EMP_PHONE",
+        "FLOORSMAX_MEDI",
+        "FLOORSMIN_MEDI",
+        "LIVINGAPARTMENTS_MEDI",
+        "LIVINGAREA_MEDI",
+        "NONLIVINGAPARTMENTS_MEDI",
+        "OBS_60_CNT_SOCIAL_CIRCLE",
+        "YEARS_BEGINEXPLUATATION_MEDI",
+        "YEARS_BUILD_MEDI",
+        "card_12m_worst_account_utilization",
+        "card_3m_worst_account_utilization"
+      ]
+    },
+    {
+      "fold": 3,
+      "train_rows": 164006,
+      "validation_rows": 82002,
+      "full_features": 253,
+      "removed_columns": [
+        "BASEMENTAREA_MEDI",
+        "COMMONAREA_MEDI",
+        "ELEVATORS_MEDI",
+        "ENTRANCES_MEDI",
+        "FLAG_EMP_PHONE",
+        "FLAG_MOBIL",
+        "FLOORSMAX_MEDI",
+        "FLOORSMIN_MEDI",
+        "LANDAREA_MEDI",
+        "LIVINGAPARTMENTS_MEDI",
+        "LIVINGAREA_MEDI",
+        "NONLIVINGAPARTMENTS_MEDI",
+        "OBS_60_CNT_SOCIAL_CIRCLE",
+        "YEARS_BUILD_MEDI",
+        "card_12m_worst_account_utilization",
+        "card_3m_worst_account_utilization"
+      ]
+    }
+  ],
+  "holdout_rows": 61503,
+  "roc_auc": 0.7890065721289252,
+  "average_precision": 0.2915794307197508,
+  "brier": 0.06544657541563617,
+  "source_sha256": "52e96b895b1112e1c853f670e58372719c8441c5ed1c57ac2f7fad559d784f5f",
+  "evaluation_split": "holdout"
+}

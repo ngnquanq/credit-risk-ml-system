@@ -1,0 +1,5 @@
+# Credentials of the model-monitoring CronJob for the eks-oss prod broker (TLS + SCRAM). aws-managed has its own component.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - external-secret.yaml

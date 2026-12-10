@@ -1,0 +1,10 @@
+# Target eks-oss, prod: Knative KafkaChannel (behind the scoring Sequence) against the TLS + SCRAM broker. The channel is
+# configured globally in knative-eventing (kafka-channel-config), not per namespace, so this is applied once:
+#   kubectl apply -k platform/targets/eks-oss/knative-channel-prod
+# It is a full ConfigMap (bootstrap.servers included, equal to KAFKA_BOOTSTRAP_SERVERS of endpoints.env, which a test checks),
+# because kubectl apply would otherwise drop the key `make k8s-knative-kafka` patched in.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - kafka-channel-config.yaml
+  - external-secret.yaml
