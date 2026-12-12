@@ -137,6 +137,16 @@ Both portals separate sign-in, sessions and pages. Sessions live in Redis; pages
 
 The Structurizr model does not yet contain the Pushgateway, the Alertmanager and drift-receiver hop, or the Kafka exporter, so its model-lifecycle views show the retraining trigger more directly than the system implements it. Superset is drawn here with both of its datasources (PostgreSQL and ClickHouse). Update `workspace.dsl` when you want those elements in the generated views; CI checks that the SVGs match the DSL but does not compare the DSL with these views.
 
+## Other diagrams from the review artifact
+
+[`drawio/extra/`](drawio/extra/) holds the remaining views of the review artifact as editable draw.io files (28 files, logos reduced to 96 px). They are hand-edited sources: nothing generates them, and they have no exported SVG here.
+
+| Files | What |
+|---|---|
+| `l1-context`, `dynamic`, `dictionary`, `keys`, `security`, `observability`, `training`, `cicd` | L1 context, dynamic flows, notation dictionary and the security, key, observability, training and CI/CD views |
+| `deploy`, `deploy-lab`, `deploy-eks-oss`, `deploy-aws-managed`, `devstack`, `devstack4` | Deployment views and the classic dev stack |
+| `aws-*`, `overview-aws`, `target-aws` | AWS target-state views (ADR-0031, Proposed). The `aws-c4-*` slices and `aws-lifecycle` still draw the earlier drift trigger and monitoring inputs; use the [model lifecycle view](#model-lifecycle) for those. |
+
 ## Regenerate
 
 ```bash
