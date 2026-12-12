@@ -137,6 +137,10 @@ Both portals separate sign-in, sessions and pages. Sessions live in Redis; pages
 
 The Structurizr model does not yet contain the Pushgateway, the Alertmanager and drift-receiver hop, or the Kafka exporter, so its model-lifecycle views show the retraining trigger more directly than the system implements it. Superset is drawn here with both of its datasources (PostgreSQL and ClickHouse). Update `workspace.dsl` when you want those elements in the generated views; CI checks that the SVGs match the DSL but does not compare the DSL with these views.
 
+## One file with every diagram
+
+[`all-diagrams.drawio`](all-diagrams.drawio) is a single draw.io file with 44 pages: the 16 C2 and C3 views, then the 28 extras below. Open it in draw.io and switch pages at the bottom. It is built from the separate files by `python3 docs/architecture/diagrams/src/build.py --bundle`; edit the separate files, then rebuild the bundle.
+
 ## Other diagrams from the review artifact
 
 [`drawio/extra/`](drawio/extra/) holds the remaining views of the review artifact as editable draw.io files (28 files, logos reduced to 96 px). They are hand-edited sources: nothing generates them, and they have no exported SVG here.
@@ -152,6 +156,7 @@ The Structurizr model does not yet contain the Pushgateway, the Alertmanager and
 ```bash
 python3 docs/architecture/diagrams/src/build.py            # writes drawio/ and tables/
 python3 docs/architecture/diagrams/src/build.py --export   # also writes svg/ (needs the draw.io desktop CLI)
+python3 docs/architecture/diagrams/src/build.py --bundle   # writes all-diagrams.drawio from drawio/ and drawio/extra/
 ```
 
 | Path | What it is |

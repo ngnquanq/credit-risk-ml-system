@@ -21,3 +21,22 @@ if "--export" in sys.argv:
     for name in sorted(f[:-7] for f in os.listdir(OUT) if f.endswith(".drawio")):
         subprocess.run(["drawio", "-x", "-f", "svg", "-b", "20", "-o", os.path.join(SVG, name + ".svg"), os.path.join(OUT, name + ".drawio")], check=True, capture_output=True)
         print("exported", name)
+
+if "--bundle" in sys.argv:
+    # One multi-page draw.io file: the generated C2/C3 views first, then the hand-edited extras.
+    import re
+    import xml.sax.saxutils as su
+    order = ["c2-", "c3-"]
+    gen = sorted(f for f in os.listdir(OUT) if f.endswith(".drawio"))
+    extra_dir = os.path.join(OUT, "extra")
+    extra = sorted(f for f in os.listdir(extra_dir) if f.endswith(".drawio"))
+    pages = []
+    for d, files in ((OUT, gen), (extra_dir, extra)):
+        for f in files:
+            body = open(os.path.join(d, f), encoding="utf-8").read()
+            m = re.search(r"<diagram\b[^>]*>(.*)</diagram>", body, re.S)
+            name = f[:-7]
+            pages.append('<diagram id="%s" name=%s>%s</diagram>' % (name, su.quoteattr(name), m.group(1)))
+    target = os.path.join(HERE, "..", "all-diagrams.drawio")
+    open(target, "w", encoding="utf-8").write('<mxfile host="app.diagrams.net">' + "".join(pages) + "</mxfile>")
+    print("bundled", len(pages), "pages")
