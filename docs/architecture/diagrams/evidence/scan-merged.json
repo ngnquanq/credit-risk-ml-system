@@ -1,0 +1,3338 @@
+{
+ "containers": [
+  {
+   "id": "browser",
+   "name": "Applicant and staff browser",
+   "technology": "Web browser (external client)",
+   "namespace": "external",
+   "responsibility": "Renders portal pages, follows Keycloak sign-in redirects, and posts files directly to object storage using presigned forms.",
+   "source_paths": [
+    "portals/packages/ui/src/DocumentUpload.tsx",
+    "portals/packages/auth/src/routes.ts"
+   ]
+  },
+  {
+   "id": "ingress_nginx",
+   "name": "ingress-nginx controller",
+   "technology": "NGINX Ingress Controller",
+   "namespace": "ingress-nginx",
+   "responsibility": "Terminates public TLS and routes ingress traffic to the applicant portal, staff portal, Loan API, and Keycloak services.",
+   "source_paths": [
+    "platform/foundation/ingress-nginx/configmap.yaml",
+    "portals/deploy/portals.yaml",
+    "services/loan-api/deploy/api/06-ingress.yaml",
+    "platform/foundation/identity/02-keycloak.yaml"
+   ]
+  },
+  {
+   "id": "applicant_portal",
+   "name": "Applicant portal",
+   "technology": "Next.js / Node.js",
+   "namespace": "portals",
+   "responsibility": "Provides applicant-facing intake and application status pages, handles OIDC sessions as a BFF, and relays authenticated API requests.",
+   "source_paths": [
+    "portals/deploy/portals.yaml",
+    "portals/Dockerfile",
+    "portals/apps/applicant-portal/app/apply/actions.ts",
+    "portals/packages/auth/src/server.ts"
+   ]
+  },
+  {
+   "id": "staff_portal",
+   "name": "Staff portal",
+   "technology": "Next.js / Node.js",
+   "namespace": "portals",
+   "responsibility": "Provides staff application entry and casework pages, handles OIDC sessions as a BFF, and relays authenticated API requests.",
+   "source_paths": [
+    "portals/deploy/portals.yaml",
+    "portals/Dockerfile",
+    "portals/apps/staff-portal/app/applications/new/page.tsx",
+    "portals/packages/auth/src/server.ts"
+   ]
+  },
+  {
+   "id": "portal_session_redis",
+   "name": "Portal session Redis",
+   "technology": "Redis 7",
+   "namespace": "portals",
+   "responsibility": "Stores portal sessions, pending OIDC login state, and applicant loan drafts.",
+   "source_paths": [
+    "portals/deploy/portals.yaml",
+    "portals/packages/auth/src/session.ts",
+    "portals/packages/auth/src/server.ts"
+   ]
+  },
+  {
+   "id": "keycloak",
+   "name": "Keycloak identity provider",
+   "technology": "Keycloak 26",
+   "namespace": "identity",
+   "responsibility": "Authenticates staff and applicants in separate realms, issues OIDC tokens, and exposes signing keys through JWKS.",
+   "source_paths": [
+    "platform/foundation/identity/02-keycloak.yaml",
+    "platform/foundation/identity/realms/customers.json",
+    "platform/foundation/identity/realms/staff.json",
+    "platform/foundation/identity/README.md"
+   ]
+  },
+  {
+   "id": "keycloak_db",
+   "name": "Keycloak PostgreSQL database",
+   "technology": "PostgreSQL 16 / CloudNativePG",
+   "namespace": "identity",
+   "responsibility": "Persists Keycloak identity-provider state.",
+   "source_paths": [
+    "platform/foundation/identity/01-keycloak-db.yaml",
+    "platform/foundation/identity/02-keycloak.yaml"
+   ]
+  },
+  {
+   "id": "loan_api",
+   "name": "Loan API",
+   "technology": "Python / FastAPI",
+   "namespace": "api-gateway",
+   "responsibility": "Authenticates and authorizes portal requests, accepts applications, persists application and identity data, issues document upload policies, and validates uploaded documents.",
+   "source_paths": [
+    "services/loan-api/deploy/api/05-api.yaml",
+    "services/loan-api/src/entrypoints/api/main.py",
+    "services/loan-api/src/entrypoints/api/security.py"
+   ]
+  },
+  {
+   "id": "operations_db",
+   "name": "Operations PostgreSQL",
+   "technology": "PostgreSQL 15 StatefulSet (base deployment)",
+   "namespace": "data-services",
+   "responsibility": "Stores operational loan application and applicant records.",
+   "source_paths": [
+    "platform/storage/operational-db/04-postgres.yaml",
+    "platform/config/endpoints/endpoints.env",
+    "services/loan-api/src/core/database.py"
+   ]
+  },
+  {
+   "id": "loan_documents_bucket",
+   "name": "loan-documents bucket",
+   "technology": "MinIO S3-compatible object storage",
+   "namespace": "data-services",
+   "responsibility": "Stores applicant-uploaded documents; browser uploads use short-lived, object-specific presigned POST policies.",
+   "source_paths": [
+    "platform/storage/object-storage/01-minio.yaml",
+    "services/loan-api/deploy/api/01-api-config.yaml",
+    "services/loan-api/src/infrastructure/storage/documents.py"
+   ]
+  },
+  {
+   "id": "aws_kms",
+   "name": "AWS Key Management Service",
+   "technology": "AWS KMS",
+   "namespace": "AWS",
+   "responsibility": "Optionally wraps and unwraps applicant PII data-encryption keys when the API is configured with the KMS key provider.",
+   "source_paths": [
+    "services/loan-api/src/identity/keywrap.py",
+    "services/loan-api/src/identity/factory.py",
+    "platform/targets/eks-oss/api/base/kustomization.yaml"
+   ]
+  },
+  {
+   "id": "ops_postgres",
+   "name": "Operational PostgreSQL",
+   "technology": "PostgreSQL 15, Kubernetes StatefulSet",
+   "namespace": "data-services",
+   "responsibility": "Operational database and logical replication source for loan-application CDC.",
+   "source_paths": [
+    "platform/storage/operational-db/04-postgres.yaml"
+   ]
+  },
+  {
+   "id": "ops_pgbouncer",
+   "name": "Operational PgBouncer",
+   "technology": "PgBouncer, Kubernetes Deployment",
+   "namespace": "data-services",
+   "responsibility": "Connection pool for operational PostgreSQL clients.",
+   "source_paths": [
+    "platform/storage/operational-db/06-pgbouncer.yaml"
+   ]
+  },
+  {
+   "id": "debezium_connect",
+   "name": "Debezium Connect",
+   "technology": "Debezium Connect 2.7, Kafka Connect",
+   "namespace": "data-services",
+   "responsibility": "Reads PostgreSQL changes and publishes CDC records to Kafka.",
+   "source_paths": [
+    "platform/foundation/integration/cdc/01-debezium.yaml",
+    "platform/foundation/integration/cdc/02-connector-init.yaml"
+   ]
+  },
+  {
+   "id": "kafka_broker",
+   "name": "Kafka broker",
+   "technology": "Kafka, KRaft",
+   "namespace": "data-services",
+   "responsibility": "Hosts the platform's application, feature, decision, and integration topics.",
+   "source_paths": [
+    "platform/foundation/integration/message-broker/01-kafka.yaml",
+    "contracts/topics/topics.env"
+   ]
+  },
+  {
+   "id": "schema_registry",
+   "name": "Schema Registry",
+   "technology": "Confluent Schema Registry 7.7.1",
+   "namespace": "data-services",
+   "responsibility": "Manages structured-streaming schemas using Kafka-backed registry state.",
+   "source_paths": [
+    "platform/foundation/integration/message-broker/03-schema-registry.yaml"
+   ]
+  },
+  {
+   "id": "kafka_topic_creator",
+   "name": "Kafka topic creation job",
+   "technology": "Kubernetes Job, Python, Confluent Kafka Admin SDK",
+   "namespace": "data-services",
+   "responsibility": "Creates the topics enumerated by the shared topics contract.",
+   "source_paths": [
+    "platform/foundation/integration/message-broker/04-kafka-init.yaml"
+   ]
+  },
+  {
+   "id": "topic_application_changes",
+   "name": "hc.applications.public.loan_applications",
+   "technology": "Kafka topic",
+   "namespace": "data-services",
+   "responsibility": "Loan application CDC events.",
+   "source_paths": [
+    "contracts/topics/topics.env",
+    "platform/foundation/integration/cdc/02-connector-init.yaml"
+   ]
+  },
+  {
+   "id": "topic_application_features",
+   "name": "hc.application_features",
+   "technology": "Kafka topic",
+   "namespace": "data-services",
+   "responsibility": "Flink-transformed application features for Feast.",
+   "source_paths": [
+    "contracts/topics/topics.env",
+    "services/stream-features/flink/jobs/cdc_application_etl.py"
+   ]
+  },
+  {
+   "id": "topic_application_pii",
+   "name": "hc.application_pii",
+   "technology": "Kafka topic",
+   "namespace": "data-services",
+   "responsibility": "Reserved topic; the contract says no job writes to it.",
+   "source_paths": [
+    "contracts/topics/topics.env"
+   ]
+  },
+  {
+   "id": "topic_external_raw",
+   "name": "hc.application_ext_raw",
+   "technology": "Kafka topic",
+   "namespace": "data-services",
+   "responsibility": "Raw bureau enrichment records consumed by the Flink aggregation job.",
+   "source_paths": [
+    "contracts/topics/topics.env",
+    "services/stream-features/flink/jobs/bureau_aggregation_etl.py"
+   ]
+  },
+  {
+   "id": "topic_external_features",
+   "name": "hc.application_ext",
+   "technology": "Kafka topic",
+   "namespace": "data-services",
+   "responsibility": "Aggregated external bureau features for Feast.",
+   "source_paths": [
+    "contracts/topics/topics.env",
+    "services/stream-features/flink/jobs/bureau_aggregation_etl.py"
+   ]
+  },
+  {
+   "id": "topic_dwh_features",
+   "name": "hc.application_dwh",
+   "technology": "Kafka topic",
+   "namespace": "data-services",
+   "responsibility": "Warehouse feature records consumed by Feast.",
+   "source_paths": [
+    "contracts/topics/topics.env",
+    "services/feature-store/feast_repo/stream_processor.py"
+   ]
+  },
+  {
+   "id": "topic_enrichment_dlq",
+   "name": "hc.enrichment.dlq",
+   "technology": "Kafka topic",
+   "namespace": "data-services",
+   "responsibility": "Replayable records that bureau or DWH consumers could not parse or process after retries.",
+   "source_paths": [
+    "contracts/topics/topics.env"
+   ]
+  },
+  {
+   "id": "topic_feature_ready",
+   "name": "hc.feature_ready",
+   "technology": "Kafka topic",
+   "namespace": "data-services",
+   "responsibility": "Notification that all three feature groups arrived for an application.",
+   "source_paths": [
+    "contracts/topics/topics.env",
+    "services/feature-store/feast_repo/stream_processor.py"
+   ]
+  },
+  {
+   "id": "topic_feature_timeout",
+   "name": "hc.feature_timeout",
+   "technology": "Kafka topic",
+   "namespace": "data-services",
+   "responsibility": "Notification that required feature groups did not arrive before the readiness timeout.",
+   "source_paths": [
+    "contracts/topics/topics.env",
+    "services/feature-store/feast_repo/stream_processor.py"
+   ]
+  },
+  {
+   "id": "topic_scoring",
+   "name": "hc.scoring",
+   "technology": "Kafka topic",
+   "namespace": "data-services",
+   "responsibility": "Scoring events consumed by the decision recorder.",
+   "source_paths": [
+    "contracts/topics/topics.env"
+   ]
+  },
+  {
+   "id": "topic_scoring_dlq",
+   "name": "hc.scoring.dlq",
+   "technology": "Kafka topic",
+   "namespace": "data-services",
+   "responsibility": "Scoring dead-letter topic.",
+   "source_paths": [
+    "contracts/topics/topics.env"
+   ]
+  },
+  {
+   "id": "topic_decisions_dlq",
+   "name": "hc.decisions.dlq",
+   "technology": "Kafka topic",
+   "namespace": "data-services",
+   "responsibility": "Decision dead-letter topic.",
+   "source_paths": [
+    "contracts/topics/topics.env"
+   ]
+  },
+  {
+   "id": "flink_streaming",
+   "name": "Flink streaming cluster",
+   "technology": "Apache Flink, PyFlink, Kubernetes Deployments",
+   "namespace": "data-services",
+   "responsibility": "Runs streaming transformations for CDC application data and bureau enrichment.",
+   "source_paths": [
+    "services/stream-features/deploy/01-flink.yaml",
+    "services/stream-features/README.md"
+   ]
+  },
+  {
+   "id": "feast_stream",
+   "name": "Feast stream materializer",
+   "technology": "Feast, Python, Kafka consumer and producer, Redis client",
+   "namespace": "feature-registry",
+   "responsibility": "Consumes the three feature topics, materializes feature views to Redis, coordinates readiness, and publishes readiness or timeout events.",
+   "source_paths": [
+    "services/feature-store/deploy/feast-stream-deployment.yaml",
+    "services/feature-store/feast_repo/stream_processor.py"
+   ]
+  },
+  {
+   "id": "feast_apply_job",
+   "name": "Feast registry apply job",
+   "technology": "Kubernetes Job, Feast, Python, S3 API",
+   "namespace": "feature-registry",
+   "responsibility": "Applies feature definitions and synchronizes the Feast registry to S3.",
+   "source_paths": [
+    "services/feature-store/deploy/feast-apply-job.yaml",
+    "services/feature-store/feast_repo/repository.py"
+   ]
+  },
+  {
+   "id": "feast_redis",
+   "name": "Feast Redis",
+   "technology": "Redis 7, Kubernetes Deployment",
+   "namespace": "feature-registry",
+   "responsibility": "Feast online feature store and readiness-coordination state store.",
+   "source_paths": [
+    "services/feature-store/deploy/redis-deployment.yaml",
+    "services/feature-store/feast_repo/feature_store.yaml",
+    "services/feature-store/feast_repo/stream_processor.py"
+   ]
+  },
+  {
+   "id": "feast_registry_s3",
+   "name": "Feast registry object store",
+   "technology": "S3-compatible object storage (MinIO endpoint)",
+   "namespace": "external storage",
+   "responsibility": "Stores the Feast feature registry.",
+   "source_paths": [
+    "services/feature-store/deploy/feast-stream-deployment.yaml",
+    "services/feature-store/deploy/feast-apply-job.yaml",
+    "services/feature-store/feast_repo/feature_store.yaml"
+   ]
+  },
+  {
+   "id": "warehouse_airflow",
+   "name": "Warehouse orchestration",
+   "technology": "Apache Airflow 2.10, Python DAGs",
+   "namespace": "not specified in scanned region",
+   "responsibility": "Schedules snapshot-based warehouse refresh, status-history synchronization, reporting mart publication, and retraining evaluation workflows.",
+   "source_paths": [
+    "services/warehouse-orchestration/Dockerfile",
+    "services/warehouse-orchestration/dags/refresh_credit_warehouse.py",
+    "services/warehouse-orchestration/dags/status_history_bi.py",
+    "services/warehouse-orchestration/dags/evaluate_credit_retraining.py"
+   ]
+  },
+  {
+   "id": "training_snapshot_s3",
+   "name": "Training snapshot object store",
+   "technology": "S3-compatible object storage",
+   "namespace": "external storage",
+   "responsibility": "Stores immutable training snapshots, manifests, publication pointers, and model-monitoring reports.",
+   "source_paths": [
+    "services/warehouse-orchestration/dags/refresh_credit_warehouse.py",
+    "services/warehouse-orchestration/warehouse_refresh.py",
+    "services/warehouse-orchestration/dags/evaluate_credit_retraining.py"
+   ]
+  },
+  {
+   "id": "clickhouse",
+   "name": "ClickHouse warehouse",
+   "technology": "ClickHouse 25.6, Kubernetes StatefulSet",
+   "namespace": "data-services",
+   "responsibility": "Stores staged warehouse snapshots, application marts, model-monitoring data, and reporting data.",
+   "source_paths": [
+    "platform/analytics/data-warehouse/01-clickhouse.yaml",
+    "services/warehouse-orchestration/warehouse_refresh.py"
+   ]
+  },
+  {
+   "id": "dbt_transform_job",
+   "name": "dbt Gold transform job",
+   "technology": "Kubernetes Job, dbt-clickhouse",
+   "namespace": "data-services",
+   "responsibility": "Runs dbt transformations against ClickHouse to build application marts.",
+   "source_paths": [
+    "platform/analytics/data-warehouse/dbt/03-dbt-transform.yaml"
+   ]
+  },
+  {
+   "id": "status_history_sync_job",
+   "name": "Status history sync CronJob",
+   "technology": "Kubernetes CronJob, Python and dbt image",
+   "namespace": "data-services",
+   "responsibility": "Runs bounded status-history and decision-reporting source synchronization on a five-minute schedule.",
+   "source_paths": [
+    "platform/analytics/data-warehouse/status-history-sync.yaml"
+   ]
+  },
+  {
+   "id": "superset_bi",
+   "name": "Credit risk BI",
+   "technology": "Apache Superset 6.0, Docker",
+   "namespace": "lab host",
+   "responsibility": "Provides read-only operations, risk, model-stability, and governance dashboards backed by PostgreSQL and ClickHouse datasets.",
+   "source_paths": [
+    "platform/analytics/superset/README.md",
+    "platform/analytics/superset/Dockerfile",
+    "platform/analytics/superset/crs_bi/contract.py"
+   ]
+  },
+  {
+   "id": "model_monitoring_job",
+   "name": "Model monitoring",
+   "technology": "Kubernetes CronJob / Python",
+   "namespace": "kserve",
+   "responsibility": "Runs daily stability monitoring from decision events and publishes reports, metrics, and a structured monitoring log event.",
+   "source_paths": [
+    "services/model-lifecycle/monitoring/deploy/cronjob.yaml",
+    "services/model-lifecycle/monitoring/main.py"
+   ]
+  },
+  {
+   "id": "hc_scoring_topic",
+   "name": "hc.scoring",
+   "technology": "Kafka topic",
+   "namespace": "data-services",
+   "responsibility": "Carries scored decision events consumed by model monitoring.",
+   "source_paths": [
+    "contracts/topics/topics.env",
+    "services/model-lifecycle/monitoring/events.py"
+   ]
+  },
+  {
+   "id": "training_pipeline_run",
+   "name": "Credit risk training pipeline",
+   "technology": "Kubeflow Pipelines v2",
+   "namespace": "kubeflow",
+   "responsibility": "Fetches a training snapshot, tunes and trains a model, and registers it with MLflow when a pipeline run is submitted.",
+   "source_paths": [
+    "services/model-lifecycle/pipeline/pipeline.py",
+    "services/model-lifecycle/pipeline/training_pipeline.yaml"
+   ]
+  },
+  {
+   "id": "training_data_bucket",
+   "name": "training-data",
+   "technology": "MinIO / S3 bucket",
+   "namespace": "training-data",
+   "responsibility": "Stores training snapshot objects fetched by the pipeline.",
+   "source_paths": [
+    "services/model-lifecycle/pipeline/pipeline.py",
+    "platform/ml/training-data-storage/minio.values.yaml"
+   ]
+  },
+  {
+   "id": "mlflow_registry",
+   "name": "MLflow model registry",
+   "technology": "MLflow service",
+   "namespace": "model-registry",
+   "responsibility": "Stores registered model versions, aliases, run metadata, and model artifacts used by the promoter and reporting job.",
+   "source_paths": [
+    "platform/config/endpoints/endpoints.env",
+    "platform/ml/model-registry/templates/service.yaml",
+    "platform/ml/model-registry/values.internal.yaml"
+   ]
+  },
+  {
+   "id": "mlflow_artifact_bucket",
+   "name": "mlflow",
+   "technology": "MinIO / S3 bucket",
+   "namespace": "model-registry",
+   "responsibility": "Stores MLflow artifacts, including registered serving bundles and staged training lineage artifacts.",
+   "source_paths": [
+    "platform/ml/model-registry/values.internal.yaml",
+    "services/model-lifecycle/pipeline/training_pipeline.yaml"
+   ]
+  },
+  {
+   "id": "promoter",
+   "name": "Model promoter",
+   "technology": "Kubernetes Deployment / Python",
+   "namespace": "model-serving",
+   "responsibility": "Periodically reconciles MLflow champion and challenger aliases with verified model objects, Triton loaded versions, and the scoring routing ConfigMap.",
+   "source_paths": [
+    "services/model-lifecycle/promoter/deploy/deployment.yaml",
+    "services/model-lifecycle/promoter/main.py",
+    "services/model-lifecycle/promoter/reconcile.py"
+   ]
+  },
+  {
+   "id": "triton_models_bucket",
+   "name": "triton-models",
+   "technology": "MinIO / S3 bucket",
+   "namespace": "model-serving",
+   "responsibility": "Stores versioned Triton model files and model configuration.",
+   "source_paths": [
+    "platform/ml/model-serving/bundle-storage/values.internal.yaml",
+    "services/model-lifecycle/promoter/storage.py"
+   ]
+  },
+  {
+   "id": "model_bundles_bucket",
+   "name": "model-bundles",
+   "technology": "MinIO / S3 bucket",
+   "namespace": "model-serving",
+   "responsibility": "Stores immutable serving bundles, manifests, and frozen lineage extracts consumed by scoring and monitoring.",
+   "source_paths": [
+    "platform/ml/model-serving/bundle-storage/values.internal.yaml",
+    "services/model-lifecycle/promoter/storage.py"
+   ]
+  },
+  {
+   "id": "triton",
+   "name": "Triton inference server",
+   "technology": "Kubernetes Deployment / NVIDIA Triton",
+   "namespace": "model-serving",
+   "responsibility": "Loads explicitly selected model versions from the triton-models bucket and serves inference over HTTP and gRPC.",
+   "source_paths": [
+    "platform/ml/triton/base/deployment.yaml",
+    "platform/ml/triton/base/service.yaml"
+   ]
+  },
+  {
+   "id": "scoring",
+   "name": "Scoring",
+   "technology": "Knative Service / Python",
+   "namespace": "kserve",
+   "responsibility": "Consumes feature-ready events, obtains online features, scores through Triton, applies decision policy, and emits decision events.",
+   "source_paths": [
+    "services/scoring/deploy/scoring-service.yaml",
+    "services/scoring/deploy/kafka-source.yaml",
+    "services/scoring/deploy/kafka-sink.yaml",
+    "services/scoring/README.md"
+   ]
+  },
+  {
+   "id": "hc_feature_ready_topic",
+   "name": "hc.feature_ready",
+   "technology": "Kafka topic",
+   "namespace": "data-services",
+   "responsibility": "Carries feature-ready events into the scoring flow.",
+   "source_paths": [
+    "contracts/topics/topics.env",
+    "services/scoring/deploy/kafka-source.yaml"
+   ]
+  },
+  {
+   "id": "hc_scoring_dlq_topic",
+   "name": "hc.scoring.dlq",
+   "technology": "Kafka topic",
+   "namespace": "data-services",
+   "responsibility": "Receives scoring-source delivery failures through the configured dead-letter sink.",
+   "source_paths": [
+    "contracts/topics/topics.env",
+    "services/scoring/deploy/kafka-source.yaml",
+    "services/scoring/deploy/kustomization.yaml"
+   ]
+  },
+  {
+   "id": "feast_registry_bucket",
+   "name": "feast-registry",
+   "technology": "MinIO / S3 bucket",
+   "namespace": "model-serving",
+   "responsibility": "Stores the Feast registry read by scoring to resolve feature metadata.",
+   "source_paths": [
+    "platform/ml/model-serving/bundle-storage/values.internal.yaml",
+    "services/scoring/deploy/scoring-service.yaml"
+   ]
+  },
+  {
+   "id": "reporting_publish_job",
+   "name": "Reporting publish",
+   "technology": "Kubernetes CronJob / Python",
+   "namespace": "kserve",
+   "responsibility": "Publishes model versions, sign-offs, validation thresholds, policy cutoffs, score edges, and strategy metrics to ClickHouse.",
+   "source_paths": [
+    "services/model-lifecycle/reporting-publish/deploy/cronjob.yaml",
+    "services/model-lifecycle/reporting-publish/main.py"
+   ]
+  },
+  {
+   "id": "credit_risk_snapshots_bucket",
+   "name": "credit-risk-snapshots",
+   "technology": "S3-compatible bucket",
+   "namespace": "training-data",
+   "responsibility": "Stores immutable per-window model monitoring reports.",
+   "source_paths": [
+    "services/model-lifecycle/monitoring/deploy/cronjob.yaml",
+    "services/model-lifecycle/monitoring/main.py",
+    "platform/ml/training-data-storage/snapshot-writer/publish-job.yaml"
+   ]
+  },
+  {
+   "id": "shared_topics",
+   "name": "shared-topics",
+   "technology": "Kubernetes ConfigMap",
+   "namespace": "kserve",
+   "responsibility": "Provides Kafka topic names used to configure scoring and monitoring.",
+   "source_paths": [
+    "contracts/topics/kustomization.yaml",
+    "services/scoring/deploy/kustomization.yaml",
+    "services/model-lifecycle/monitoring/deploy/cronjob.yaml"
+   ]
+  },
+  {
+   "id": "shared_endpoints",
+   "name": "shared-endpoints",
+   "technology": "Kubernetes ConfigMap",
+   "namespace": "kserve",
+   "responsibility": "Provides service endpoints for Kafka, ClickHouse, MLflow, and MinIO to lifecycle and scoring workloads.",
+   "source_paths": [
+    "platform/config/endpoints/endpoints.env",
+    "services/model-lifecycle/monitoring/deploy/cronjob.yaml",
+    "services/scoring/deploy/scoring-service.yaml"
+   ]
+  },
+  {
+   "id": "scoring_routing",
+   "name": "scoring-routing",
+   "technology": "Kubernetes ConfigMap",
+   "namespace": "kserve",
+   "responsibility": "Holds the routed champion and challenger versions consumed by scoring and monitoring; promoter is its writer.",
+   "source_paths": [
+    "services/scoring/deploy/scoring-routing.yaml",
+    "services/model-lifecycle/promoter/routing.py",
+    "services/model-lifecycle/monitoring/deploy/cronjob.yaml"
+   ]
+  },
+  {
+   "id": "reporting_thresholds",
+   "name": "reporting-thresholds",
+   "technology": "Kubernetes ConfigMap",
+   "namespace": "kserve",
+   "responsibility": "Provides the reporting job's configured thresholds.",
+   "source_paths": [
+    "services/model-lifecycle/reporting-publish/kustomization.yaml",
+    "services/model-lifecycle/reporting-publish/deploy/cronjob.yaml"
+   ]
+  },
+  {
+   "id": "cert_manager",
+   "name": "cert-manager",
+   "technology": "Kubernetes controller and webhook; cert-manager v1.18.2",
+   "namespace": "cert-manager",
+   "responsibility": "Issues and renews Kubernetes certificates using configured issuers.",
+   "source_paths": [
+    "platform/foundation/certificates/cert-manager.yaml",
+    "platform/foundation/certificates/issuers/issuers.yaml",
+    "Makefile"
+   ]
+  },
+  {
+   "id": "external_secrets",
+   "name": "External Secrets Operator",
+   "technology": "Kubernetes operator v2.15.0",
+   "namespace": "external-secrets",
+   "responsibility": "Reconciles external secret stores and mappings into Kubernetes namespaces.",
+   "source_paths": [
+    "platform/foundation/external-secrets/kustomization.yaml",
+    "Makefile",
+    "infra/terraform/modules/secret-store/main.tf"
+   ]
+  },
+  {
+   "id": "keda",
+   "name": "KEDA",
+   "technology": "Kubernetes operator and Kafka scaler; Helm chart 2.16.1",
+   "namespace": "keda",
+   "responsibility": "Polls Kafka consumer-group lag and adjusts consumer replicas.",
+   "source_paths": [
+    "platform/foundation/keda/values.yaml",
+    "platform/foundation/keda/scaledobjects/consumers/feature-consumer.yaml",
+    "platform/foundation/keda/scaledobjects/consumers/bureau-consumer.yaml",
+    "platform/foundation/keda/scaledobjects/decision-recorder/decision-recorder.yaml",
+    "make/keda.mk"
+   ]
+  },
+  {
+   "id": "monitoring_stack",
+   "name": "Prometheus and Grafana monitoring stack",
+   "technology": "kube-prometheus-stack Helm chart",
+   "namespace": "monitoring",
+   "responsibility": "Collects Kubernetes and configured workload metrics, evaluates alert rules, and provides dashboards.",
+   "source_paths": [
+    "Makefile",
+    "platform/foundation/observability/monitoring/monitors/monitors.yaml",
+    "platform/foundation/observability/monitoring/rules/dlq-alerts.yaml",
+    "platform/foundation/observability/monitoring/model-drift/rules.yaml",
+    "platform/foundation/observability/monitoring/model-drift/pushgateway.yaml"
+   ]
+  },
+  {
+   "id": "kafka_exporter",
+   "name": "Kafka Exporter",
+   "technology": "Prometheus exporter",
+   "namespace": "data-services",
+   "responsibility": "Exposes Kafka topic offsets and consumer-group lag as Prometheus metrics.",
+   "source_paths": [
+    "platform/foundation/observability/monitoring/kafka-exporter/kafka-exporter.yaml",
+    "make/observability-rules.mk"
+   ]
+  },
+  {
+   "id": "model_monitoring_pushgateway",
+   "name": "Model monitoring Pushgateway",
+   "technology": "Prometheus Pushgateway",
+   "namespace": "monitoring",
+   "responsibility": "Receives pushed metrics from model-monitoring jobs and exposes them for scraping.",
+   "source_paths": [
+    "platform/foundation/observability/monitoring/model-drift/pushgateway.yaml",
+    "platform/foundation/observability/monitoring/model-drift/rules.yaml"
+   ]
+  },
+  {
+   "id": "drift_receiver",
+   "name": "Drift alert receiver",
+   "technology": "Python HTTP service",
+   "namespace": "monitoring",
+   "responsibility": "Receives Alertmanager webhooks and logs routed alert payloads.",
+   "source_paths": [
+    "platform/foundation/observability/monitoring/alert-routing/receiver.yaml",
+    "platform/foundation/observability/monitoring/alert-routing/alertmanager-config.yaml"
+   ]
+  },
+  {
+   "id": "jaeger",
+   "name": "Jaeger all-in-one",
+   "technology": "Jaeger; OTLP gRPC and HTTP",
+   "namespace": "observability",
+   "responsibility": "Receives and queries distributed traces; configured with ephemeral memory storage.",
+   "source_paths": [
+    "platform/foundation/observability/tracing/jaeger/values.custom.yaml",
+    "platform/foundation/observability/tracing/jaeger-nodeport-services.yaml",
+    "Makefile"
+   ]
+  },
+  {
+   "id": "eck_logging",
+   "name": "ECK Elasticsearch and Kibana",
+   "technology": "Elastic Cloud on Kubernetes; Elasticsearch and Kibana 8.5.1",
+   "namespace": "logging",
+   "responsibility": "Stores and provides search and dashboards for collected container logs.",
+   "source_paths": [
+    "platform/foundation/observability/logging/eck-stack/eck-values.custom.yaml",
+    "Makefile"
+   ]
+  },
+  {
+   "id": "filebeat",
+   "name": "Filebeat",
+   "technology": "Elastic Beat DaemonSet",
+   "namespace": "logging",
+   "responsibility": "Reads Kubernetes container logs, decodes JSON application fields, and forwards events to Elasticsearch.",
+   "source_paths": [
+    "platform/foundation/observability/logging/eck-stack/filebeat-manifest.yaml"
+   ]
+  },
+  {
+   "id": "airflow",
+   "name": "Credit warehouse Airflow",
+   "technology": "Apache Airflow Helm chart; LocalExecutor",
+   "namespace": "credit-warehouse",
+   "responsibility": "Runs warehouse and training workflows with configured ClickHouse, MinIO, MLflow, and Pushgateway endpoints.",
+   "source_paths": [
+    "platform/foundation/orchestration/airflow/values.yaml",
+    "platform/foundation/orchestration/airflow/Chart.yaml",
+    "make/reporting.mk"
+   ]
+  },
+  {
+   "id": "ops_db_backup",
+   "name": "Operational database backup CronJob",
+   "technology": "Kubernetes CronJob; PostgreSQL tools and MinIO client",
+   "namespace": "data-services",
+   "responsibility": "Runs a daily operations and audit database dump and uploads it to object storage.",
+   "source_paths": [
+    "platform/storage/operational-db/backup/cronjob.yaml"
+   ]
+  },
+  {
+   "id": "data_minio",
+   "name": "Data-services MinIO",
+   "technology": "MinIO-compatible S3 API deployment",
+   "namespace": "data-services",
+   "responsibility": "Provides in-cluster object storage, including storage used by operational database backups.",
+   "source_paths": [
+    "platform/storage/object-storage/01-minio.yaml",
+    "platform/storage/operational-db/backup/cronjob.yaml"
+   ]
+  },
+  {
+   "id": "github_actions_ci",
+   "name": "GitHub Actions CI workflows",
+   "technology": "GitHub Actions",
+   "namespace": "external",
+   "responsibility": "Runs tests and security checks, and validates C4 exports; repository workflows do not define application deployment.",
+   "source_paths": [
+    ".github/workflows/test.yml",
+    ".github/workflows/security.yml",
+    ".github/workflows/c4.yml"
+   ]
+  },
+  {
+   "id": "aws_eks",
+   "name": "Amazon EKS cluster",
+   "technology": "AWS EKS and managed node groups",
+   "namespace": "AWS account",
+   "responsibility": "Hosts the Kubernetes workloads; enables control-plane logs and envelope encryption for Kubernetes Secrets.",
+   "source_paths": [
+    "infra/terraform/modules/eks/main.tf",
+    "infra/terraform/targets/eks-oss/main.tf"
+   ]
+  },
+  {
+   "id": "aws_secrets_manager",
+   "name": "AWS Secrets Manager",
+   "technology": "AWS Secrets Manager",
+   "namespace": "AWS account",
+   "responsibility": "Stores platform credentials for External Secrets Operator to reconcile into Kubernetes.",
+   "source_paths": [
+    "infra/terraform/modules/secret-store/main.tf",
+    "infra/terraform/targets/aws-managed/main.tf"
+   ]
+  },
+  {
+   "id": "aws_s3",
+   "name": "AWS S3 platform buckets",
+   "technology": "AWS S3 API",
+   "namespace": "AWS account",
+   "responsibility": "Provides target-specific buckets for model artifacts, training data, documents, and backups.",
+   "source_paths": [
+    "infra/terraform/modules/storage/main.tf",
+    "infra/terraform/targets/aws-managed/main.tf"
+   ]
+  },
+  {
+   "id": "aws_rds",
+   "name": "AWS RDS PostgreSQL",
+   "technology": "Amazon RDS PostgreSQL 15",
+   "namespace": "AWS account",
+   "responsibility": "Managed operational database option with logical replication, TLS enforcement, backups, and monitoring.",
+   "source_paths": [
+    "infra/terraform/modules/rds/main.tf",
+    "infra/terraform/targets/aws-managed/main.tf"
+   ]
+  },
+  {
+   "id": "aws_msk",
+   "name": "AWS MSK Kafka",
+   "technology": "Amazon MSK; SASL/SCRAM over TLS",
+   "namespace": "AWS account",
+   "responsibility": "Managed Kafka option for platform event and CDC traffic.",
+   "source_paths": [
+    "infra/terraform/targets/aws-managed/main.tf",
+    "infra/terraform/modules/msk/main.tf"
+   ]
+  },
+  {
+   "id": "aws_elasticache",
+   "name": "AWS ElastiCache Redis",
+   "technology": "Amazon ElastiCache Redis",
+   "namespace": "AWS account",
+   "responsibility": "Managed Redis option for the Feast online store and readiness coordination.",
+   "source_paths": [
+    "infra/terraform/modules/elasticache/main.tf",
+    "infra/terraform/targets/aws-managed/main.tf"
+   ]
+  },
+  {
+   "id": "aws_ecr",
+   "name": "AWS ECR repositories",
+   "technology": "Amazon ECR",
+   "namespace": "AWS account",
+   "responsibility": "Stores first-party container images with immutable tags and scan-on-push enabled.",
+   "source_paths": [
+    "infra/terraform/modules/ecr/main.tf",
+    "infra/terraform/targets/eks-oss/main.tf"
+   ]
+  },
+  {
+   "id": "aws_flow_logs",
+   "name": "VPC Flow Logs",
+   "technology": "AWS VPC Flow Logs and CloudWatch Logs",
+   "namespace": "AWS account",
+   "responsibility": "Sends VPC traffic flow records to a CloudWatch log group.",
+   "source_paths": [
+    "infra/terraform/modules/network/main.tf"
+   ]
+  }
+ ],
+ "components": [
+  {
+   "id": "applicant_auth_bff",
+   "container_id": "applicant_portal",
+   "name": "Applicant authentication and session BFF",
+   "technology": "TypeScript / Next.js / OIDC",
+   "responsibility": "Runs applicant login, callback, logout, token refresh, and server-side session handling.",
+   "source_paths": [
+    "portals/apps/applicant-portal/app/auth/login/route.ts",
+    "portals/apps/applicant-portal/app/auth/callback/route.ts",
+    "portals/packages/auth/src/routes.ts",
+    "portals/packages/auth/src/oidc.ts",
+    "portals/packages/auth/src/server.ts"
+   ]
+  },
+  {
+   "id": "applicant_intake",
+   "container_id": "applicant_portal",
+   "name": "Applicant intake and document UI",
+   "technology": "TypeScript / React / Next.js server actions",
+   "responsibility": "Collects application data, requests upload policies, submits applications, and attaches later documents.",
+   "source_paths": [
+    "portals/apps/applicant-portal/app/apply/actions.ts",
+    "portals/apps/applicant-portal/app/applications/[id]/PayslipUpload.tsx",
+    "portals/packages/ui/src/DocumentUpload.tsx"
+   ]
+  },
+  {
+   "id": "staff_auth_bff",
+   "container_id": "staff_portal",
+   "name": "Staff authentication and session BFF",
+   "technology": "TypeScript / Next.js / OIDC",
+   "responsibility": "Runs staff login, callback, logout, token refresh, and server-side session handling.",
+   "source_paths": [
+    "portals/apps/staff-portal/app/auth/login/route.ts",
+    "portals/apps/staff-portal/app/auth/callback/route.ts",
+    "portals/packages/auth/src/routes.ts",
+    "portals/packages/auth/src/oidc.ts",
+    "portals/packages/auth/src/server.ts"
+   ]
+  },
+  {
+   "id": "staff_workbench",
+   "container_id": "staff_portal",
+   "name": "Staff application and casework UI",
+   "technology": "TypeScript / React / Next.js server actions",
+   "responsibility": "Submits walk-in applications and sends casework actions to the Loan API using the signed-in staff session.",
+   "source_paths": [
+    "portals/apps/staff-portal/app/applications/new/page.tsx",
+    "portals/apps/staff-portal/app/reviews/[id]/page.tsx",
+    "portals/apps/staff-portal/app/actions.ts"
+   ]
+  },
+  {
+   "id": "customer_realm",
+   "container_id": "keycloak",
+   "name": "Customers realm",
+   "technology": "Keycloak realm configuration",
+   "responsibility": "Supports applicant self-registration with verified email and configures the applicant portal OIDC client and credit-api audience.",
+   "source_paths": [
+    "platform/foundation/identity/realms/customers.json"
+   ]
+  },
+  {
+   "id": "staff_realm",
+   "container_id": "keycloak",
+   "name": "Staff realm",
+   "technology": "Keycloak realm configuration",
+   "responsibility": "Disables self-registration, configures TOTP and staff roles, and configures the staff portal OIDC client and credit-api audience.",
+   "source_paths": [
+    "platform/foundation/identity/realms/staff.json"
+   ]
+  },
+  {
+   "id": "api_authn",
+   "container_id": "loan_api",
+   "name": "Bearer token verifier",
+   "technology": "Python / FastAPI / PyJWT",
+   "responsibility": "Verifies RS256 access tokens against trusted realm issuers, audience, expiry, roles, and the staff MFA claim.",
+   "source_paths": [
+    "services/loan-api/src/entrypoints/api/security.py",
+    "services/loan-api/deploy/api/05-api.yaml"
+   ]
+  },
+  {
+   "id": "application_api",
+   "container_id": "loan_api",
+   "name": "Application API and persistence workflow",
+   "technology": "Python / FastAPI / SQLAlchemy / PostgreSQL",
+   "responsibility": "Accepts and authorizes application requests, runs the submission workflow, and persists operational records.",
+   "source_paths": [
+    "services/loan-api/src/entrypoints/api/main.py",
+    "services/loan-api/src/entrypoints/api/dependencies.py",
+    "services/loan-api/src/core/database.py",
+    "services/loan-api/src/infrastructure/persistence/postgres_loan_repo.py"
+   ]
+  },
+  {
+   "id": "pii_crypto",
+   "container_id": "loan_api",
+   "name": "PII encryption and key wrapping",
+   "technology": "Python / AES-GCM / AWS KMS SDK",
+   "responsibility": "Encrypts applicant identity fields and chooses a local keyring or configured KMS wrapper for data keys.",
+   "source_paths": [
+    "services/loan-api/src/identity/crypto.py",
+    "services/loan-api/src/identity/factory.py",
+    "services/loan-api/src/identity/keywrap.py"
+   ]
+  },
+  {
+   "id": "document_upload_api",
+   "container_id": "loan_api",
+   "name": "Document upload policy and validation",
+   "technology": "Python / FastAPI / MinIO SDK",
+   "responsibility": "Issues presigned upload forms, scopes object keys to the authenticated subject, and checks object existence before accepting references.",
+   "source_paths": [
+    "services/loan-api/src/entrypoints/api/documents.py",
+    "services/loan-api/src/entrypoints/api/dependencies.py",
+    "services/loan-api/src/infrastructure/storage/documents.py"
+   ]
+  },
+  {
+   "id": "debezium_pg_connector",
+   "container_id": "debezium_connect",
+   "name": "PostgreSQL application connector",
+   "technology": "Debezium PostgreSQL connector",
+   "responsibility": "Captures changes from public.loan_applications and configures the Kafka topic prefix.",
+   "source_paths": [
+    "platform/foundation/integration/cdc/02-connector-init.yaml"
+   ]
+  },
+  {
+   "id": "cdc_application_etl",
+   "container_id": "flink_streaming",
+   "name": "CDC application ETL",
+   "technology": "PyFlink Table API, Debezium JSON, upsert-kafka",
+   "responsibility": "Decodes CDC payloads, transforms application fields, and writes application features.",
+   "source_paths": [
+    "services/stream-features/flink/jobs/cdc_application_etl.py"
+   ]
+  },
+  {
+   "id": "bureau_aggregation_etl",
+   "container_id": "flink_streaming",
+   "name": "Bureau aggregation ETL",
+   "technology": "PyFlink Table API, Kafka, aggregation UDF",
+   "responsibility": "Aggregates raw bureau and bureau-balance records into external features.",
+   "source_paths": [
+    "services/stream-features/flink/jobs/bureau_aggregation_etl.py"
+   ]
+  },
+  {
+   "id": "feast_feature_definitions",
+   "container_id": "feast_apply_job",
+   "name": "Feature definitions and registry apply",
+   "technology": "Feast FeatureStore API",
+   "responsibility": "Applies entities, three stream feature views, and the realtime scoring feature service.",
+   "source_paths": [
+    "services/feature-store/feast_repo/repository.py",
+    "services/feature-store/feast_repo/feature_views.py",
+    "services/feature-store/feast_repo/feature_services.py"
+   ]
+  },
+  {
+   "id": "feast_materializer",
+   "container_id": "feast_stream",
+   "name": "Kafka feature materializer",
+   "technology": "Kafka consumers, Feast online store, Redis",
+   "responsibility": "Consumes application, external, and DWH features in bounded batches and materializes each source feature view.",
+   "source_paths": [
+    "services/feature-store/feast_repo/stream_processor.py"
+   ]
+  },
+  {
+   "id": "feature_readiness_coordinator",
+   "container_id": "feast_stream",
+   "name": "Feature readiness coordinator",
+   "technology": "Redis coordination state and Kafka producer",
+   "responsibility": "Tracks source arrivals, periodically sweeps readiness state, and emits ready or timeout events.",
+   "source_paths": [
+    "services/feature-store/feast_repo/stream_processor.py",
+    "services/feature-store/feast_repo/readiness.py"
+   ]
+  },
+  {
+   "id": "credit_warehouse_refresh_dag",
+   "container_id": "warehouse_airflow",
+   "name": "Credit warehouse refresh DAG",
+   "technology": "Airflow DAG, Python, S3 API, ClickHouse HTTP, dbt",
+   "responsibility": "Daily resolves and pins a snapshot, stages its tables, builds and validates a candidate mart, then publishes it.",
+   "source_paths": [
+    "services/warehouse-orchestration/dags/refresh_credit_warehouse.py",
+    "services/warehouse-orchestration/warehouse_refresh.py"
+   ]
+  },
+  {
+   "id": "status_history_bi_dag",
+   "container_id": "warehouse_airflow",
+   "name": "Status history BI DAG",
+   "technology": "Airflow DAG, Python, Postgres, dbt, ClickHouse HTTP",
+   "responsibility": "Runs incremental source synchronization and builds, validates, and publishes reporting marts every five minutes.",
+   "source_paths": [
+    "services/warehouse-orchestration/dags/status_history_bi.py",
+    "services/warehouse-orchestration/warehouse_refresh.py"
+   ]
+  },
+  {
+   "id": "retraining_evaluation_dag",
+   "container_id": "warehouse_airflow",
+   "name": "Credit retraining evaluation DAG",
+   "technology": "Airflow DAG, Python, S3 API, ClickHouse HTTP",
+   "responsibility": "Reads model-monitoring reports and warehouse policy data to evaluate drift and write policy review packages.",
+   "source_paths": [
+    "services/warehouse-orchestration/dags/evaluate_credit_retraining.py"
+   ]
+  },
+  {
+   "id": "superset_datasets",
+   "container_id": "superset_bi",
+   "name": "BI dataset and dashboard provisioning",
+   "technology": "Superset, SQLAlchemy, ClickHouse and PostgreSQL drivers",
+   "responsibility": "Registers dashboard datasets and provisions dashboards and access controls.",
+   "source_paths": [
+    "platform/analytics/superset/crs_bi/contract.py",
+    "platform/analytics/superset/crs_bi/apply/common.py",
+    "platform/analytics/superset/crs_bi/apply/objects.py"
+   ]
+  },
+  {
+   "id": "monitoring_event_reader",
+   "container_id": "model_monitoring_job",
+   "name": "Decision event reader",
+   "technology": "Python / Kafka consumer",
+   "responsibility": "Reads a bounded time window of decision events from the configured scoring topic.",
+   "source_paths": [
+    "services/model-lifecycle/monitoring/main.py",
+    "services/model-lifecycle/monitoring/events.py"
+   ]
+  },
+  {
+   "id": "monitoring_report_builder",
+   "container_id": "model_monitoring_job",
+   "name": "Stability report builder",
+   "technology": "Python",
+   "responsibility": "Builds score PSI, feature CSI, decision mix, and shadow comparison reports using the routed version's bundle.",
+   "source_paths": [
+    "services/model-lifecycle/monitoring/main.py",
+    "services/model-lifecycle/monitoring/report.py"
+   ]
+  },
+  {
+   "id": "monitoring_publisher",
+   "container_id": "model_monitoring_job",
+   "name": "Monitoring publisher",
+   "technology": "Python / S3 / ClickHouse",
+   "responsibility": "Writes durable JSON reports, optional ClickHouse aggregates, and Prometheus output, then emits a model.monitoring structured log event.",
+   "source_paths": [
+    "services/model-lifecycle/monitoring/main.py",
+    "services/model-lifecycle/monitoring/publish.py"
+   ]
+  },
+  {
+   "id": "training_snapshot_fetch",
+   "container_id": "training_pipeline_run",
+   "name": "Training snapshot fetch",
+   "technology": "Kubeflow Pipelines component / boto3",
+   "responsibility": "Downloads the configured CSV object from the training MinIO bucket into a pipeline artifact.",
+   "source_paths": [
+    "services/model-lifecycle/pipeline/pipeline.py",
+    "services/model-lifecycle/pipeline/training_pipeline.yaml"
+   ]
+  },
+  {
+   "id": "hyperparameter_tuning",
+   "container_id": "training_pipeline_run",
+   "name": "Hyperparameter tuning",
+   "technology": "Kubeflow Pipelines component / Ray Tune",
+   "responsibility": "Tunes model parameters against the pipeline dataset and returns the best parameters.",
+   "source_paths": [
+    "services/model-lifecycle/pipeline/pipeline.py"
+   ]
+  },
+  {
+   "id": "train_validate_register",
+   "container_id": "training_pipeline_run",
+   "name": "Train, validate, and register",
+   "technology": "Kubeflow Pipelines component / scikit-learn / XGBoost / MLflow",
+   "responsibility": "Trains and evaluates a candidate, logs metrics and lineage, exports a serving bundle, and registers a model version with MLflow.",
+   "source_paths": [
+    "services/model-lifecycle/pipeline/pipeline.py",
+    "services/model-lifecycle/training/train_register.py"
+   ]
+  },
+  {
+   "id": "promotion_reconciler",
+   "container_id": "promoter",
+   "name": "Promotion reconciler",
+   "technology": "Python",
+   "responsibility": "Reads MLflow aliases, enforces the champion gate, stages verified artifacts, checks Triton parity, and updates routing after successful checks.",
+   "source_paths": [
+    "services/model-lifecycle/promoter/reconcile.py",
+    "services/model-lifecycle/promoter/mlflow_source.py"
+   ]
+  },
+  {
+   "id": "champion_validation_gate",
+   "container_id": "promoter",
+   "name": "Champion validation gate",
+   "technology": "Python",
+   "responsibility": "Requires approval tags, validation metrics, model checks as configured, and the required independent sign-offs before a new champion is routed.",
+   "source_paths": [
+    "services/model-lifecycle/validation/gate.py",
+    "services/model-lifecycle/promoter/reconcile.py"
+   ]
+  },
+  {
+   "id": "serving_artifact_storage",
+   "container_id": "promoter",
+   "name": "Serving artifact storage",
+   "technology": "Python / S3 API",
+   "responsibility": "Publishes versioned model files and bundles write-once, verifies manifests, and freezes training lineage data when enabled.",
+   "source_paths": [
+    "services/model-lifecycle/promoter/storage.py",
+    "services/model-lifecycle/promoter/reconcile.py"
+   ]
+  },
+  {
+   "id": "routing_configmap_writer",
+   "container_id": "promoter",
+   "name": "Routing ConfigMap writer",
+   "technology": "Kubernetes API",
+   "responsibility": "Creates or patches the scoring-routing ConfigMap after the selected versions are loaded and pass parity.",
+   "source_paths": [
+    "services/model-lifecycle/promoter/routing.py",
+    "services/model-lifecycle/promoter/reconcile.py",
+    "services/model-lifecycle/promoter/deploy/kserve-rbac/rbac.yaml"
+   ]
+  },
+  {
+   "id": "scoring_event_source",
+   "container_id": "scoring",
+   "name": "Feature-ready event source",
+   "technology": "Knative KafkaSource",
+   "responsibility": "Consumes feature-ready Kafka events and sends them to the scoring sequence.",
+   "source_paths": [
+    "services/scoring/deploy/kafka-source.yaml",
+    "services/scoring/deploy/scoring-sequence.yaml"
+   ]
+  },
+  {
+   "id": "scoring_decision_engine",
+   "container_id": "scoring",
+   "name": "Decision scoring engine",
+   "technology": "Python / HTTP / gRPC",
+   "responsibility": "Loads routed model bundles, resolves features, invokes Triton, and produces decisions.",
+   "source_paths": [
+    "services/scoring/engine.py",
+    "services/scoring/registry.py",
+    "services/scoring/deploy/scoring-service.yaml"
+   ]
+  },
+  {
+   "id": "scoring_output_sink",
+   "container_id": "scoring",
+   "name": "Decision event sink",
+   "technology": "Knative KafkaSink",
+   "responsibility": "Publishes scoring decisions and routes failed source deliveries to the dead-letter topic.",
+   "source_paths": [
+    "services/scoring/deploy/kafka-sink.yaml",
+    "services/scoring/deploy/kafka-source.yaml",
+    "services/scoring/deploy/kustomization.yaml"
+   ]
+  },
+  {
+   "id": "reporting_aggregator",
+   "container_id": "reporting_publish_job",
+   "name": "Reporting aggregator",
+   "technology": "Python / MLflow client",
+   "responsibility": "Reads aliased model versions and serving artifacts and builds reporting rows, including sign-offs and policy strategy.",
+   "source_paths": [
+    "services/model-lifecycle/reporting-publish/main.py",
+    "services/model-lifecycle/reporting-publish/registry.py",
+    "services/model-lifecycle/reporting-publish/strategy.py"
+   ]
+  },
+  {
+   "id": "credit_policy_input",
+   "container_id": "reporting_publish_job",
+   "name": "Credit policy input",
+   "technology": "YAML configuration",
+   "responsibility": "Provides the signed credit cutoff policy baked into the reporting image and published to policy reporting tables.",
+   "source_paths": [
+    "contracts/policy/credit_policy.yaml",
+    "services/model-lifecycle/reporting-publish/Dockerfile",
+    "services/model-lifecycle/reporting-publish/main.py"
+   ]
+  },
+  {
+   "id": "cert_manager_controller",
+   "container_id": "cert_manager",
+   "name": "Certificate controller",
+   "technology": "Kubernetes controller",
+   "responsibility": "Reconciles Certificate and Issuer resources.",
+   "source_paths": [
+    "platform/foundation/certificates/cert-manager.yaml"
+   ]
+  },
+  {
+   "id": "cert_manager_webhook",
+   "container_id": "cert_manager",
+   "name": "Admission webhook and CA injector",
+   "technology": "Kubernetes admission webhook",
+   "responsibility": "Validates certificate requests and injects CA data into webhook configurations.",
+   "source_paths": [
+    "platform/foundation/certificates/cert-manager.yaml"
+   ]
+  },
+  {
+   "id": "internal_ca_issuers",
+   "container_id": "cert_manager",
+   "name": "Internal CA issuers",
+   "technology": "cert-manager ClusterIssuer and Certificate resources",
+   "responsibility": "Bootstraps the lab root CA and configures the internal CA issuer.",
+   "source_paths": [
+    "platform/foundation/certificates/issuers/issuers.yaml"
+   ]
+  },
+  {
+   "id": "external_secret_reconciler",
+   "container_id": "external_secrets",
+   "name": "ExternalSecret reconciler",
+   "technology": "Kubernetes controller",
+   "responsibility": "Reconciles stores and ExternalSecret mappings; mapping manifests were not opened because their filenames match the secret-file exclusion.",
+   "source_paths": [
+    "platform/foundation/external-secrets/kustomization.yaml",
+    "Makefile"
+   ]
+  },
+  {
+   "id": "keda_kafka_scaler",
+   "container_id": "keda",
+   "name": "Kafka lag scaler",
+   "technology": "KEDA Kafka scaler",
+   "responsibility": "Polls configured Kafka consumer groups and supplies lag-based replica recommendations.",
+   "source_paths": [
+    "platform/foundation/keda/values.yaml",
+    "platform/foundation/keda/scaledobjects/consumers/feature-consumer.yaml",
+    "platform/foundation/keda/scaledobjects/consumers/bureau-consumer.yaml"
+   ]
+  },
+  {
+   "id": "keda_scaled_objects",
+   "container_id": "keda",
+   "name": "Consumer ScaledObjects",
+   "technology": "KEDA ScaledObject resources",
+   "responsibility": "Sets lag thresholds and replica ranges for the bureau consumer, feature consumer, and decision recorder.",
+   "source_paths": [
+    "platform/foundation/keda/scaledobjects/consumers/feature-consumer.yaml",
+    "platform/foundation/keda/scaledobjects/consumers/bureau-consumer.yaml",
+    "platform/foundation/keda/scaledobjects/decision-recorder/decision-recorder.yaml"
+   ]
+  },
+  {
+   "id": "prometheus_scraper",
+   "container_id": "monitoring_stack",
+   "name": "Prometheus scraper and rule evaluator",
+   "technology": "Prometheus Operator",
+   "responsibility": "Scrapes selected ServiceMonitor and PodMonitor targets and evaluates PrometheusRule resources.",
+   "source_paths": [
+    "platform/foundation/observability/monitoring/monitors/monitors.yaml",
+    "platform/foundation/observability/monitoring/rules/dlq-alerts.yaml",
+    "platform/foundation/observability/monitoring/model-drift/rules.yaml"
+   ]
+  },
+  {
+   "id": "grafana_dashboards",
+   "container_id": "monitoring_stack",
+   "name": "Grafana dashboards",
+   "technology": "Grafana",
+   "responsibility": "Provides the monitoring dashboards installed with the stack.",
+   "source_paths": [
+    "Makefile"
+   ]
+  },
+  {
+   "id": "alertmanager_router",
+   "container_id": "monitoring_stack",
+   "name": "Alertmanager routing",
+   "technology": "Prometheus Alertmanager",
+   "responsibility": "Routes configured alert groups to in-cluster webhook receivers.",
+   "source_paths": [
+    "platform/foundation/observability/monitoring/alert-routing/alertmanager-config.yaml"
+   ]
+  },
+  {
+   "id": "kafka_exporter_metrics",
+   "container_id": "kafka_exporter",
+   "name": "Kafka topic and lag metrics",
+   "technology": "Prometheus exporter endpoint",
+   "responsibility": "Reads the configured Kafka broker and exposes metrics on port 9308.",
+   "source_paths": [
+    "platform/foundation/observability/monitoring/kafka-exporter/kafka-exporter.yaml"
+   ]
+  },
+  {
+   "id": "pushgateway_endpoint",
+   "container_id": "model_monitoring_pushgateway",
+   "name": "Pushgateway HTTP endpoint",
+   "technology": "Prometheus Pushgateway HTTP",
+   "responsibility": "Accepts pushed model-monitoring metrics and exposes a scrape endpoint.",
+   "source_paths": [
+    "platform/foundation/observability/monitoring/model-drift/pushgateway.yaml"
+   ]
+  },
+  {
+   "id": "drift_webhook",
+   "container_id": "drift_receiver",
+   "name": "Alert webhook handlers",
+   "technology": "HTTP webhook",
+   "responsibility": "Accepts routed alerts on the receiver service.",
+   "source_paths": [
+    "platform/foundation/observability/monitoring/alert-routing/alert-routing/kustomization.yaml",
+    "platform/foundation/observability/monitoring/alert-routing/alertmanager-config.yaml"
+   ]
+  },
+  {
+   "id": "filebeat_kubernetes_input",
+   "container_id": "filebeat",
+   "name": "Kubernetes container log input",
+   "technology": "Filebeat Kubernetes autodiscover",
+   "responsibility": "Reads node container log files and enriches events with Kubernetes metadata.",
+   "source_paths": [
+    "platform/foundation/observability/logging/eck-stack/filebeat-manifest.yaml"
+   ]
+  },
+  {
+   "id": "filebeat_elasticsearch_output",
+   "container_id": "filebeat",
+   "name": "Elasticsearch output",
+   "technology": "Elasticsearch bulk API",
+   "responsibility": "Forwards Filebeat events to the Elasticsearch resource managed by ECK.",
+   "source_paths": [
+    "platform/foundation/observability/logging/eck-stack/filebeat-manifest.yaml"
+   ]
+  },
+  {
+   "id": "jaeger_collector",
+   "container_id": "jaeger",
+   "name": "Jaeger OTLP collector",
+   "technology": "OTLP gRPC and HTTP",
+   "responsibility": "Receives traces through the Jaeger all-in-one service.",
+   "source_paths": [
+    "platform/foundation/observability/tracing/jaeger/values.custom.yaml",
+    "Makefile"
+   ]
+  },
+  {
+   "id": "airflow_connections",
+   "container_id": "airflow",
+   "name": "Airflow workload configuration",
+   "technology": "Airflow Helm values and Kubernetes references",
+   "responsibility": "Configures workflow endpoints and database credentials through ConfigMap and Secret references.",
+   "source_paths": [
+    "platform/foundation/orchestration/airflow/values.yaml"
+   ]
+  },
+  {
+   "id": "database_dump",
+   "container_id": "ops_db_backup",
+   "name": "Database dump init container",
+   "technology": "PostgreSQL client tools",
+   "responsibility": "Dumps operations and audit databases and writes backup metadata.",
+   "source_paths": [
+    "platform/storage/operational-db/backup/cronjob.yaml"
+   ]
+  },
+  {
+   "id": "backup_upload",
+   "container_id": "ops_db_backup",
+   "name": "Backup upload container",
+   "technology": "MinIO client",
+   "responsibility": "Uploads database dumps, checksums, and a completion manifest to object storage.",
+   "source_paths": [
+    "platform/storage/operational-db/backup/cronjob.yaml"
+   ]
+  },
+  {
+   "id": "terraform_targets",
+   "container_id": "aws_eks",
+   "name": "Terraform target definitions",
+   "technology": "Terraform",
+   "responsibility": "Composes network, EKS, KMS, image registry, object storage, secrets, and optional managed data services.",
+   "source_paths": [
+    "infra/terraform/targets/eks-oss/main.tf",
+    "infra/terraform/targets/aws-managed/main.tf"
+   ]
+  },
+  {
+   "id": "ci_test_jobs",
+   "container_id": "github_actions_ci",
+   "name": "Test workflow jobs",
+   "technology": "GitHub Actions, Python, uv, pytest",
+   "responsibility": "Runs service-boundary, domain, schema, scoring, infrastructure, consumer, integration, and lifecycle tests.",
+   "source_paths": [
+    ".github/workflows/test.yml"
+   ]
+  },
+  {
+   "id": "ci_security_jobs",
+   "container_id": "github_actions_ci",
+   "name": "Security workflow jobs",
+   "technology": "GitHub Actions, Gitleaks, Semgrep, KubeLinter, Checkov, Trivy",
+   "responsibility": "Scans repository history, platform manifests, and listed first-party container images.",
+   "source_paths": [
+    ".github/workflows/security.yml"
+   ]
+  },
+  {
+   "id": "ci_c4_job",
+   "container_id": "github_actions_ci",
+   "name": "C4 export validation job",
+   "technology": "GitHub Actions and Python",
+   "responsibility": "Checks Structurizr workspace validity and generated SVG freshness.",
+   "source_paths": [
+    ".github/workflows/c4.yml"
+   ]
+  }
+ ],
+ "relationships": [
+  {
+   "from": "browser",
+   "to": "ingress_nginx",
+   "label": "requests public portal and identity routes through",
+   "protocol": "HTTPS",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "portals/deploy/portals.yaml:142",
+    "portals/deploy/portals.yaml:153",
+    "portals/deploy/portals.yaml:161",
+    "platform/foundation/identity/02-keycloak.yaml:126",
+    "platform/foundation/identity/02-keycloak.yaml:135"
+   ],
+   "confidence": "verified",
+   "region": "intake-identity"
+  },
+  {
+   "from": "ingress_nginx",
+   "to": "applicant_portal",
+   "label": "routes the applicant host to",
+   "protocol": "HTTP",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "portals/deploy/portals.yaml:152",
+    "portals/deploy/portals.yaml:158",
+    "portals/deploy/portals.yaml:159"
+   ],
+   "confidence": "verified",
+   "region": "intake-identity"
+  },
+  {
+   "from": "ingress_nginx",
+   "to": "staff_portal",
+   "label": "routes the staff host to",
+   "protocol": "HTTP",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "portals/deploy/portals.yaml:170",
+    "portals/deploy/portals.yaml:175",
+    "portals/deploy/portals.yaml:177"
+   ],
+   "confidence": "verified",
+   "region": "intake-identity"
+  },
+  {
+   "from": "ingress_nginx",
+   "to": "loan_api",
+   "label": "routes public API paths to",
+   "protocol": "HTTP",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "services/loan-api/deploy/api/06-ingress.yaml:18",
+    "services/loan-api/deploy/api/06-ingress.yaml:21",
+    "services/loan-api/deploy/api/06-ingress.yaml:22",
+    "services/loan-api/deploy/api/05-api.yaml:122",
+    "services/loan-api/deploy/api/05-api.yaml:133"
+   ],
+   "confidence": "verified",
+   "region": "intake-identity"
+  },
+  {
+   "from": "ingress_nginx",
+   "to": "keycloak",
+   "label": "routes the auth host to",
+   "protocol": "HTTP",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "platform/foundation/identity/02-keycloak.yaml:126",
+    "platform/foundation/identity/02-keycloak.yaml:138",
+    "platform/foundation/identity/02-keycloak.yaml:144",
+    "platform/foundation/identity/02-keycloak.yaml:15",
+    "platform/foundation/identity/02-keycloak.yaml:21"
+   ],
+   "confidence": "verified",
+   "region": "intake-identity"
+  },
+  {
+   "from": "applicant_auth_bff",
+   "to": "portal_session_redis",
+   "label": "stores sessions and pending login state in",
+   "protocol": "Redis",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "portals/deploy/portals.yaml:70",
+    "portals/deploy/portals.yaml:31",
+    "portals/packages/auth/src/server.ts:15",
+    "portals/packages/auth/src/session.ts:48",
+    "portals/packages/auth/src/session.ts:55",
+    "portals/packages/auth/src/session.ts:82"
+   ],
+   "confidence": "verified",
+   "region": "intake-identity"
+  },
+  {
+   "from": "staff_auth_bff",
+   "to": "portal_session_redis",
+   "label": "stores sessions and pending login state in",
+   "protocol": "Redis",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "portals/deploy/portals.yaml:112",
+    "portals/deploy/portals.yaml:31",
+    "portals/packages/auth/src/server.ts:15",
+    "portals/packages/auth/src/session.ts:48",
+    "portals/packages/auth/src/session.ts:55",
+    "portals/packages/auth/src/session.ts:82"
+   ],
+   "confidence": "verified",
+   "region": "intake-identity"
+  },
+  {
+   "from": "applicant_auth_bff",
+   "to": "ingress_nginx",
+   "label": "discovers the issuer and exchanges authorization codes through",
+   "protocol": "HTTPS / OIDC",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "portals/deploy/portals.yaml:65",
+    "portals/deploy/portals.yaml:201",
+    "portals/deploy/portals.yaml:203",
+    "portals/packages/auth/src/oidc.ts:11",
+    "portals/packages/auth/src/oidc.ts:42",
+    "portals/packages/auth/src/oidc.ts:61"
+   ],
+   "confidence": "verified",
+   "region": "intake-identity"
+  },
+  {
+   "from": "staff_auth_bff",
+   "to": "ingress_nginx",
+   "label": "discovers the issuer and exchanges authorization codes through",
+   "protocol": "HTTPS / OIDC",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "portals/deploy/portals.yaml:107",
+    "portals/deploy/portals.yaml:203",
+    "portals/packages/auth/src/oidc.ts:11",
+    "portals/packages/auth/src/oidc.ts:42",
+    "portals/packages/auth/src/oidc.ts:61"
+   ],
+   "confidence": "verified",
+   "region": "intake-identity"
+  },
+  {
+   "from": "browser",
+   "to": "keycloak",
+   "label": "follows OIDC sign-in redirects to",
+   "protocol": "HTTPS / OIDC",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "portals/packages/auth/src/oidc.ts:42",
+    "portals/packages/auth/src/routes.ts:14",
+    "platform/foundation/identity/realms/customers.json:75",
+    "platform/foundation/identity/realms/staff.json:108",
+    "platform/foundation/identity/02-keycloak.yaml:139"
+   ],
+   "confidence": "verified",
+   "region": "intake-identity"
+  },
+  {
+   "from": "applicant_intake",
+   "to": "loan_api",
+   "label": "submits applications and requests upload policies from",
+   "protocol": "HTTP / JSON with bearer token",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "portals/apps/applicant-portal/app/apply/actions.ts:26",
+    "portals/apps/applicant-portal/app/apply/actions.ts:77",
+    "portals/packages/auth/src/server.ts:100",
+    "portals/packages/auth/src/server.ts:102",
+    "portals/deploy/portals.yaml:71"
+   ],
+   "confidence": "verified",
+   "region": "intake-identity"
+  },
+  {
+   "from": "staff_workbench",
+   "to": "loan_api",
+   "label": "submits staff applications and casework actions to",
+   "protocol": "HTTP / JSON with bearer token",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "portals/apps/staff-portal/app/applications/new/page.tsx:40",
+    "portals/packages/auth/src/server.ts:100",
+    "portals/packages/auth/src/server.ts:102",
+    "portals/deploy/portals.yaml:113"
+   ],
+   "confidence": "verified",
+   "region": "intake-identity"
+  },
+  {
+   "from": "api_authn",
+   "to": "ingress_nginx",
+   "label": "fetches realm signing keys through",
+   "protocol": "HTTPS / JWKS",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "services/loan-api/deploy/api/05-api.yaml:72",
+    "services/loan-api/deploy/api/05-api.yaml:74",
+    "services/loan-api/src/entrypoints/api/security.py:30",
+    "services/loan-api/src/entrypoints/api/security.py:34"
+   ],
+   "confidence": "verified",
+   "region": "intake-identity"
+  },
+  {
+   "from": "application_api",
+   "to": "operations_db",
+   "label": "reads and writes application records in",
+   "protocol": "PostgreSQL / SQL",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "services/loan-api/deploy/api/01-api-config.yaml:8",
+    "services/loan-api/deploy/api/01-api-config.yaml:9",
+    "services/loan-api/deploy/api/05-api.yaml:50",
+    "platform/config/endpoints/endpoints.env:11",
+    "services/loan-api/src/core/config.py:71",
+    "services/loan-api/src/core/database.py:26",
+    "platform/storage/operational-db/04-postgres.yaml:78",
+    "platform/storage/operational-db/04-postgres.yaml:83"
+   ],
+   "confidence": "verified",
+   "region": "intake-identity"
+  },
+  {
+   "from": "pii_crypto",
+   "to": "aws_kms",
+   "label": "conditionally wraps and unwraps PII data keys with",
+   "protocol": "AWS KMS API over HTTPS",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "services/loan-api/src/identity/factory.py:22",
+    "services/loan-api/src/identity/factory.py:25",
+    "services/loan-api/src/identity/keywrap.py:58",
+    "services/loan-api/src/identity/keywrap.py:73",
+    "services/loan-api/src/identity/keywrap.py:82",
+    "platform/targets/eks-oss/api/base/kustomization.yaml:1"
+   ],
+   "confidence": "verified",
+   "region": "intake-identity"
+  },
+  {
+   "from": "document_upload_api",
+   "to": "loan_documents_bucket",
+   "label": "signs upload policies and checks uploaded objects in",
+   "protocol": "S3 API",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "services/loan-api/deploy/api/01-api-config.yaml:21",
+    "services/loan-api/deploy/api/05-api.yaml:76",
+    "services/loan-api/deploy/api/05-api.yaml:78",
+    "services/loan-api/src/infrastructure/storage/documents.py:78",
+    "services/loan-api/src/infrastructure/storage/documents.py:87",
+    "services/loan-api/src/entrypoints/api/main.py:351"
+   ],
+   "confidence": "verified",
+   "region": "intake-identity"
+  },
+  {
+   "from": "browser",
+   "to": "loan_documents_bucket",
+   "label": "posts files using a presigned policy from",
+   "protocol": "S3 API (presigned POST)",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "portals/packages/ui/src/DocumentUpload.tsx:29",
+    "portals/packages/ui/src/DocumentUpload.tsx:49",
+    "portals/packages/ui/src/DocumentUpload.tsx:57",
+    "services/loan-api/src/infrastructure/storage/documents.py:78",
+    "services/loan-api/src/infrastructure/storage/documents.py:85",
+    "services/loan-api/src/core/config.py:166"
+   ],
+   "confidence": "verified",
+   "region": "intake-identity"
+  },
+  {
+   "from": "keycloak",
+   "to": "keycloak_db",
+   "label": "persists identity-provider state in",
+   "protocol": "PostgreSQL / JDBC",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "platform/foundation/identity/02-keycloak.yaml:47",
+    "platform/foundation/identity/02-keycloak.yaml:48",
+    "platform/foundation/identity/01-keycloak-db.yaml:3",
+    "platform/foundation/identity/01-keycloak-db.yaml:15"
+   ],
+   "confidence": "verified",
+   "region": "intake-identity"
+  },
+  {
+   "from": "ops_postgres",
+   "to": "debezium_pg_connector",
+   "label": "streams logical replication changes to",
+   "protocol": "PostgreSQL logical replication",
+   "sync": "async",
+   "direction_convention": "data_flow",
+   "evidence": [
+    "platform/storage/operational-db/04-postgres.yaml:30-36",
+    "platform/foundation/integration/cdc/01-debezium.yaml:27-37",
+    "platform/foundation/integration/cdc/02-connector-init.yaml:22-35"
+   ],
+   "confidence": "verified",
+   "region": "data-features"
+  },
+  {
+   "from": "debezium_pg_connector",
+   "to": "topic_application_changes",
+   "label": "publishes loan application changes to",
+   "protocol": "Kafka",
+   "sync": "async",
+   "direction_convention": "data_flow",
+   "evidence": [
+    "platform/foundation/integration/cdc/02-connector-init.yaml:28-35",
+    "contracts/topics/topics.env:5-6"
+   ],
+   "confidence": "verified",
+   "region": "data-features"
+  },
+  {
+   "from": "topic_application_changes",
+   "to": "cdc_application_etl",
+   "label": "delivers CDC events to",
+   "protocol": "Kafka",
+   "sync": "async",
+   "direction_convention": "data_flow",
+   "evidence": [
+    "services/stream-features/flink/jobs/cdc_application_etl.py:32-35",
+    "services/stream-features/flink/jobs/cdc_application_etl.py:119-128"
+   ],
+   "confidence": "verified",
+   "region": "data-features"
+  },
+  {
+   "from": "cdc_application_etl",
+   "to": "topic_application_features",
+   "label": "publishes transformed features to",
+   "protocol": "Kafka",
+   "sync": "async",
+   "direction_convention": "data_flow",
+   "evidence": [
+    "services/stream-features/flink/jobs/cdc_application_etl.py:132-190",
+    "services/stream-features/flink/jobs/cdc_application_etl.py:196-205"
+   ],
+   "confidence": "verified",
+   "region": "data-features"
+  },
+  {
+   "from": "topic_application_features",
+   "to": "feast_materializer",
+   "label": "delivers application features to",
+   "protocol": "Kafka",
+   "sync": "async",
+   "direction_convention": "data_flow",
+   "evidence": [
+    "services/feature-store/feast_repo/stream_processor.py:36-40",
+    "services/feature-store/feast_repo/stream_processor.py:411-423"
+   ],
+   "confidence": "verified",
+   "region": "data-features"
+  },
+  {
+   "from": "bureau_consumer",
+   "to": "topic_external_raw",
+   "label": "publishes raw bureau records to",
+   "protocol": "Kafka",
+   "sync": "async",
+   "direction_convention": "data_flow",
+   "evidence": [
+    "contracts/topics/topics.env:11-13"
+   ],
+   "confidence": "verified",
+   "region": "data-features"
+  },
+  {
+   "from": "topic_external_raw",
+   "to": "bureau_aggregation_etl",
+   "label": "delivers raw bureau records to",
+   "protocol": "Kafka",
+   "sync": "async",
+   "direction_convention": "data_flow",
+   "evidence": [
+    "services/stream-features/flink/jobs/bureau_aggregation_etl.py:30-31",
+    "services/stream-features/flink/jobs/bureau_aggregation_etl.py:56-69"
+   ],
+   "confidence": "verified",
+   "region": "data-features"
+  },
+  {
+   "from": "bureau_aggregation_etl",
+   "to": "topic_external_features",
+   "label": "publishes aggregated bureau features to",
+   "protocol": "Kafka",
+   "sync": "async",
+   "direction_convention": "data_flow",
+   "evidence": [
+    "services/stream-features/flink/jobs/bureau_aggregation_etl.py:73-75",
+    "services/stream-features/flink/jobs/bureau_aggregation_etl.py:137-145",
+    "services/stream-features/flink/jobs/bureau_aggregation_etl.py:148-153"
+   ],
+   "confidence": "verified",
+   "region": "data-features"
+  },
+  {
+   "from": "topic_external_features",
+   "to": "feast_materializer",
+   "label": "delivers bureau features to",
+   "protocol": "Kafka",
+   "sync": "async",
+   "direction_convention": "data_flow",
+   "evidence": [
+    "services/feature-store/feast_repo/stream_processor.py:36-40",
+    "services/feature-store/feast_repo/stream_processor.py:411-423"
+   ],
+   "confidence": "verified",
+   "region": "data-features"
+  },
+  {
+   "from": "dwh_feature_producer",
+   "to": "topic_dwh_features",
+   "label": "publishes warehouse features to (producer identity inferred from the topic contract)",
+   "protocol": "Kafka",
+   "sync": "async",
+   "direction_convention": "data_flow",
+   "evidence": [
+    "contracts/topics/topics.env:14-15"
+   ],
+   "confidence": "inferred",
+   "region": "data-features"
+  },
+  {
+   "from": "topic_dwh_features",
+   "to": "feast_materializer",
+   "label": "delivers warehouse features to",
+   "protocol": "Kafka",
+   "sync": "async",
+   "direction_convention": "data_flow",
+   "evidence": [
+    "services/feature-store/feast_repo/stream_processor.py:36-40",
+    "services/feature-store/feast_repo/stream_processor.py:411-423"
+   ],
+   "confidence": "verified",
+   "region": "data-features"
+  },
+  {
+   "from": "feast_materializer",
+   "to": "feast_redis",
+   "label": "materializes feature batches to",
+   "protocol": "Redis",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "services/feature-store/feast_repo/stream_processor.py:247-248",
+    "services/feature-store/feast_repo/stream_processor.py:283-288",
+    "services/feature-store/feast_repo/feature_store.yaml:4-7"
+   ],
+   "confidence": "verified",
+   "region": "data-features"
+  },
+  {
+   "from": "feature_readiness_coordinator",
+   "to": "feast_redis",
+   "label": "tracks feature arrival and timeout state in",
+   "protocol": "Redis",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "services/feature-store/feast_repo/stream_processor.py:102-126"
+   ],
+   "confidence": "verified",
+   "region": "data-features"
+  },
+  {
+   "from": "feature_readiness_coordinator",
+   "to": "topic_feature_ready",
+   "label": "publishes all-features-arrived events to",
+   "protocol": "Kafka",
+   "sync": "async",
+   "direction_convention": "data_flow",
+   "evidence": [
+    "services/feature-store/feast_repo/stream_processor.py:212-216",
+    "contracts/topics/topics.env:18-20"
+   ],
+   "confidence": "verified",
+   "region": "data-features"
+  },
+  {
+   "from": "feature_readiness_coordinator",
+   "to": "topic_feature_timeout",
+   "label": "publishes feature-timeout events to",
+   "protocol": "Kafka",
+   "sync": "async",
+   "direction_convention": "data_flow",
+   "evidence": [
+    "services/feature-store/feast_repo/stream_processor.py:218-220",
+    "services/feature-store/feast_repo/stream_processor.py:230-237"
+   ],
+   "confidence": "verified",
+   "region": "data-features"
+  },
+  {
+   "from": "topic_feature_ready",
+   "to": "scoring_service",
+   "label": "delivers ready events to",
+   "protocol": "Kafka",
+   "sync": "async",
+   "direction_convention": "data_flow",
+   "evidence": [
+    "contracts/topics/topics.env:18-20"
+   ],
+   "confidence": "verified",
+   "region": "data-features"
+  },
+  {
+   "from": "topic_feature_timeout",
+   "to": "scoring_service",
+   "label": "delivers timeout events to",
+   "protocol": "Kafka",
+   "sync": "async",
+   "direction_convention": "data_flow",
+   "evidence": [
+    "contracts/topics/topics.env:18-20"
+   ],
+   "confidence": "verified",
+   "region": "data-features"
+  },
+  {
+   "from": "warehouse_airflow",
+   "to": "training_snapshot_s3",
+   "label": "reads snapshot manifests and data from",
+   "protocol": "S3 API",
+   "sync": "periodic",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "services/warehouse-orchestration/dags/refresh_credit_warehouse.py:20-23",
+    "services/warehouse-orchestration/dags/refresh_credit_warehouse.py:42-52",
+    "services/warehouse-orchestration/warehouse_refresh.py:78-101",
+    "services/warehouse-orchestration/warehouse_refresh.py:256-264"
+   ],
+   "confidence": "verified",
+   "region": "data-features"
+  },
+  {
+   "from": "warehouse_airflow",
+   "to": "training_snapshot_s3",
+   "label": "writes snapshot pins and publication pointers to",
+   "protocol": "S3 API",
+   "sync": "periodic",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "services/warehouse-orchestration/warehouse_refresh.py:161-170",
+    "services/warehouse-orchestration/warehouse_refresh.py:370-393"
+   ],
+   "confidence": "verified",
+   "region": "data-features"
+  },
+  {
+   "from": "warehouse_airflow",
+   "to": "clickhouse",
+   "label": "loads staged tables and publishes validated marts through",
+   "protocol": "HTTP/ClickHouse SQL",
+   "sync": "periodic",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "services/warehouse-orchestration/dags/refresh_credit_warehouse.py:71-95",
+    "services/warehouse-orchestration/warehouse_refresh.py:230-250",
+    "services/warehouse-orchestration/warehouse_refresh.py:256-287",
+    "services/warehouse-orchestration/warehouse_refresh.py:451-503"
+   ],
+   "confidence": "verified",
+   "region": "data-features"
+  },
+  {
+   "from": "warehouse_airflow",
+   "to": "ops_postgres",
+   "label": "reads status-history source data from",
+   "protocol": "PostgreSQL",
+   "sync": "periodic",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "services/warehouse-orchestration/dags/status_history_bi.py:13-29"
+   ],
+   "confidence": "verified",
+   "region": "data-features"
+  },
+  {
+   "from": "warehouse_airflow",
+   "to": "clickhouse",
+   "label": "builds and publishes reporting marts through",
+   "protocol": "HTTP/ClickHouse SQL",
+   "sync": "periodic",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "services/warehouse-orchestration/dags/status_history_bi.py:32-63",
+    "services/warehouse-orchestration/warehouse_refresh.py:451-503"
+   ],
+   "confidence": "verified",
+   "region": "data-features"
+  },
+  {
+   "from": "retraining_evaluation_dag",
+   "to": "training_snapshot_s3",
+   "label": "reads monitoring reports and writes policy review packages through",
+   "protocol": "S3 API",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "services/warehouse-orchestration/dags/evaluate_credit_retraining.py:140-153",
+    "services/warehouse-orchestration/dags/evaluate_credit_retraining.py:208-213"
+   ],
+   "confidence": "verified",
+   "region": "data-features"
+  },
+  {
+   "from": "retraining_evaluation_dag",
+   "to": "clickhouse",
+   "label": "reads model-monitoring policy data from",
+   "protocol": "HTTP/ClickHouse SQL",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "services/warehouse-orchestration/dags/evaluate_credit_retraining.py:187-200"
+   ],
+   "confidence": "verified",
+   "region": "data-features"
+  },
+  {
+   "from": "feast_apply_job",
+   "to": "feast_registry_s3",
+   "label": "writes the applied feature registry to",
+   "protocol": "S3 API",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "services/feature-store/deploy/feast-apply-job.yaml:41-61",
+    "services/feature-store/feast_repo/repository.py:72-107"
+   ],
+   "confidence": "verified",
+   "region": "data-features"
+  },
+  {
+   "from": "feast_stream",
+   "to": "feast_registry_s3",
+   "label": "reads the configured Feast registry from",
+   "protocol": "S3 API",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "services/feature-store/deploy/feast-stream-deployment.yaml:66-85",
+    "services/feature-store/feast_repo/feature_store.yaml:1-3"
+   ],
+   "confidence": "verified",
+   "region": "data-features"
+  },
+  {
+   "from": "dbt_transform_job",
+   "to": "clickhouse",
+   "label": "runs Gold transformations against",
+   "protocol": "HTTP/ClickHouse SQL",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "platform/analytics/data-warehouse/dbt/03-dbt-transform.yaml:1-3",
+    "platform/analytics/data-warehouse/dbt/03-dbt-transform.yaml:34-42"
+   ],
+   "confidence": "verified",
+   "region": "data-features"
+  },
+  {
+   "from": "superset_datasets",
+   "to": "ops_postgres",
+   "label": "queries reporting datasets from",
+   "protocol": "PostgreSQL/SQL",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "platform/analytics/superset/crs_bi/contract.py:10-11",
+    "platform/analytics/superset/crs_bi/contract.py:76-94"
+   ],
+   "confidence": "verified",
+   "region": "data-features"
+  },
+  {
+   "from": "superset_datasets",
+   "to": "clickhouse",
+   "label": "queries mart and monitoring datasets from",
+   "protocol": "ClickHouse/SQL",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "platform/analytics/superset/crs_bi/contract.py:10-11",
+    "platform/analytics/superset/crs_bi/contract.py:95-98",
+    "platform/analytics/superset/README.md:50-52"
+   ],
+   "confidence": "verified",
+   "region": "data-features"
+  },
+  {
+   "from": "model_monitoring_job",
+   "to": "hc_scoring_topic",
+   "label": "reads decision events from",
+   "protocol": "Kafka",
+   "sync": "periodic",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "services/model-lifecycle/monitoring/deploy/cronjob.yaml:11",
+    "services/model-lifecycle/monitoring/deploy/cronjob.yaml:47",
+    "services/model-lifecycle/monitoring/main.py:32",
+    "services/model-lifecycle/monitoring/events.py:143"
+   ],
+   "confidence": "verified",
+   "region": "scoring-lifecycle"
+  },
+  {
+   "from": "model_monitoring_job",
+   "to": "scoring_routing",
+   "label": "reads champion routing from",
+   "protocol": "Kubernetes ConfigMap volume",
+   "sync": "periodic",
+   "direction_convention": "data_flow",
+   "evidence": [
+    "services/model-lifecycle/monitoring/deploy/cronjob.yaml:43",
+    "services/model-lifecycle/monitoring/deploy/cronjob.yaml:94"
+   ],
+   "confidence": "verified",
+   "region": "scoring-lifecycle"
+  },
+  {
+   "from": "model_monitoring_job",
+   "to": "model_bundles_bucket",
+   "label": "reads versioned monitoring bins from",
+   "protocol": "S3 API",
+   "sync": "periodic",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "services/model-lifecycle/monitoring/main.py:37",
+    "services/model-lifecycle/monitoring/main.py:39",
+    "services/model-lifecycle/monitoring/main.py:141"
+   ],
+   "confidence": "verified",
+   "region": "scoring-lifecycle"
+  },
+  {
+   "from": "model_monitoring_job",
+   "to": "credit_risk_snapshots_bucket",
+   "label": "writes immutable monitoring reports to",
+   "protocol": "S3 API",
+   "sync": "periodic",
+   "direction_convention": "data_flow",
+   "evidence": [
+    "services/model-lifecycle/monitoring/deploy/cronjob.yaml:72",
+    "services/model-lifecycle/monitoring/deploy/cronjob.yaml:77",
+    "services/model-lifecycle/monitoring/main.py:113",
+    "services/model-lifecycle/monitoring/main.py:114"
+   ],
+   "confidence": "verified",
+   "region": "scoring-lifecycle"
+  },
+  {
+   "from": "model_monitoring_job",
+   "to": "clickhouse",
+   "label": "publishes monitoring aggregates to",
+   "protocol": "ClickHouse HTTP",
+   "sync": "periodic",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "services/model-lifecycle/monitoring/deploy/cronjob.yaml:45",
+    "services/model-lifecycle/monitoring/deploy/cronjob.yaml:54",
+    "services/model-lifecycle/monitoring/main.py:180",
+    "services/model-lifecycle/monitoring/main.py:183"
+   ],
+   "confidence": "verified",
+   "region": "scoring-lifecycle"
+  },
+  {
+   "from": "model_monitoring_job",
+   "to": "shared_topics",
+   "label": "reads scoring topic name from",
+   "protocol": "Kubernetes ConfigMap reference",
+   "sync": "periodic",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "services/model-lifecycle/monitoring/deploy/cronjob.yaml:47",
+    "contracts/topics/kustomization.yaml:7",
+    "contracts/topics/topics.env:22"
+   ],
+   "confidence": "verified",
+   "region": "scoring-lifecycle"
+  },
+  {
+   "from": "training_pipeline_run",
+   "to": "training_data_bucket",
+   "label": "fetches training snapshot from",
+   "protocol": "S3 API",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "services/model-lifecycle/pipeline/pipeline.py:13",
+    "services/model-lifecycle/pipeline/pipeline.py:35",
+    "services/model-lifecycle/pipeline/pipeline.py:58",
+    "services/model-lifecycle/pipeline/pipeline.py:617"
+   ],
+   "confidence": "verified",
+   "region": "scoring-lifecycle"
+  },
+  {
+   "from": "training_pipeline_run",
+   "to": "mlflow_registry",
+   "label": "registers candidate model versions through",
+   "protocol": "MLflow REST API",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "services/model-lifecycle/pipeline/pipeline.py:230",
+    "services/model-lifecycle/pipeline/pipeline.py:247",
+    "services/model-lifecycle/pipeline/pipeline.py:503",
+    "services/model-lifecycle/pipeline/pipeline.py:599"
+   ],
+   "confidence": "verified",
+   "region": "scoring-lifecycle"
+  },
+  {
+   "from": "training_pipeline_run",
+   "to": "mlflow_artifact_bucket",
+   "label": "stores run artifacts through MLflow in",
+   "protocol": "S3 API",
+   "sync": "sync",
+   "direction_convention": "data_flow",
+   "evidence": [
+    "services/model-lifecycle/pipeline/pipeline.py:425",
+    "services/model-lifecycle/pipeline/pipeline.py:536",
+    "services/model-lifecycle/pipeline/pipeline.py:600",
+    "platform/ml/model-registry/values.internal.yaml:233",
+    "platform/ml/model-registry/values.internal.yaml:238"
+   ],
+   "confidence": "verified",
+   "region": "scoring-lifecycle"
+  },
+  {
+   "from": "train_validate_register",
+   "to": "champion_validation_gate",
+   "label": "records validation evidence checked by",
+   "protocol": "MLflow metadata",
+   "sync": "sync",
+   "direction_convention": "data_flow",
+   "evidence": [
+    "services/model-lifecycle/pipeline/pipeline.py:455",
+    "services/model-lifecycle/validation/gate.py:8",
+    "services/model-lifecycle/validation/gate.py:10"
+   ],
+   "confidence": "verified",
+   "region": "scoring-lifecycle"
+  },
+  {
+   "from": "promoter",
+   "to": "mlflow_registry",
+   "label": "reads aliased model versions and artifacts from",
+   "protocol": "MLflow REST API",
+   "sync": "periodic",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "services/model-lifecycle/promoter/main.py:82",
+    "services/model-lifecycle/promoter/mlflow_source.py:55",
+    "services/model-lifecycle/promoter/mlflow_source.py:73",
+    "services/model-lifecycle/promoter/mlflow_source.py:80"
+   ],
+   "confidence": "verified",
+   "region": "scoring-lifecycle"
+  },
+  {
+   "from": "promotion_reconciler",
+   "to": "champion_validation_gate",
+   "label": "checks candidate approval against",
+   "protocol": "in-process call",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "services/model-lifecycle/promoter/reconcile.py:108",
+    "services/model-lifecycle/promoter/reconcile.py:111",
+    "services/model-lifecycle/validation/gate.py:8"
+   ],
+   "confidence": "verified",
+   "region": "scoring-lifecycle"
+  },
+  {
+   "from": "promoter",
+   "to": "triton_models_bucket",
+   "label": "publishes model files to",
+   "protocol": "S3 API",
+   "sync": "periodic",
+   "direction_convention": "data_flow",
+   "evidence": [
+    "services/model-lifecycle/promoter/storage.py:73",
+    "services/model-lifecycle/promoter/storage.py:76",
+    "services/model-lifecycle/promoter/config.py:22",
+    "services/model-lifecycle/promoter/config.py:23"
+   ],
+   "confidence": "verified",
+   "region": "scoring-lifecycle"
+  },
+  {
+   "from": "promoter",
+   "to": "model_bundles_bucket",
+   "label": "publishes verified serving bundles and manifests to",
+   "protocol": "S3 API",
+   "sync": "periodic",
+   "direction_convention": "data_flow",
+   "evidence": [
+    "services/model-lifecycle/promoter/storage.py:73",
+    "services/model-lifecycle/promoter/storage.py:77",
+    "services/model-lifecycle/promoter/storage.py:79",
+    "services/model-lifecycle/promoter/config.py:22",
+    "services/model-lifecycle/promoter/config.py:24"
+   ],
+   "confidence": "verified",
+   "region": "scoring-lifecycle"
+  },
+  {
+   "from": "promoter",
+   "to": "triton",
+   "label": "loads and unloads routed model versions through",
+   "protocol": "HTTP/JSON",
+   "sync": "periodic",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "services/model-lifecycle/promoter/reconcile.py:162",
+    "services/model-lifecycle/promoter/reconcile.py:173",
+    "services/model-lifecycle/promoter/reconcile.py:201",
+    "services/model-lifecycle/promoter/deploy/deployment.yaml:33"
+   ],
+   "confidence": "verified",
+   "region": "scoring-lifecycle"
+  },
+  {
+   "from": "promoter",
+   "to": "scoring_routing",
+   "label": "writes champion and challenger routing to",
+   "protocol": "Kubernetes API",
+   "sync": "periodic",
+   "direction_convention": "data_flow",
+   "evidence": [
+    "services/model-lifecycle/promoter/reconcile.py:188",
+    "services/model-lifecycle/promoter/reconcile.py:198",
+    "services/model-lifecycle/promoter/routing.py:105",
+    "services/model-lifecycle/promoter/routing.py:111"
+   ],
+   "confidence": "verified",
+   "region": "scoring-lifecycle"
+  },
+  {
+   "from": "scoring",
+   "to": "scoring_routing",
+   "label": "reads model versions from",
+   "protocol": "Kubernetes ConfigMap volume",
+   "sync": "periodic",
+   "direction_convention": "data_flow",
+   "evidence": [
+    "services/scoring/deploy/scoring-service.yaml:65",
+    "services/scoring/deploy/scoring-service.yaml:97",
+    "services/scoring/deploy/scoring-service.yaml:111",
+    "services/scoring/registry.py:48",
+    "services/scoring/registry.py:50"
+   ],
+   "confidence": "verified",
+   "region": "scoring-lifecycle"
+  },
+  {
+   "from": "scoring",
+   "to": "triton",
+   "label": "requests champion and challenger inference from",
+   "protocol": "gRPC",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "services/scoring/deploy/scoring-service.yaml:59",
+    "services/scoring/deploy/scoring-service.yaml:60",
+    "services/scoring/engine.py:1"
+   ],
+   "confidence": "verified",
+   "region": "scoring-lifecycle"
+  },
+  {
+   "from": "scoring",
+   "to": "model_bundles_bucket",
+   "label": "reads serving bundles from",
+   "protocol": "S3 API",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "services/scoring/deploy/scoring-service.yaml:67",
+    "services/scoring/deploy/scoring-service.yaml:68",
+    "services/scoring/deploy/scoring-service.yaml:69"
+   ],
+   "confidence": "verified",
+   "region": "scoring-lifecycle"
+  },
+  {
+   "from": "scoring",
+   "to": "feast_registry_bucket",
+   "label": "reads feature registry from",
+   "protocol": "S3 API",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "services/scoring/deploy/scoring-service.yaml:77",
+    "services/scoring/deploy/scoring-service.yaml:78",
+    "services/scoring/deploy/scoring-service.yaml:81"
+   ],
+   "confidence": "verified",
+   "region": "scoring-lifecycle"
+  },
+  {
+   "from": "scoring",
+   "to": "feast_redis",
+   "label": "reads online feature values from",
+   "protocol": "Redis",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "services/scoring/deploy/scoring-service.yaml:74",
+    "services/scoring/deploy/scoring-service.yaml:79",
+    "services/scoring/deploy/scoring-service.yaml:80"
+   ],
+   "confidence": "verified",
+   "region": "scoring-lifecycle"
+  },
+  {
+   "from": "hc_feature_ready_topic",
+   "to": "scoring",
+   "label": "delivers feature-ready events through the scoring source",
+   "protocol": "Kafka / Knative Eventing",
+   "sync": "async",
+   "direction_convention": "data_flow",
+   "evidence": [
+    "contracts/topics/topics.env:18",
+    "contracts/topics/topics.env:19",
+    "services/scoring/deploy/kafka-source.yaml:10",
+    "services/scoring/deploy/kafka-source.yaml:17"
+   ],
+   "confidence": "verified",
+   "region": "scoring-lifecycle"
+  },
+  {
+   "from": "scoring",
+   "to": "hc_scoring_topic",
+   "label": "publishes decision events to",
+   "protocol": "Kafka / Knative Eventing",
+   "sync": "async",
+   "direction_convention": "data_flow",
+   "evidence": [
+    "contracts/topics/topics.env:21",
+    "contracts/topics/topics.env:22",
+    "services/scoring/deploy/kafka-sink.yaml:1",
+    "services/scoring/deploy/kustomization.yaml:28"
+   ],
+   "confidence": "verified",
+   "region": "scoring-lifecycle"
+  },
+  {
+   "from": "hc_scoring_topic",
+   "to": "model_monitoring_job",
+   "label": "supplies decision events to",
+   "protocol": "Kafka",
+   "sync": "periodic",
+   "direction_convention": "data_flow",
+   "evidence": [
+    "contracts/topics/topics.env:22",
+    "services/model-lifecycle/monitoring/deploy/cronjob.yaml:11",
+    "services/model-lifecycle/monitoring/events.py:143",
+    "services/model-lifecycle/monitoring/events.py:155"
+   ],
+   "confidence": "verified",
+   "region": "scoring-lifecycle"
+  },
+  {
+   "from": "scoring",
+   "to": "hc_scoring_dlq_topic",
+   "label": "routes failed source deliveries to",
+   "protocol": "Kafka / Knative Eventing",
+   "sync": "async",
+   "direction_convention": "data_flow",
+   "evidence": [
+    "services/scoring/deploy/kafka-source.yaml:23",
+    "services/scoring/deploy/kafka-source.yaml:27",
+    "services/scoring/deploy/scoring-sequence.yaml:1",
+    "services/scoring/deploy/kustomization.yaml:30"
+   ],
+   "confidence": "verified",
+   "region": "scoring-lifecycle"
+  },
+  {
+   "from": "reporting_publish_job",
+   "to": "mlflow_registry",
+   "label": "reads registered versions and run artifacts from",
+   "protocol": "MLflow REST API",
+   "sync": "periodic",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "services/model-lifecycle/reporting-publish/deploy/cronjob.yaml:43",
+    "services/model-lifecycle/reporting-publish/main.py:72",
+    "services/model-lifecycle/reporting-publish/main.py:107",
+    "services/model-lifecycle/reporting-publish/main.py:128"
+   ],
+   "confidence": "verified",
+   "region": "scoring-lifecycle"
+  },
+  {
+   "from": "reporting_publish_job",
+   "to": "reporting_thresholds",
+   "label": "reads publishing thresholds from",
+   "protocol": "Kubernetes ConfigMap volume",
+   "sync": "periodic",
+   "direction_convention": "data_flow",
+   "evidence": [
+    "services/model-lifecycle/reporting-publish/deploy/cronjob.yaml:36",
+    "services/model-lifecycle/reporting-publish/deploy/cronjob.yaml:60",
+    "services/model-lifecycle/reporting-publish/deploy/cronjob.yaml:65",
+    "services/model-lifecycle/reporting-publish/kustomization.yaml:9"
+   ],
+   "confidence": "verified",
+   "region": "scoring-lifecycle"
+  },
+  {
+   "from": "reporting_publish_job",
+   "to": "credit_policy_input",
+   "label": "reads policy cutoffs from",
+   "protocol": "YAML file",
+   "sync": "periodic",
+   "direction_convention": "data_flow",
+   "evidence": [
+    "services/model-lifecycle/reporting-publish/main.py:8",
+    "services/model-lifecycle/reporting-publish/main.py:53",
+    "services/model-lifecycle/reporting-publish/Dockerfile:18"
+   ],
+   "confidence": "verified",
+   "region": "scoring-lifecycle"
+  },
+  {
+   "from": "reporting_publish_job",
+   "to": "clickhouse",
+   "label": "publishes model and policy reporting rows to",
+   "protocol": "ClickHouse HTTP",
+   "sync": "periodic",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "services/model-lifecycle/reporting-publish/main.py:3",
+    "services/model-lifecycle/reporting-publish/main.py:63",
+    "services/model-lifecycle/reporting-publish/deploy/cronjob.yaml:45",
+    "services/model-lifecycle/reporting-publish/deploy/cronjob.yaml:46"
+   ],
+   "confidence": "verified",
+   "region": "scoring-lifecycle"
+  },
+  {
+   "from": "model_monitoring_job",
+   "to": "shared_endpoints",
+   "label": "reads Kafka, MinIO, and ClickHouse endpoints from",
+   "protocol": "Kubernetes ConfigMap reference",
+   "sync": "periodic",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "services/model-lifecycle/monitoring/deploy/cronjob.yaml:49",
+    "services/model-lifecycle/monitoring/deploy/cronjob.yaml:52",
+    "services/model-lifecycle/monitoring/deploy/cronjob.yaml:54",
+    "services/model-lifecycle/monitoring/deploy/cronjob.yaml:77"
+   ],
+   "confidence": "verified",
+   "region": "scoring-lifecycle"
+  },
+  {
+   "from": "promoter",
+   "to": "shared_endpoints",
+   "label": "reads MLflow and serving MinIO endpoints from",
+   "protocol": "Kubernetes ConfigMap reference",
+   "sync": "periodic",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "services/model-lifecycle/promoter/deploy/deployment.yaml:29",
+    "services/model-lifecycle/promoter/deploy/deployment.yaml:30",
+    "services/model-lifecycle/promoter/deploy/deployment.yaml:31",
+    "platform/config/endpoints/endpoints.env:16",
+    "platform/config/endpoints/endpoints.env:21"
+   ],
+   "confidence": "verified",
+   "region": "scoring-lifecycle"
+  },
+  {
+   "from": "scoring",
+   "to": "shared_endpoints",
+   "label": "reads Feast Redis and serving MinIO endpoints from",
+   "protocol": "Kubernetes ConfigMap reference",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "services/scoring/deploy/scoring-service.yaml:54",
+    "services/scoring/deploy/scoring-service.yaml:57",
+    "platform/config/endpoints/endpoints.env:16",
+    "platform/config/endpoints/endpoints.env:22"
+   ],
+   "confidence": "verified",
+   "region": "scoring-lifecycle"
+  },
+  {
+   "from": "cert_manager_controller",
+   "to": "internal_ca_issuers",
+   "label": "reconciles certificates from",
+   "protocol": "Kubernetes API",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "platform/foundation/certificates/issuers/issuers.yaml:14-40",
+    "Makefile:456-460"
+   ],
+   "confidence": "verified",
+   "region": "platform-ops"
+  },
+  {
+   "from": "internal_ca_issuers",
+   "to": "auth_tls",
+   "label": "issues the identity ingress certificate for",
+   "protocol": "Kubernetes API",
+   "sync": "sync",
+   "direction_convention": "data_flow",
+   "evidence": [
+    "platform/foundation/identity/03-certificate.yaml:1-16",
+    "platform/foundation/identity/02-keycloak.yaml:130-137"
+   ],
+   "confidence": "verified",
+   "region": "platform-ops"
+  },
+  {
+   "from": "cert_manager",
+   "to": "kserve_serving_cert",
+   "label": "supports KServe certificate creation for",
+   "protocol": "Kubernetes API",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "Makefile:462-480"
+   ],
+   "confidence": "verified",
+   "region": "platform-ops"
+  },
+  {
+   "from": "internal_ca_issuers",
+   "to": "kafka_ca_configmaps",
+   "label": "publishes the internal CA into client trust ConfigMaps for",
+   "protocol": "Kubernetes API",
+   "sync": "sync",
+   "direction_convention": "data_flow",
+   "evidence": [
+    "Makefile:654-658"
+   ],
+   "confidence": "verified",
+   "region": "platform-ops"
+  },
+  {
+   "from": "kafka_ca_configmaps",
+   "to": "flink_jobs",
+   "label": "provides mounted broker CA trust to",
+   "protocol": "Kubernetes ConfigMap volume",
+   "sync": "sync",
+   "direction_convention": "data_flow",
+   "evidence": [
+    "services/stream-features/deploy/01-flink.yaml:46-47",
+    "services/stream-features/deploy/01-flink.yaml:83"
+   ],
+   "confidence": "verified",
+   "region": "platform-ops"
+  },
+  {
+   "from": "kafka_ca_configmaps",
+   "to": "decision_recorder",
+   "label": "provides mounted broker CA trust to",
+   "protocol": "Kubernetes ConfigMap volume",
+   "sync": "sync",
+   "direction_convention": "data_flow",
+   "evidence": [
+    "services/loan-api/deploy/decision-recorder/09-decision-recorder.yaml:25-26",
+    "services/loan-api/deploy/decision-recorder/09-decision-recorder.yaml:39"
+   ],
+   "confidence": "verified",
+   "region": "platform-ops"
+  },
+  {
+   "from": "external_secret_reconciler",
+   "to": "aws_secrets_manager",
+   "label": "reconciles external credential mappings from (inferred; mapping manifests were skipped by the secret-file rule)",
+   "protocol": "AWS Secrets Manager API",
+   "sync": "periodic",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "infra/terraform/modules/secret-store/main.tf:25-33",
+    "infra/terraform/targets/aws-managed/main.tf:207-228",
+    "Makefile:680-688"
+   ],
+   "confidence": "inferred",
+   "region": "platform-ops"
+  },
+  {
+   "from": "external_secret_reconciler",
+   "to": "platform_workloads",
+   "label": "materializes mapped credentials into workload namespaces (inferred; mapping manifests were skipped by the secret-file rule)",
+   "protocol": "Kubernetes API",
+   "sync": "periodic",
+   "direction_convention": "data_flow",
+   "evidence": [
+    "Makefile:644-652",
+    "Makefile:680-688",
+    "infra/terraform/targets/eks-oss/main.tf:73-86"
+   ],
+   "confidence": "inferred",
+   "region": "platform-ops"
+  },
+  {
+   "from": "keda_kafka_scaler",
+   "to": "kafka_broker",
+   "label": "polls consumer-group lag from",
+   "protocol": "Kafka",
+   "sync": "periodic",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "platform/foundation/keda/values.yaml:1-2",
+    "platform/foundation/keda/scaledobjects/consumers/feature-consumer.yaml:14-15",
+    "platform/foundation/keda/scaledobjects/consumers/feature-consumer.yaml:26-34"
+   ],
+   "confidence": "verified",
+   "region": "platform-ops"
+  },
+  {
+   "from": "keda_scaled_objects",
+   "to": "feature_consumer",
+   "label": "scales from consumer-group lag for",
+   "protocol": "Kubernetes API",
+   "sync": "periodic",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "platform/foundation/keda/scaledobjects/consumers/feature-consumer.yaml:6-15",
+    "make/keda.mk:11-13"
+   ],
+   "confidence": "verified",
+   "region": "platform-ops"
+  },
+  {
+   "from": "keda_scaled_objects",
+   "to": "bureau_consumer",
+   "label": "scales from consumer-group lag for",
+   "protocol": "Kubernetes API",
+   "sync": "periodic",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "platform/foundation/keda/scaledobjects/consumers/bureau-consumer.yaml:6-15",
+    "make/keda.mk:11-13"
+   ],
+   "confidence": "verified",
+   "region": "platform-ops"
+  },
+  {
+   "from": "keda_scaled_objects",
+   "to": "decision_recorder",
+   "label": "scales from lag across configured topics for",
+   "protocol": "Kubernetes API",
+   "sync": "periodic",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "platform/foundation/keda/scaledobjects/decision-recorder/decision-recorder.yaml:6-15",
+    "platform/foundation/keda/scaledobjects/decision-recorder/decision-recorder.yaml:25-49",
+    "platform/foundation/keda/scaledobjects/decision-recorder/kustomization.yaml:1-15"
+   ],
+   "confidence": "verified",
+   "region": "platform-ops"
+  },
+  {
+   "from": "prometheus_scraper",
+   "to": "triton",
+   "label": "scrapes metrics from",
+   "protocol": "HTTP /metrics",
+   "sync": "periodic",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "platform/foundation/observability/monitoring/monitors/monitors.yaml:4-14"
+   ],
+   "confidence": "verified",
+   "region": "platform-ops"
+  },
+  {
+   "from": "prometheus_scraper",
+   "to": "scoring",
+   "label": "scrapes metrics from",
+   "protocol": "HTTP /metrics",
+   "sync": "periodic",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "platform/foundation/observability/monitoring/monitors/monitors.yaml:16-27"
+   ],
+   "confidence": "verified",
+   "region": "platform-ops"
+  },
+  {
+   "from": "kafka_exporter_metrics",
+   "to": "kafka_broker",
+   "label": "reads topic offsets and consumer lag from",
+   "protocol": "Kafka",
+   "sync": "periodic",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "platform/foundation/observability/monitoring/kafka-exporter/kafka-exporter.yaml:1-2",
+    "platform/foundation/observability/monitoring/kafka-exporter/kafka-exporter.yaml:23-35"
+   ],
+   "confidence": "verified",
+   "region": "platform-ops"
+  },
+  {
+   "from": "prometheus_scraper",
+   "to": "kafka_exporter",
+   "label": "scrapes metrics from",
+   "protocol": "HTTP",
+   "sync": "periodic",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "platform/foundation/observability/monitoring/kafka-exporter/kafka-exporter.yaml:57-68"
+   ],
+   "confidence": "verified",
+   "region": "platform-ops"
+  },
+  {
+   "from": "model_monitoring_job",
+   "to": "model_monitoring_pushgateway",
+   "label": "pushes model-monitoring metrics to (inferred; the deployment exposes the gateway and scrape target, while the job behavior is outside this region)",
+   "protocol": "HTTP",
+   "sync": "periodic",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "Makefile:564-566",
+    "platform/foundation/observability/monitoring/model-drift/pushgateway.yaml:37-46",
+    "platform/foundation/observability/monitoring/model-drift/rules.yaml:10-20"
+   ],
+   "confidence": "inferred",
+   "region": "platform-ops"
+  },
+  {
+   "from": "prometheus_scraper",
+   "to": "model_monitoring_pushgateway",
+   "label": "scrapes pushed metrics from",
+   "protocol": "HTTP",
+   "sync": "periodic",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "platform/foundation/observability/monitoring/model-drift/pushgateway.yaml:68-77"
+   ],
+   "confidence": "verified",
+   "region": "platform-ops"
+  },
+  {
+   "from": "prometheus_scraper",
+   "to": "alertmanager_router",
+   "label": "forwards evaluated alerts to",
+   "protocol": "Prometheus Alertmanager protocol",
+   "sync": "async",
+   "direction_convention": "data_flow",
+   "evidence": [
+    "platform/foundation/observability/monitoring/rules/dlq-alerts.yaml:6-19",
+    "platform/foundation/observability/monitoring/alert-routing/alertmanager-config.yaml:7-18"
+   ],
+   "confidence": "verified",
+   "region": "platform-ops"
+  },
+  {
+   "from": "alertmanager_router",
+   "to": "drift_webhook",
+   "label": "posts routed alert payloads to",
+   "protocol": "HTTP webhook",
+   "sync": "async",
+   "direction_convention": "data_flow",
+   "evidence": [
+    "platform/foundation/observability/monitoring/alert-routing/alertmanager-config.yaml:65-80",
+    "platform/foundation/observability/monitoring/alert-routing/receiver.yaml:49-57"
+   ],
+   "confidence": "verified",
+   "region": "platform-ops"
+  },
+  {
+   "from": "filebeat_kubernetes_input",
+   "to": "platform_workloads",
+   "label": "reads container stdout logs from",
+   "protocol": "Kubernetes container log files",
+   "sync": "periodic",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "platform/foundation/observability/logging/eck-stack/filebeat-manifest.yaml:16-25",
+    "platform/foundation/observability/logging/eck-stack/filebeat-manifest.yaml:60-83"
+   ],
+   "confidence": "verified",
+   "region": "platform-ops"
+  },
+  {
+   "from": "filebeat_elasticsearch_output",
+   "to": "elasticsearch",
+   "label": "forwards log events to",
+   "protocol": "Elasticsearch API",
+   "sync": "async",
+   "direction_convention": "data_flow",
+   "evidence": [
+    "platform/foundation/observability/logging/eck-stack/filebeat-manifest.yaml:9-14",
+    "platform/foundation/observability/logging/eck-stack/filebeat-manifest.yaml:33-42"
+   ],
+   "confidence": "verified",
+   "region": "platform-ops"
+  },
+  {
+   "from": "loan_api",
+   "to": "jaeger_collector",
+   "label": "exports OTLP spans to",
+   "protocol": "OTLP/gRPC",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "services/loan-api/deploy/api/05-api.yaml:64-71"
+   ],
+   "confidence": "verified",
+   "region": "platform-ops"
+  },
+  {
+   "from": "decision_recorder_workload",
+   "to": "jaeger_collector",
+   "label": "exports OTLP spans to",
+   "protocol": "OTLP/gRPC",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "services/loan-api/deploy/decision-recorder/09-decision-recorder.yaml:41-48"
+   ],
+   "confidence": "verified",
+   "region": "platform-ops"
+  },
+  {
+   "from": "scoring",
+   "to": "jaeger_collector",
+   "label": "exports OTLP spans to",
+   "protocol": "OTLP/gRPC",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "services/scoring/deploy/scoring-service.yaml:46-53"
+   ],
+   "confidence": "verified",
+   "region": "platform-ops"
+  },
+  {
+   "from": "ops_db_backup",
+   "to": "ops_postgres",
+   "label": "dumps operations and audit databases from",
+   "protocol": "PostgreSQL",
+   "sync": "periodic",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "platform/storage/operational-db/backup/cronjob.yaml:6-17",
+    "platform/storage/operational-db/backup/cronjob.yaml:35-44",
+    "platform/storage/operational-db/backup/cronjob.yaml:57-63"
+   ],
+   "confidence": "verified",
+   "region": "platform-ops"
+  },
+  {
+   "from": "backup_upload",
+   "to": "data_minio",
+   "label": "uploads dated database backups to",
+   "protocol": "S3 API",
+   "sync": "periodic",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "platform/storage/operational-db/backup/cronjob.yaml:94-120",
+    "platform/storage/object-storage/01-minio.yaml:80-94"
+   ],
+   "confidence": "verified",
+   "region": "platform-ops"
+  },
+  {
+   "from": "ops_pgbouncer",
+   "to": "ops_postgres",
+   "label": "pools client connections to",
+   "protocol": "PostgreSQL",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "platform/storage/operational-db/06-pgbouncer.yaml:24-37",
+    "Makefile:615-623"
+   ],
+   "confidence": "verified",
+   "region": "platform-ops"
+  },
+  {
+   "from": "terraform_targets",
+   "to": "aws_eks",
+   "label": "provisions the Kubernetes cluster and node groups through",
+   "protocol": "AWS API",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "infra/terraform/targets/eks-oss/main.tf:105-117",
+    "infra/terraform/modules/eks/main.tf:86-105"
+   ],
+   "confidence": "verified",
+   "region": "platform-ops"
+  },
+  {
+   "from": "terraform_targets",
+   "to": "aws_secrets_manager",
+   "label": "creates credential secret containers in",
+   "protocol": "AWS API",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "infra/terraform/targets/eks-oss/main.tf:73-87",
+    "infra/terraform/modules/secret-store/main.tf:25-33"
+   ],
+   "confidence": "verified",
+   "region": "platform-ops"
+  },
+  {
+   "from": "terraform_targets",
+   "to": "aws_ecr",
+   "label": "provisions first-party image repositories in",
+   "protocol": "AWS API",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "infra/terraform/targets/eks-oss/main.tf:68-70",
+    "infra/terraform/targets/eks-oss/main.tf:119-124",
+    "infra/terraform/modules/ecr/main.tf:8-18"
+   ],
+   "confidence": "verified",
+   "region": "platform-ops"
+  },
+  {
+   "from": "terraform_targets",
+   "to": "aws_s3",
+   "label": "provisions versioned and encrypted platform buckets in",
+   "protocol": "AWS API",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "infra/terraform/targets/aws-managed/main.tf:195-205",
+    "infra/terraform/modules/storage/main.tf:22-48"
+   ],
+   "confidence": "verified",
+   "region": "platform-ops"
+  },
+  {
+   "from": "terraform_targets",
+   "to": "aws_rds",
+   "label": "provisions the managed operational database through",
+   "protocol": "AWS API",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "infra/terraform/targets/aws-managed/main.tf:1-6",
+    "infra/terraform/modules/rds/main.tf:81-120"
+   ],
+   "confidence": "verified",
+   "region": "platform-ops"
+  },
+  {
+   "from": "terraform_targets",
+   "to": "aws_msk",
+   "label": "provisions the managed Kafka broker cluster through",
+   "protocol": "AWS API",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "infra/terraform/targets/aws-managed/main.tf:1-6",
+    "infra/terraform/modules/msk/main.tf:183-198"
+   ],
+   "confidence": "verified",
+   "region": "platform-ops"
+  },
+  {
+   "from": "terraform_targets",
+   "to": "aws_elasticache",
+   "label": "provisions managed Redis for the Feast online store through",
+   "protocol": "AWS API",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "infra/terraform/targets/aws-managed/main.tf:1-6",
+    "infra/terraform/modules/elasticache/main.tf:117-120"
+   ],
+   "confidence": "verified",
+   "region": "platform-ops"
+  },
+  {
+   "from": "aws_eks",
+   "to": "aws_kms",
+   "label": "uses envelope encryption for Kubernetes Secrets from",
+   "protocol": "AWS KMS API",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    "infra/terraform/modules/eks/main.tf:97-105",
+    "infra/terraform/modules/kms/main.tf:30-43"
+   ],
+   "confidence": "verified",
+   "region": "platform-ops"
+  },
+  {
+   "from": "aws_flow_logs",
+   "to": "cloudwatch_logs",
+   "label": "delivers VPC traffic records to",
+   "protocol": "AWS CloudWatch Logs API",
+   "sync": "async",
+   "direction_convention": "data_flow",
+   "evidence": [
+    "infra/terraform/modules/network/main.tf:217-224"
+   ],
+   "confidence": "verified",
+   "region": "platform-ops"
+  },
+  {
+   "from": "ci_test_jobs",
+   "to": "credit_risk_services",
+   "label": "runs tests against service and library sources in",
+   "protocol": "GitHub Actions runner; Python/pytest",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    ".github/workflows/test.yml:31-45",
+    ".github/workflows/test.yml:124-161",
+    ".github/workflows/test.yml:163-180"
+   ],
+   "confidence": "verified",
+   "region": "platform-ops"
+  },
+  {
+   "from": "ci_security_jobs",
+   "to": "credit_risk_images",
+   "label": "builds and scans configured first-party image sources in",
+   "protocol": "Docker build; Trivy",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    ".github/workflows/security.yml:291-344",
+    ".github/workflows/security.yml:350-403"
+   ],
+   "confidence": "verified",
+   "region": "platform-ops"
+  },
+  {
+   "from": "ci_c4_job",
+   "to": "c4_architecture_exports",
+   "label": "validates workspace and SVG freshness for",
+   "protocol": "Python CLI",
+   "sync": "sync",
+   "direction_convention": "caller_to_callee",
+   "evidence": [
+    ".github/workflows/c4.yml:18-27"
+   ],
+   "confidence": "verified",
+   "region": "platform-ops"
+  }
+ ]
+}
