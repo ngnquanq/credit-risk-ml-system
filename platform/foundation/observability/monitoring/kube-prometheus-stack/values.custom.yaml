@@ -116,6 +116,9 @@ alertmanager:
     nodePort: 30903  # Access at http://localhost:30903
 
   alertmanagerSpec:
+    # Without this the operator only routes alerts labelled namespace="monitoring"; most of ours carry no namespace label.
+    alertmanagerConfigMatcherStrategy:
+      type: None
     # Persist alert data
     storage:
       volumeClaimTemplate:

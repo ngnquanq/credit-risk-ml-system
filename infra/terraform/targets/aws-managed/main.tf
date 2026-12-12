@@ -208,7 +208,7 @@ locals {
   # (msk), the Redis token (elasticache). db-secrets and ops-db-credentials keep their put_secrets.py source (OPS_DB_PASSWORD).
   secret_names = [
     "api-gateway/api-secrets", "api-gateway/audit-secrets",
-    "data-services/cdc-db-secrets", "data-services/db-secrets",
+    "data-services/app-db-secrets", "data-services/cdc-db-secrets", "data-services/clickhouse-credentials", "data-services/db-secrets",
     "data-services/minio-root-credentials", "data-services/ops-db-credentials",
     "feature-registry/feast-registry-writer",
     "identity/keycloak-admin", "identity/keycloak-clients", "identity/keycloak-db-credentials",

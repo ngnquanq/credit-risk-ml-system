@@ -140,7 +140,9 @@ EXPECTED_ROUTE = {
 
 
 def test_every_signal_has_its_own_route_and_webhook():
-    routes = {r["matchers"][0]["value"]: r["receiver"] for r in CONFIG["route"]["routes"]}
+    # Routes by owner and tier come after these (tests/unit/observability/test_alert_routing.py).
+    routes = {r["matchers"][0]["value"]: r["receiver"] for r in CONFIG["route"]["routes"]
+              if r["matchers"][0]["name"] == "alertname"}
     assert routes == {**EXPECTED_ROUTE, "ModelMonitoringDrift": "model-owner", "ModelMonitoringReportStale": "data-engineering"}
     assert CONFIG["route"]["receiver"] == "unrouted"
     assert not any(r["name"] == "unrouted" and "webhookConfigs" in r for r in CONFIG["receivers"])

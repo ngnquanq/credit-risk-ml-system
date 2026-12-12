@@ -288,6 +288,9 @@ spec:
             - name: CLICKHOUSE_HOST
               valueFrom:
                 configMapKeyRef: {name: shared-endpoints, key: CLICKHOUSE_HOST}
+            - {name: CLICKHOUSE_USER, value: crs_pipeline}
+            - name: CLICKHOUSE_PASSWORD
+              valueFrom: {secretKeyRef: {name: clickhouse-credentials, key: CH_PIPELINE_PASSWORD}}
           command:
             - /bin/bash
             - -c
@@ -339,6 +342,9 @@ spec:
             - name: CLICKHOUSE_HOST
               valueFrom:
                 configMapKeyRef: {name: shared-endpoints, key: CLICKHOUSE_HOST}
+            - {name: CLICKHOUSE_USER, value: crs_pipeline}
+            - name: CLICKHOUSE_PASSWORD
+              valueFrom: {secretKeyRef: {name: clickhouse-credentials, key: CH_PIPELINE_PASSWORD}}
           command: ["/bin/bash", "/scripts/load-data.sh"]
           volumeMounts:
             - name: init-scripts

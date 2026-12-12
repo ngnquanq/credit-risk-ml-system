@@ -55,7 +55,7 @@ spec:
         - name: APP_PII_HMAC_KEY_FILE
           value: /var/run/crs-keys/APP_PII_HMAC_KEY
         - name: OPS_DB_PASSWORD
-          valueFrom: {secretKeyRef: {name: api-secrets, key: OPS_DB_PASSWORD}}
+          valueFrom: {secretKeyRef: {name: api-secrets, key: API_DB_PASSWORD}}
         # Prod (IRSA) leaves both MINIO keys out of api-secrets, so they are optional.
         - name: MINIO_ACCESS_KEY
           valueFrom: {secretKeyRef: {name: api-secrets, key: MINIO_ACCESS_KEY, optional: true}}

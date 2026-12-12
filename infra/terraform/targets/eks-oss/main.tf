@@ -73,7 +73,7 @@ locals {
   # crs/<namespace>/<secret>, the entries platform/foundation/external-secrets/secret-mappings reads.
   secret_names = [
     "api-gateway/api-secrets", "api-gateway/audit-secrets", "api-gateway/kafka-client-credentials",
-    "data-services/cdc-db-secrets", "data-services/db-secrets", "data-services/kafka-client-credentials",
+    "data-services/app-db-secrets", "data-services/cdc-db-secrets", "data-services/clickhouse-credentials", "data-services/db-secrets", "data-services/kafka-client-credentials",
     "data-services/minio-root-credentials", "data-services/ops-db-credentials",
     "feature-registry/feast-redis-auth", "feature-registry/feast-redis-server-auth",
     "feature-registry/feast-registry-writer", "feature-registry/kafka-client-credentials",

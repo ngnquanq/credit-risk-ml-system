@@ -5,6 +5,8 @@ Run `make k8s-observability` to install the lab backends:
 - Prometheus and Grafana for Kubernetes and application metrics (`monitoring` namespace).
 - Jaeger all-in-one for OpenTelemetry traces (`observability` namespace).
 - Filebeat, Elasticsearch and Kibana for container stdout logs (`logging` namespace).
+- Alert rules, `kafka-exporter` and routing by `owner` and `tier` (`make k8s-alerting`). Alerts end in the log of
+  `drift-receiver` in `monitoring`; no channel outside the cluster is configured, so nobody is paged.
 
 The Filebeat Beat resource references the in-namespace Elasticsearch custom resource through
 `elasticsearchRef`, allowing ECK to supply its service URL and credentials. Its container input

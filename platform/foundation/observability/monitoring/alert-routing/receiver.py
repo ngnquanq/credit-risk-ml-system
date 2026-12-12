@@ -22,6 +22,9 @@ QUEUES = {
     "model-owner": "Model owner: feature drift with a stable score; a ticket, no automatic action.",
     "model-owner-credit-risk": "Model owner and credit risk manager: sustained score drift; a policy review package, no automatic change.",
     "validation": "Model validation: the challenger disagrees with the champion.",
+    "platform": "Platform owner: availability, latency and probes (docs/runbooks/slo.md).",
+    "model": "Model owner: scoring availability, decision completeness and overrides.",
+    "data": "Data owner: dead letters, feature coverage and warehouse freshness.",
 }
 PSI_BANDS = "stable below 0.10, investigate 0.10 to 0.25, shift at or above 0.25"
 ACTIONS = {
@@ -53,6 +56,8 @@ def sme_message(alert: dict, queue: str) -> dict:
     return {
         "queue": queue,
         "alert": name,
+        "owner": labels.get("owner", "unavailable"),
+        "tier": labels.get("tier", "unavailable"),
         "status": alert.get("status", "firing"),
         "model": labels.get("model_version", "unavailable"),
         "window": {"from": alert.get("startsAt"), "to": alert.get("endsAt") if alert.get("status") == "resolved" else "ongoing"},

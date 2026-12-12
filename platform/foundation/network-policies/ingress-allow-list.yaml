@@ -1,0 +1,64 @@
+# Ingress allow-list of the namespaces that hold identities and applicant data (threat T14). Everything not listed is
+# refused. Egress is not restricted here. Apply with make k8s-network-policies; undo with kubectl delete -f this file.
+# NetworkPolicies add up: a more specific policy elsewhere is unaffected. Needs a CNI that enforces them (lab: Calico).
+# Static check only so far (tests/unit/infra/test_network_policies.py); not yet exercised on a cluster.
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: allow-known-namespaces, namespace: identity}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {}  # same namespace
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: ingress-nginx}}  # login page and token endpoint
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: portals}}  # token and JWKS calls of the portal servers
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: api-gateway}}  # signing key rotation
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: monitoring}}  # metrics
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: cnpg-system}}  # database operator
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: allow-known-namespaces, namespace: api-gateway}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {}  # same namespace
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: ingress-nginx}}  # public API route
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: portals}}  # portal servers
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: monitoring}}  # metrics
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: allow-known-namespaces, namespace: data-services}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {}  # same namespace
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: api-gateway}}  # Postgres, Kafka, document store
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: feature-registry}}  # Kafka, warehouse
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kserve}}  # Kafka, warehouse
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: knative-eventing}}  # Kafka source and sink
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: keda}}  # consumer lag
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: monitoring}}  # metrics
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: cnpg-system}}  # database operator
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kubeflow}}  # training data
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: ray}}  # training data
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: allow-known-namespaces, namespace: feature-registry}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {}  # same namespace
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kserve}}  # online store reads
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: data-services}}  # pipeline jobs
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: monitoring}}  # metrics

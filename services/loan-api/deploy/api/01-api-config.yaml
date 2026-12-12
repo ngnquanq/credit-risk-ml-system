@@ -7,7 +7,7 @@ data:
   # DB Connection (Cross-Namespace)
   OPS_DB_PORT: "5432"
   OPS_DB_NAME: "operations"
-  OPS_DB_USER: "ops_admin"
+  OPS_DB_USER: "crs_api"  # created by platform/storage/operational-db/app-roles-job.yaml
   
   # API Configuration
   API_HOST: "0.0.0.0"

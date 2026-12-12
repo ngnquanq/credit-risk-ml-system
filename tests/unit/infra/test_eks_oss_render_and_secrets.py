@@ -59,15 +59,17 @@ def test_main_writes_the_files(tmp_path):
 
 
 def test_payloads_match_the_secret_mappings_and_skip_what_is_missing():
-    env = {"OPS_DB_PASSWORD": "pw1", "MINIO_ACCESS_KEY": "ak", "MINIO_SECRET_KEY": "sk", "APP_PII_KEKS": "k1:abc", "APP_PII_HMAC_KEY": "h"}
+    env = {"OPS_DB_PASSWORD": "pw1", "MINIO_ACCESS_KEY": "ak", "MINIO_SECRET_KEY": "sk", "APP_PII_KEKS": "k1:abc", "APP_PII_HMAC_KEY": "h",
+           "API_DB_PASSWORD": "a", "RECORDER_DB_PASSWORD": "r"}
     payloads, missing = put_secrets.build_payloads(env)
     assert json.loads(payloads["data-services/db-secrets"]) == {"POSTGRES_PASSWORD": "pw1"}
-    assert set(json.loads(payloads["api-gateway/api-secrets"])) == {"OPS_DB_PASSWORD", "MINIO_ACCESS_KEY", "MINIO_SECRET_KEY", "APP_PII_KEKS", "APP_PII_HMAC_KEY"}
+    assert set(json.loads(payloads["api-gateway/api-secrets"])) == {"OPS_DB_PASSWORD", "MINIO_ACCESS_KEY", "MINIO_SECRET_KEY", "APP_PII_KEKS", "APP_PII_HMAC_KEY",
+                                                                   "API_DB_PASSWORD", "RECORDER_DB_PASSWORD"}
     assert "identity/keycloak-clients" in missing and "STAFF_PORTAL_CLIENT_SECRET" in missing["identity/keycloak-clients"]
 
 
 def test_emulator_credentials_replace_every_s3_key_pair_only():
-    env = {"OPS_DB_PASSWORD": "pw", "MINIO_ACCESS_KEY": "ak", "MINIO_SECRET_KEY": "sk", "APP_PII_KEKS": "k", "APP_PII_HMAC_KEY": "h",
+    env = {"OPS_DB_PASSWORD": "pw", "MINIO_ACCESS_KEY": "ak", "MINIO_SECRET_KEY": "sk", "APP_PII_KEKS": "k", "APP_PII_HMAC_KEY": "h", "API_DB_PASSWORD": "a", "RECORDER_DB_PASSWORD": "r",
            "TRITON_READER_ACCESS_KEY": "t1", "TRITON_READER_SECRET_KEY": "t2"}
     payloads, _ = put_secrets.build_payloads(env, ("EMU_AK", "EMU_SK"))
     assert json.loads(payloads["model-serving/triton-models-reader"]) == {"AWS_ACCESS_KEY_ID": "EMU_AK", "AWS_SECRET_ACCESS_KEY": "EMU_SK"}
@@ -78,7 +80,7 @@ def test_emulator_credentials_replace_every_s3_key_pair_only():
 
 def test_eks_oss_s3_style_secrets_carry_the_minio_keys_without_emulator_credentials():
     env = {"MINIO_ACCESS_KEY": "ak", "MINIO_SECRET_KEY": "sk", "TRITON_READER_ACCESS_KEY": "t1", "TRITON_READER_SECRET_KEY": "t2",
-           "OPS_DB_PASSWORD": "pw", "APP_PII_KEKS": "k", "APP_PII_HMAC_KEY": "h"}
+           "OPS_DB_PASSWORD": "pw", "APP_PII_KEKS": "k", "APP_PII_HMAC_KEY": "h", "API_DB_PASSWORD": "a", "RECORDER_DB_PASSWORD": "r"}
     payloads, _ = put_secrets.build_payloads(env)
     assert json.loads(payloads["model-serving/triton-models-reader"]) == {"AWS_ACCESS_KEY_ID": "t1", "AWS_SECRET_ACCESS_KEY": "t2"}
     assert json.loads(payloads["api-gateway/api-secrets"])["MINIO_ACCESS_KEY"] == "ak"

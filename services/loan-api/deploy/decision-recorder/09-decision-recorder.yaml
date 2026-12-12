@@ -52,9 +52,9 @@ spec:
             - name: OPS_DB_HOST
               valueFrom: {configMapKeyRef: {name: shared-endpoints, key: OPS_DB_HOST}}
             - {name: OPS_DB_NAME, value: operations}
-            - {name: OPS_DB_USER, value: ops_admin}
+            - {name: OPS_DB_USER, value: crs_recorder}
             - name: OPS_DB_PASSWORD
-              valueFrom: {secretKeyRef: {name: api-secrets, key: OPS_DB_PASSWORD}}
+              valueFrom: {secretKeyRef: {name: api-secrets, key: RECORDER_DB_PASSWORD}}
             # E13: same optional Secret as the API (make k8s-audit). With it set, an audit failure stops the offset commit.
             - name: APP_AUDIT_DATABASE_URL
               valueFrom: {secretKeyRef: {name: audit-secrets, key: writer-url, optional: true}}

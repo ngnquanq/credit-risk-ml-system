@@ -173,12 +173,15 @@ k8s-secrets: ## Create runtime K8s Secrets from environment variables
 	@test -n "$(OPS_DB_PASSWORD)" || (echo "OPS_DB_PASSWORD is required. Copy .env.example to .env or export it." && exit 2)
 	@test -n "$(MINIO_ACCESS_KEY)" || (echo "MINIO_ACCESS_KEY is required. Copy .env.example to .env or export it." && exit 2)
 	@test -n "$(MINIO_SECRET_KEY)" || (echo "MINIO_SECRET_KEY is required. Copy .env.example to .env or export it." && exit 2)
+	@test -n "$(API_DB_PASSWORD)" -a -n "$(RECORDER_DB_PASSWORD)" || (echo "API_DB_PASSWORD and RECORDER_DB_PASSWORD are required (see .env.example)." && exit 2)
+	@test -n "$(CH_PIPELINE_PASSWORD)" -a -n "$(CH_FEATURES_PASSWORD)" || (echo "CH_PIPELINE_PASSWORD and CH_FEATURES_PASSWORD are required (see .env.example)." && exit 2)
 	@test -n "$(APP_PII_KEKS)" -a -n "$(APP_PII_HMAC_KEY)" || (echo "APP_PII_KEKS and APP_PII_HMAC_KEY are required (ADR-0014, see .env.example)." && exit 2)
 	kubectl create ns api-gateway || true
 	kubectl create ns data-services || true
 	@kubectl create secret generic db-secrets -n data-services --from-literal=POSTGRES_PASSWORD="$(OPS_DB_PASSWORD)" --dry-run=client -o yaml | kubectl apply -f -
+	@kubectl create secret generic clickhouse-credentials -n data-services --from-literal=CH_PIPELINE_PASSWORD="$(CH_PIPELINE_PASSWORD)" --from-literal=CH_FEATURES_PASSWORD="$(CH_FEATURES_PASSWORD)" --dry-run=client -o yaml | kubectl apply -f -
 	@kubectl create secret generic minio-root-credentials -n data-services --from-literal=MINIO_ROOT_USER="$(MINIO_ACCESS_KEY)" --from-literal=MINIO_ROOT_PASSWORD="$(MINIO_SECRET_KEY)" --dry-run=client -o yaml | kubectl apply -f -
-	@kubectl create secret generic api-secrets -n api-gateway --from-literal=OPS_DB_PASSWORD="$(OPS_DB_PASSWORD)" --from-literal=MINIO_ACCESS_KEY="$(MINIO_ACCESS_KEY)" --from-literal=MINIO_SECRET_KEY="$(MINIO_SECRET_KEY)" --from-literal=APP_PII_KEKS="$(APP_PII_KEKS)" --from-literal=APP_PII_HMAC_KEY="$(APP_PII_HMAC_KEY)" --dry-run=client -o yaml | kubectl apply -f -
+	@kubectl create secret generic api-secrets -n api-gateway --from-literal=OPS_DB_PASSWORD="$(OPS_DB_PASSWORD)" --from-literal=API_DB_PASSWORD="$(API_DB_PASSWORD)" --from-literal=RECORDER_DB_PASSWORD="$(RECORDER_DB_PASSWORD)" --from-literal=MINIO_ACCESS_KEY="$(MINIO_ACCESS_KEY)" --from-literal=MINIO_SECRET_KEY="$(MINIO_SECRET_KEY)" --from-literal=APP_PII_KEKS="$(APP_PII_KEKS)" --from-literal=APP_PII_HMAC_KEY="$(APP_PII_HMAC_KEY)" --dry-run=client -o yaml | kubectl apply -f -
 
 CNPG_VERSION ?= 1.24.1
 
@@ -205,6 +208,12 @@ k8s-identity: k8s-identity-secrets k8s-certificates ## Deploy Keycloak with the 
 	kubectl create configmap keycloak-login-theme -n identity --from-file=platform/foundation/identity/themes/crs-lending/login/theme.properties --from-file=platform/foundation/identity/themes/crs-lending/login/resources/ --dry-run=client -o yaml | kubectl apply -f -
 	kubectl apply -k platform/foundation/identity/
 	kubectl rollout status statefulset/keycloak -n identity --timeout=300s
+
+.PHONY: k8s-app-db-roles
+k8s-app-db-roles: ## Provision the least-privilege database roles of the API and the decision recorder (after the schema, before they deploy)
+	@test -n "$$API_DB_PASSWORD" -a -n "$$RECORDER_DB_PASSWORD" || (echo "API_DB_PASSWORD and RECORDER_DB_PASSWORD are required (see .env.example)." && exit 2)
+	@kubectl create secret generic app-db-secrets -n data-services --from-literal=API_DB_PASSWORD="$$API_DB_PASSWORD" --from-literal=RECORDER_DB_PASSWORD="$$RECORDER_DB_PASSWORD" --dry-run=client -o yaml | kubectl apply -f -
+	@job=$$(kubectl create -f platform/storage/operational-db/app-roles-job.yaml -o name) && kubectl wait -n data-services --for=condition=complete "$$job" --timeout=120s
 
 .PHONY: k8s-cdc
 k8s-cdc: ## Provision the CDC role and reconcile the Debezium connector
@@ -248,6 +257,7 @@ k8s-core: k8s-preflight build-dbt ## Deploy Core Infrastructure (Postgres + API 
 	kubectl rollout status statefulset/kafka-broker -n data-services --timeout=$(ROLLOUT_SLOW)
 	@echo "Deploying CDC - Debezium Connect (Namespace: data-services)..."
 	@$(MAKE) k8s-cdc
+	@$(MAKE) k8s-app-db-roles
 	@echo "Deploying Data Warehouse - ClickHouse StatefulSet + Service (Namespace: data-services)..."
 	kubectl apply -f platform/analytics/data-warehouse/01-clickhouse.yaml
 	@echo "Waiting for clickhouse-server to be ready..."
@@ -591,7 +601,15 @@ k8s-tracing: ## Deploy Jaeger all-in-one and expose OTLP gRPC/HTTP plus the trac
 	@echo "Jaeger deployed (namespace: observability)"
 	@echo "Trace UI: http://localhost:30686 (via Minikube NodePort)"
 
-k8s-observability: k8s-monitoring k8s-tracing k8s-logging ## Deploy the lab logging, metrics and trace backends
+k8s-network-policies: ## Refuse ingress from unlisted namespaces to identity, api-gateway, data-services, feature-registry (after those exist)
+	kubectl apply -f platform/foundation/network-policies/ingress-allow-list.yaml
+
+k8s-alerting: ## Deploy the alert rules, their routing and kafka-exporter (needs k8s-monitoring and Kafka)
+	kubectl apply -k platform/foundation/observability/monitoring/rules/
+	kubectl apply -k platform/foundation/observability/monitoring/kafka-exporter/
+	kubectl apply -k platform/foundation/observability/monitoring/alert-routing/
+
+k8s-observability: k8s-monitoring k8s-tracing k8s-logging k8s-alerting ## Deploy the lab logging, metrics and trace backends and alerting
 	@echo "Observability backends deployed. Application services export OTLP traces to Jaeger."
 
 k8s-pgbouncer: ## Deploy PgBouncer connection pooler in front of ops-postgres

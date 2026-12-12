@@ -28,6 +28,22 @@ spec:
         matchers: [{name: alertname, value: ModelMonitoringDrift}]
       - receiver: data-engineering
         matchers: [{name: alertname, value: ModelMonitoringReportStale}]
+      # Every other alert of ours carries owner and tier (tests/unit/observability/test_alert_ownership.py).
+      # The model drift routes above match first. Tier 1 is not held back to group.
+      - receiver: platform
+        matchers: [{name: owner, value: platform}, {name: tier, value: "1"}]
+        groupWait: 0s
+        repeatInterval: 1h
+      - receiver: model
+        matchers: [{name: owner, value: model}, {name: tier, value: "1"}]
+        groupWait: 0s
+        repeatInterval: 1h
+      - receiver: platform
+        matchers: [{name: owner, value: platform}]
+      - receiver: model
+        matchers: [{name: owner, value: model}]
+      - receiver: data
+        matchers: [{name: owner, value: data}]
   inhibitRules:
     # Broken inputs make every other number about the window untrustworthy.
     - sourceMatch: [{name: alertname, value: CreditRiskInputQuality}]
@@ -56,3 +72,9 @@ spec:
       webhookConfigs: [{url: "http://drift-receiver.monitoring.svc:8080/model-owner-credit-risk", sendResolved: true}]
     - name: validation
       webhookConfigs: [{url: "http://drift-receiver.monitoring.svc:8080/validation", sendResolved: true}]
+    - name: platform
+      webhookConfigs: [{url: "http://drift-receiver.monitoring.svc:8080/platform", sendResolved: true}]
+    - name: model
+      webhookConfigs: [{url: "http://drift-receiver.monitoring.svc:8080/model", sendResolved: true}]
+    - name: data
+      webhookConfigs: [{url: "http://drift-receiver.monitoring.svc:8080/data", sendResolved: true}]
