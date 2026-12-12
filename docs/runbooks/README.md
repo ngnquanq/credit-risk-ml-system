@@ -2,6 +2,8 @@
 
 One page per failure mode in [E15 §5](../03-handoff/E15-resilience-failover.md#5-data-contracts). Each lists how you notice, what the system already does on its own, what you do, and how you confirm recovery. The rule behind all of them: while something is broken, applications go to manual review, never to an automatic approval.
 
+Looking for the routine checks instead of an alert? Use the [operations checklist](operations-checklist.md).
+
 | Runbook | Trigger |
 |---|---|
 | [Scoring down](scoring-down.md) | `decisions_total{reason="scoring_unavailable"}` rising, DLQ growing |
