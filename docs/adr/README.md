@@ -54,6 +54,8 @@ Sections follow Richards and Ford (*Fundamentals of Software Architecture*, the 
 | [0026](0026-dual-key-promotion.md) | Dual-key promotion to champion: owner and independent validation, neither the author | Accepted |
 | [0027](0027-applicant-erasure-by-crypto-shredding.md) | Right to erasure by crypto-shredding the applicant identity; decisions and audit stay | Accepted |
 | [0029](0029-scale-kafka-consumers-on-lag.md) | Scale the Kafka consumers on consumer-group lag with KEDA; the API keeps its CPU HPA | Accepted |
+| [0030](0030-aws-services-added-only-where-the-emulator-shows-behaviour.md) | Add AWS services only where the emulator shows their behaviour: SNS, Object Lock, CloudWatch, CloudTrail, WAF/ALB, Athena | Proposed |
+| [0031](0031-one-aws-target-state-by-well-architected-pillars.md) | One AWS target state shaped by the six Well-Architected pillars; open-source parts stay on EKS | Proposed |
 
 ## By epic (pilot)
 

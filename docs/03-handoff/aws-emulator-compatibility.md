@@ -195,3 +195,26 @@ behaviour, RDS logical replication and Debezium snapshot, ElastiCache Lua and ha
 - S3: presigned URLs signed with SigV2 return 403 (works with `s3v4`).
 - STS web identity needs a discoverable issuer; there is no switch to accept unsigned tokens for tests.
 - Terraform: ElastiCache `port` read back as drift because the endpoint port is chosen by the emulator.
+
+## 10. Edge, operations and analytics services (probe of 2026-12-11)
+
+Run on the lab with `infra/emulator/probes/probe_edge.py` and `probe_ops.py`, emulator 1.0.757. A row passes only when the
+behaviour was observed, not when the API call succeeded. Probe resources were removed afterwards.
+
+| Service | Behaviour | Result | Detail |
+|---|---|---|---|
+| WAFv2 | A byte-match rule on an ALB and on a REST stage | works | Matching request 403, clean request 200 |
+| ALB | Listener rules with fixed responses | works | Default 200, path rule 404 |
+| ALB | Forward to an IP target outside the emulator | fails | Target stays unhealthy (`Target.Timeout`), request 502; the emulator container itself reaches the backend |
+| API Gateway REST | Deployed stage with a MOCK integration; stage throttling | works | 200 through the `execute-api` host name; 429 on 14 of 15 at 1 request/s |
+| API Gateway REST | `HTTP_PROXY` to a backend outside the emulator | fails | "the integration's uri names an endpoint nothing in this emulator serves" |
+| SNS and SQS | Publish reaches a subscribed queue | works | |
+| CloudWatch | Log filter and Logs Insights query | works | |
+| CloudWatch | A breached metric raises the alarm and notifies SNS | works | |
+| CloudTrail | `CreateKey` appears in the event history | works | |
+| S3 Object Lock | A locked version cannot be deleted until retention ends | works | Set it with `PutObjectLockConfiguration`; `CreateBucket(ObjectLockEnabledForBucket=True)` is rejected ("invalid bool `True`") |
+| Athena | `CREATE EXTERNAL TABLE` over a CSV in S3 and a grouped query | works | Correct counts |
+| SageMaker | Training job | simulated | A job naming an image that does not exist ends `Completed` and writes a 343-byte `model.tar.gz` |
+
+Consequence: the load balancer and the API gateway can be tested for their rules, not as the path to the workloads on
+Minikube. Training on SageMaker cannot be proved here.

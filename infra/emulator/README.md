@@ -45,5 +45,5 @@ missing resources on the next plan and recreates them.
 
 `probes/` has the scripts behind the compatibility matrix (`probe_core.py`, `probe_kms_restart.py`, `probe_sts.py`,
 `probe_msk.py`, `probe_msk_scram.py`, `probe_kafka_python.py`, `probe_flink.py`, `probe_redis.py`, `probe_ecr.sh`,
-`make_dummy_model.py`, `probe_triton_http.py`) and the pod manifests for the in-cluster runs. Python versions are pinned
+`make_dummy_model.py`, `probe_triton_http.py`, `probe_edge.py`, `probe_ops.py`) and the pod manifests for the in-cluster runs. Python versions are pinned
 in `probes/requirements.txt`. `infra/terraform/probe` applies one small resource per service.
