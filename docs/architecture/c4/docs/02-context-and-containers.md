@@ -1,5 +1,7 @@
 # 2. Context and containers
 
+> Container views drawn for reading, with evidence per arrow, are in [diagrams](../../diagrams/README.md#c2-containers). The catalogue below stays the reference list of every container.
+
 ## 2.1 System context (L1)
 
 [Full Structurizr view · L1 context](images/L1-Context.svg)

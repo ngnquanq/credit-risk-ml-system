@@ -1,6 +1,6 @@
 # 3. Components
 
-Component views exist only for containers whose behaviour is custom code. Products such as Kafka, ClickHouse, Redis and MLflow are treated as black boxes.
+Component views exist only for containers whose behaviour is custom code. The same components, redrawn per question with one-way labelled arrows, are in [diagrams](../../diagrams/README.md#c3-components). Products such as Kafka, ClickHouse, Redis and MLflow are treated as black boxes.
 
 ## 3.1 Loan Application API
 

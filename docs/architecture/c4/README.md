@@ -2,6 +2,8 @@
 
 The architecture of the Credit Risk Decisioning Platform in [Structurizr DSL](https://docs.structurizr.com/dsl). The current runtime is modeled once: applicant and staff portals with Keycloak, CDC-driven feature processing, Feast readiness and hard timeouts, Knative/Triton scoring, decision recording and model promotion. The lab and both AWS targets have separate deployment views. Production views describe configuration and are not evidence of a production deployment.
 
+> **Two sets of diagrams.** This folder is the Structurizr model: one model, every view generated and checked in CI. For reading, start with the hand-laid [container and component diagrams](../diagrams/README.md) (one question per picture, evidence per arrow). They show the drift chain (Prometheus, Alertmanager, drift-receiver, Airflow), the model-monitoring inputs and outputs, and the Pushgateway, none of which `workspace.dsl` models yet. Update the DSL when you want them in the generated views.
+
 For the code-backed reading order, six domain summaries, deployment caveats and visual acceptance criteria, see the [C4 design handoff](CLAUDE-DESIGN-HANDOFF.md). Start with that guide before reviewing the detailed diagrams.
 
 | Path | What it is |
@@ -18,7 +20,7 @@ For the code-backed reading order, six domain summaries, deployment caveats and 
 4. [Runtime sequences](docs/04-runtime-sequences.md): 9 Mermaid sequence diagrams with payloads, retries and failure branches, plus a failure-mode table
 5. [Data flow](docs/05-data-flow.md): DFDs, topic catalogue, message shapes, store catalogue, training-vs-serving feature lineage
 6. [Deployment](docs/06-deployment.md): namespaces, workloads, deploy order, ports, resources, scaling limits
-7. [Findings](docs/07-findings.md): 18 places where the build departs from the design, each tagged on the diagrams
+7. [Findings](docs/07-findings.md): 20 places where the build departs from the design, each tagged on the diagrams
 
 ## Views
 

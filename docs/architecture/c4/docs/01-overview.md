@@ -4,6 +4,8 @@ This is the C4 description of the current Credit Risk Decisioning Platform runti
 
 The model lives in [`workspace.dsl`](../workspace.dsl). Every diagram here is generated from it, so change the DSL rather than the pictures.
 
+For reading, the hand-laid [container and component diagrams](../../diagrams/README.md) are clearer: one question per picture, one-way labelled arrows, and a `file:line` evidence record for each relationship. They add the drift chain, the monitoring inputs and outputs and the Pushgateway, which the DSL does not model yet. The [operations checklist](../../../runbooks/operations-checklist.md) turns this material into a study and upkeep plan.
+
 The Streamlit form is retired. Current web entry points are the [applicant and staff portals](../../../../portals/README.md).
 
 ## What the system does
