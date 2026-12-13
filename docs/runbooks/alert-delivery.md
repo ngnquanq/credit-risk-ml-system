@@ -10,6 +10,8 @@
 3. No `discord_delivery` lines and no `alert_routed` lines: the problem is upstream. Check `kubectl -n monitoring get pods` for Alertmanager and the receiver, and the Alertmanager logs for notify errors. `AlertPathHeartbeat` should be firing in Prometheus.
 4. Receiver pod not ready or restarting: `kubectl -n monitoring describe pod -l app=drift-receiver`. Its restart resets the heartbeat clock to the pod start time.
 
+After provisioning or rotating the webhook, check `drift_receiver_discord_configured` in Prometheus: `1` means a webhook with a valid Discord prefix is set, `0` means it is missing or malformed. It does not prove the webhook works; the "Alert path alive" message does. No alert watches this gauge, because an alert about a missing webhook would travel the same missing path.
+
 **Confirm.** The channel shows an "Alert path alive" message and `drift_receiver_discord_deliveries_total{status="204"}` increases.
 
 **Limit.** Both alerts travel the path they watch. A silent channel is the signal; there is no second channel yet.
