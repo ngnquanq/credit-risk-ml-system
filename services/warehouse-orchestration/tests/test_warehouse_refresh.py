@@ -212,3 +212,53 @@ def test_verify_payload_checks_both_hash_and_row_count():
         verify_payload(payload, {**entry, "sha256": "0" * 64})
     with pytest.raises(ValueError, match="row count"):
         verify_payload(payload, {**entry, "row_count": 2})
+
+
+class _LedgerClient:
+    """Records ClickHouse writes; the current publication is the last inserted event."""
+
+    def __init__(self):
+        self.event = None
+
+    def execute(self, sql, data=None, *, parameters=None):
+        if sql.startswith("INSERT INTO application_mart_control.publication_events"):
+            snapshot_id, _, manifest_key, sha, _ = data.decode().split("\t")
+            self.event = (snapshot_id, sha)
+            return ""
+        if "FROM application_mart_control.current_publication" in sql:
+            return "\t".join(self.event) + "\n" if self.event else ""
+        return ""
+
+
+class _FailingS3(FakeS3):
+    def __init__(self, objects, fail_on_put):
+        super().__init__(objects)
+        self.fail_on_put = fail_on_put
+        self.puts = 0
+
+    def put_object(self, Bucket, Key, Body, ContentType):
+        self.puts += 1
+        if self.puts == self.fail_on_put:
+            raise RuntimeError("injected S3 failure")
+        super().put_object(Bucket, Key, Body, ContentType)
+
+
+@pytest.mark.parametrize("fail_on_put", [1, 2])
+def test_a_failure_after_the_ledger_write_is_detected_and_repaired(monkeypatch, fail_on_put):
+    s3 = _FailingS3(snapshot_objects(training_rows=100), fail_on_put)
+    snapshot = load_snapshot(s3, "bucket", "snapshots")
+    client = _LedgerClient()
+    monkeypatch.setattr(warehouse_refresh.boto3, "client", lambda *a, **kw: s3)
+    monkeypatch.setattr(warehouse_refresh, "_push_publish_metric", lambda: None)
+    monkeypatch.setattr(warehouse_refresh, "ClickHouseHTTP", lambda: client)
+    with pytest.raises(RuntimeError, match="injected"):
+        warehouse_refresh.publish_candidate(snapshot, client)
+    assert client.event is not None  # the ledger write came first and stays the source of truth
+    assert warehouse_refresh.compare_publication_pointers(snapshot, client)["consistent"] is False
+    s3.fail_on_put = None
+    if fail_on_put == 1:
+        # history was never written, so the retry is a rerun of the whole publication with the same snapshot id
+        warehouse_refresh.publish_candidate(snapshot, client)
+    else:
+        warehouse_refresh.publish_snapshot_pointers(snapshot)
+    assert warehouse_refresh.compare_publication_pointers(snapshot, client)["consistent"] is True

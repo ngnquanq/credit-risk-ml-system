@@ -417,6 +417,27 @@ def publish_snapshot_pointers(snapshot: Snapshot) -> None:
     s3.put_object(Bucket=snapshot.bucket, Key=latest_key, Body=json.dumps(history, sort_keys=True).encode(), ContentType="application/json")
 
 
+def compare_publication_pointers(snapshot: Snapshot, client: ClickHouseHTTP) -> dict[str, Any]:
+    """Operator check: the ClickHouse ledger (source of truth) against the S3 latest pointer, by snapshot id and digest.
+
+    ``consistent`` is False when the pointer is missing or names another snapshot, which ``publish_snapshot_pointers`` repairs."""
+    row = client.execute(
+        "SELECT snapshot_id, manifest_sha256 FROM application_mart_control.current_publication FORMAT TabSeparated"
+    ).strip()
+    ledger_id, _, ledger_sha = row.partition("\t")
+    s3 = boto3.client("s3", endpoint_url=os.getenv("TRAINING_SNAPSHOT_S3_ENDPOINT"))
+    latest_key = f"{snapshot.prefix}/published/latest.json" if snapshot.prefix else "published/latest.json"
+    try:
+        pointer = json.loads(_read_s3(s3, snapshot.bucket, latest_key))
+    except Exception:  # a missing or unreadable pointer is a finding, not a crash
+        pointer = {}
+    return {
+        "clickhouse": {"snapshot_id": ledger_id, "manifest_sha256": ledger_sha},
+        "s3": {"snapshot_id": pointer.get("snapshot_id"), "manifest_sha256": pointer.get("manifest_sha256")},
+        "consistent": bool(ledger_id) and (ledger_id, ledger_sha) == (pointer.get("snapshot_id"), pointer.get("manifest_sha256")),
+    }
+
+
 def _push_publish_metric() -> None:
     endpoint = os.getenv("PUSHGATEWAY_URL")
     if not endpoint:
