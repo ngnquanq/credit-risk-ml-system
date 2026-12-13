@@ -97,9 +97,10 @@ def _push(url: str, text: str) -> None:
 
 def _report_object(prefix, window, version):
     """Use the existing version-hashed key so retries can also read earlier reports."""
-    end = window[1].astimezone(timezone.utc)
+    start, end = window[0].astimezone(timezone.utc), window[1].astimezone(timezone.utc)
     version_hash = hashlib.sha256(version.encode("utf-8")).hexdigest()[:24]
-    key = f"{prefix.strip('/')}/{version_hash}/{end:%Y%m%dT%H%M%SZ}.json".lstrip("/")
+    # Both bounds name the report: two runs that share an end but not a start are different windows.
+    key = f"{prefix.strip('/')}/{version_hash}/{start:%Y%m%dT%H%M%SZ}-{end:%Y%m%dT%H%M%SZ}.json".lstrip("/")
     import boto3
 
     session = boto3.session.Session(

@@ -299,7 +299,7 @@ build-promoter: ## Build the promoter image into the Minikube daemon (tags: git 
 
 .PHONY: check-production-policy
 check-production-policy: ## Validate the checked-in production policy with scoring's startup gate
-	PYTHONPATH=services $(PYTHON) -m scoring.policy
+	PYTHONPATH=services:libs $(PYTHON) -m scoring.policy
 
 .PHONY: build-scoring
 build-scoring: $(if $(filter prod,$(ENV)),check-production-policy) ## Build the scoring service image into the Minikube daemon

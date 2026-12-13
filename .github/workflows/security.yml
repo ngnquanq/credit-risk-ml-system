@@ -131,6 +131,9 @@ jobs:
           - name: scoring
             kind: python
             requirements: services/scoring/requirements.txt
+          - name: model-lifecycle-pipeline
+            kind: python
+            requirements: services/model-lifecycle/pipeline/requirements.txt
           - name: portals
             kind: portals
             requirements: ""
