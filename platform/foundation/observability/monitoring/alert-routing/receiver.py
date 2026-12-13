@@ -140,6 +140,10 @@ def render_metrics() -> str:
              "# TYPE drift_receiver_discord_deliveries_total counter"]
     for status, count in sorted(_deliveries.items()):
         lines.append(f'drift_receiver_discord_deliveries_total{{status="{status}"}} {count}')
+    configured = int(os.getenv("DISCORD_WEBHOOK_URL", "").startswith(DISCORD_PREFIXES))
+    lines += ["# HELP drift_receiver_discord_configured 1 when a Discord webhook URL with a valid prefix is set, else 0.",
+              "# TYPE drift_receiver_discord_configured gauge",
+              f"drift_receiver_discord_configured {configured}"]
     lines += ["# HELP drift_receiver_watchdog_last_seen_timestamp_seconds Last Watchdog heartbeat received (process start until the first one).",
               "# TYPE drift_receiver_watchdog_last_seen_timestamp_seconds gauge",
               f"drift_receiver_watchdog_last_seen_timestamp_seconds {_state['watchdog_seen']:.0f}"]

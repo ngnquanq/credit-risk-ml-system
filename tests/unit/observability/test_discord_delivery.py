@@ -235,3 +235,13 @@ def test_the_alert_path_is_watched_and_routed():
     assert "watchdog" in receiver.QUEUES and "watchdog" in {r["name"] for r in config["receivers"]}
     kustomization = (ROUTING.parent / "rules/kustomization.yaml").read_text()
     assert "alert-path.yaml" in kustomization
+
+
+def test_metrics_say_whether_a_discord_webhook_is_configured_and_never_show_it(monkeypatch):
+    monkeypatch.delenv("DISCORD_WEBHOOK_URL", raising=False)
+    assert "drift_receiver_discord_configured 0" in receiver.render_metrics()
+    monkeypatch.setenv("DISCORD_WEBHOOK_URL", "https://example.com/not-discord")
+    assert "drift_receiver_discord_configured 0" in receiver.render_metrics()
+    monkeypatch.setenv("DISCORD_WEBHOOK_URL", URL)
+    text = receiver.render_metrics()
+    assert "drift_receiver_discord_configured 1" in text and "secret-token" not in text
