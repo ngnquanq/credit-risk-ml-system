@@ -153,7 +153,7 @@ Builder SQL: `mart_application` ⋈ `mart_application_train` ⋈ `external_score
 
 | Rule | Fails when |
 |---|---|
-| No regression | Not implemented as code: no check compares against the Production AUC (see "Model quality criteria" below) |
+| No regression | Optional, off by default: when `max_auc_regression` (env `VALIDATION_MAX_AUC_REGRESSION`) is set, champion promotion refuses a `val_auc` more than that far below the serving champion's. The tolerance is the risk owner's choice; there is no value in the repository or in the sources reviewed. Not yet covered: paired confidence interval, shared frozen holdout |
 | Floor | Champion promotion only: `val_auc < min_auc` (default 0.70); registration has no AUC floor |
 | Catalog | any model feature missing from the catalog, or any protected feature used |
 | Fairness | `dir_gender < 0.80` → **does not fail**; registers with tag `fairness_review_required=true` |
@@ -232,4 +232,4 @@ Signal: the scoring health endpoint shows the new version; decision events carry
 | Champion promotion | `validation/gate.py`, run by the promoter | `val_auc >= min_auc` (default 0.70), calibration gap, model checks not `failed`, `validation.approved`, dual-key sign-off | Code |
 | Release | `docs/release/checklist.md` row 2.1 | Same as the champion gate, plus a manual paired comparison against Production on the same frozen holdout | Reviewer |
 
-Business outcome O3 says AUC never drops below the current production model. No code checks a relative drop: the earlier wording "Production minus 0.005, floor 0.72" was not implemented. The risk owner must decide the allowed regression (zero, or an explicit tolerance and floor). Until then the paired comparison in the release checklist is the control, and a candidate is not promoted on the absolute floor alone.
+Business outcome O3 says AUC never drops below the current production model. The gate can now bound a relative drop (`max_auc_regression`), but the setting is off until the risk owner chooses a value, so by default no code checks it: the earlier wording "Production minus 0.005, floor 0.72" was not implemented. The risk owner must decide the allowed regression (zero, or an explicit tolerance and floor). Until then the paired comparison in the release checklist is the control, and a candidate is not promoted on the absolute floor alone.

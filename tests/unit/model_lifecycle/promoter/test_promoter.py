@@ -857,3 +857,37 @@ def test_images_using_lineage_digest_copy_the_package(image, pythonpath):
     lines = (root / "services" / "model-lifecycle" / image / "Dockerfile").read_text().splitlines()
     assert f"COPY libs/lineage_digest {pythonpath}/lineage_digest" in lines
     assert any(line.startswith("ENV ") and f"PYTHONPATH={pythonpath}" in line.split() for line in lines)
+
+
+def test_the_serving_champions_auc_is_handed_to_the_gate_when_a_tolerance_is_configured(world):
+    seen = []
+
+    def spy(tags, metrics, thresholds):
+        seen.append(dict(metrics))
+        return True, []
+
+    world.source.champion = "1"
+    world.run()
+    world.settings = Settings(workdir=str(world.tmp / "work"), triton_device="cpu", cooldown_seconds=0,
+                              validation_thresholds={"max_auc_regression": 0.01})
+    world.new_reconciler()
+    world.reconciler.gate = spy
+    world.source.champion = "2"
+    world.run()
+    assert seen and seen[-1]["reference_val_auc"] is None  # FakeSource carries no val_auc, so the gate would refuse
+    assert "reference_val_auc" in seen[-1]
+
+
+def test_no_reference_is_read_when_no_tolerance_is_configured(world):
+    seen = []
+
+    def spy(tags, metrics, thresholds):
+        seen.append(dict(metrics))
+        return True, []
+
+    world.source.champion = "1"
+    world.run()
+    world.reconciler.gate = spy
+    world.source.champion = "2"
+    world.run()
+    assert seen and "reference_val_auc" not in seen[-1]

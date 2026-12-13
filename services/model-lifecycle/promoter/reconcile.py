@@ -109,7 +109,13 @@ class Reconciler:
         # 0. A new champion decides credit for people, so it must be validated and approved first. Nothing is stored
         #    or loaded for a version that fails. (A challenger is shadow-scored only and is not held to this.)
         if current is None or current.champion != champion.version:
-            ok, reasons = self.gate({**champion.tags, "registry.version": champion.version}, dict(champion.metrics), dict(self.s.validation_thresholds))
+            metrics = dict(champion.metrics)
+            if current is not None and self.s.validation_thresholds.get("max_auc_regression") is not None:
+                try:
+                    metrics["reference_val_auc"] = self.source.by_version(current.champion).metrics.get("val_auc")
+                except Exception as exc:  # a missing reference refuses inside the gate
+                    logger.warning("Cannot read val_auc of serving champion {}: {}", current.champion, exc)
+            ok, reasons = self.gate({**champion.tags, "registry.version": champion.version}, metrics, dict(self.s.validation_thresholds))
             if not ok:
                 return self._reject(
                 key, current, [champion.version], "validation_failed", "; ".join(reasons) or "refused", desired, reasons=reasons

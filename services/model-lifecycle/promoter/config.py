@@ -60,6 +60,7 @@ class Settings:
             "require_model_checks": "VALIDATION_REQUIRE_MODEL_CHECKS",
             "require_dual_key": "VALIDATION_REQUIRE_DUAL_KEY",
             "grandfathered_versions": "VALIDATION_GRANDFATHERED_VERSIONS",
+            "max_auc_regression": "VALIDATION_MAX_AUC_REGRESSION",
         }
         for key, env_name in direct_overrides.items():
             if env_name in os.environ:

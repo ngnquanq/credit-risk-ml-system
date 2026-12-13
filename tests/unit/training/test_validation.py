@@ -135,3 +135,27 @@ def test_gate_thresholds_are_configurable_and_nan_is_missing():
     assert env.min_auc == 0.9 and env.require_approval is False and env.max_calibration_gap == 0.02
     with pytest.raises(ValueError):
         gate.Thresholds.from_mapping({"nope": 1})
+
+
+def test_auc_regression_rule_is_off_by_default():
+    metrics = {**GOOD, "val_auc": 0.71, "reference_val_auc": 0.80}
+    assert gate.champion_ready(APPROVED, metrics) == (True, [])
+
+
+def test_auc_regression_rule_bounds_the_drop_against_the_serving_champion():
+    t = gate.Thresholds(max_auc_regression=0.005)
+    assert gate.champion_ready(APPROVED, {**GOOD, "val_auc": 0.7960, "reference_val_auc": 0.80}, t)[0]
+    ok, reasons = gate.champion_ready(APPROVED, {**GOOD, "val_auc": 0.7900, "reference_val_auc": 0.80}, t)
+    assert not ok and reasons[0].startswith("auc_regression_above_max")
+
+
+def test_auc_regression_rule_refuses_when_the_reference_is_missing():
+    ok, reasons = gate.champion_ready(APPROVED, GOOD, gate.Thresholds(max_auc_regression=0.005))
+    assert not ok and any("reference_val_auc" in r for r in reasons)
+
+
+def test_auc_regression_setting_is_validated_and_read_from_the_environment():
+    with pytest.raises(ValueError):
+        gate.Thresholds(max_auc_regression=1.5)
+    assert gate.Thresholds.from_env({"VALIDATION_MAX_AUC_REGRESSION": "0.01"}).max_auc_regression == 0.01
+    assert gate.Thresholds.from_env({}).max_auc_regression is None

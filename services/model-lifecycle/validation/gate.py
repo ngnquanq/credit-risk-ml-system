@@ -16,6 +16,9 @@ Rules (all must hold):
      refuses (a run trained before the checks existed has no evidence). The run's metrics carry ``val_checks_*`` and
      the artifact ``validation/model_checks.json`` lists every feature and slice.
 
+  5b. when ``max_auc_regression`` is set, ``val_auc`` >= the serving champion's ``val_auc`` minus that tolerance; the promoter
+     injects the champion's value as ``reference_val_auc`` and a missing value refuses. Off by default: the tolerance is the
+     risk owner's choice (docs/03-handoff/E6-fair-governed-model.md, "Model quality criteria").
   6. dual key (ADR-0026, SR 11-7): the model version tags ``signoff.development`` (model owner) and
      ``signoff.model_validation`` (independent validation) are both ``approved``, each has a signer in
      ``signoff.<stage>.by``, the signers differ, and neither is the run's own author (run tags ``mlflow.user`` and
@@ -30,7 +33,7 @@ to produce the evidence a reviewer looks at).
 Thresholds are configuration and the defaults are a starting point. Siddiqi (Intelligent Credit Scoring) gives
 cut-offs for PSI but none for AUC or calibration gap, so 0.70 and 0.02 are this project's choices, to be set by
 model risk. Environment overrides: ``VALIDATION_MIN_AUC``, ``VALIDATION_MAX_CALIBRATION_GAP``,
-``VALIDATION_REQUIRE_APPROVAL`` (true/false).
+``VALIDATION_REQUIRE_APPROVAL`` (true/false), ``VALIDATION_MAX_AUC_REGRESSION`` (unset = rule off).
 """
 
 from __future__ import annotations
@@ -53,6 +56,7 @@ INDEPENDENT_HOLDOUT = "independent_outer_holdout"
 TUNING_EXPOSED = "tuning_exposed"
 AUTHOR_TAGS = ("run.mlflow.user", "run.trained_by")  # injected by the promoter from the run's tags
 REQUIRED_METRICS = ("val_auc", "val_mean_pred", "val_observed_rate")
+REFERENCE_AUC = "reference_val_auc"  # injected by the promoter: val_auc of the champion currently serving
 
 
 @dataclass(frozen=True)
@@ -64,6 +68,7 @@ class Thresholds:
     require_model_checks: bool = False
     require_dual_key: bool = True
     grandfathered_versions: tuple = ("1",)
+    max_auc_regression: Optional[float] = None  # off until model risk chooses a tolerance
 
     def __post_init__(self) -> None:
         for name, value in (("min_auc", self.min_auc), ("max_calibration_gap", self.max_calibration_gap)):
@@ -71,6 +76,10 @@ class Thresholds:
                 raise ValueError(f"{name} must be a finite number")
             if not 0 <= value <= 1:
                 raise ValueError(f"{name} must be between 0 and 1")
+        if self.max_auc_regression is not None:
+            value = self.max_auc_regression
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or not 0 <= value <= 1:
+                raise ValueError("max_auc_regression must be a finite number between 0 and 1, or unset")
         if not isinstance(self.require_approval, bool):
             raise ValueError("require_approval must be a boolean")
         if not isinstance(self.require_model_checks, bool):
@@ -87,7 +96,7 @@ class Thresholds:
     @classmethod
     def from_mapping(cls, values: Mapping[str, Any]) -> "Thresholds":
         known = {"min_auc", "max_calibration_gap", "require_approval", "approved_tag", "require_model_checks",
-                 "require_dual_key", "grandfathered_versions"}
+                 "require_dual_key", "grandfathered_versions", "max_auc_regression"}
         unknown = set(values) - known
         if unknown:
             raise ValueError(f"Unknown threshold keys: {sorted(unknown)}")
@@ -106,7 +115,9 @@ class Thresholds:
         if dual is not None and dual.strip().lower() not in ("true", "false"):
             raise ValueError("VALIDATION_REQUIRE_DUAL_KEY must be 'true' or 'false'")
         grand = environ.get("VALIDATION_GRANDFATHERED_VERSIONS")
+        regression = environ.get("VALIDATION_MAX_AUC_REGRESSION", "").strip()
         return cls(
+            max_auc_regression=float(regression) if regression else base.max_auc_regression,
             require_dual_key=base.require_dual_key if dual is None else dual.strip().lower() == "true",
             grandfathered_versions=base.grandfathered_versions if grand is None
             else tuple(v.strip() for v in grand.split(",") if v.strip()),
@@ -195,6 +206,14 @@ def champion_ready(
     auc, mean_pred, observed = values["val_auc"], values["val_mean_pred"], values["val_observed_rate"]
     if auc is not None and auc < t.min_auc:
         reasons.append(f"auc_below_min: val_auc {auc:.4f} < {t.min_auc:.4f}")
+    if t.max_auc_regression is not None and auc is not None:
+        reference = _number(metrics, REFERENCE_AUC)
+        if reference is None:
+            reasons.append(f"missing_metric: {REFERENCE_AUC} (the serving champion's val_auc is needed to bound the AUC regression)")
+        elif auc < reference - t.max_auc_regression:
+            reasons.append(
+                f"auc_regression_above_max: val_auc {auc:.4f} is more than {t.max_auc_regression:.4f} below the serving champion {reference:.4f}"
+            )
     if mean_pred is not None and observed is not None:
         gap = abs(mean_pred - observed)
         if gap > t.max_calibration_gap:

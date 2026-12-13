@@ -41,6 +41,7 @@ def test_direct_validation_environment_overrides_json_mapping(monkeypatch):
         "require_model_checks": False,
         "require_dual_key": True,
         "grandfathered_versions": ("1",),
+        "max_auc_regression": None,
     }
 
 
@@ -95,3 +96,8 @@ def test_entrypoint_rejects_invalid_thresholds_before_building_reconciler(monkey
 
     with pytest.raises(ValueError, match="VALIDATION_MIN_AUC"):
         promoter_main.main(["--once"])
+
+
+def test_auc_regression_tolerance_is_read_from_the_environment(monkeypatch):
+    monkeypatch.setenv("VALIDATION_MAX_AUC_REGRESSION", "0.01")
+    assert Settings.from_env().validation_thresholds["max_auc_regression"] == 0.01
