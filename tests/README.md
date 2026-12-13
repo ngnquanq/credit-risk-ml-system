@@ -23,6 +23,15 @@ PYTHONPATH=. pytest tests/test_load/test_prediction_monitor_parsing.py -q
 
 Install the locked test environment with `uv sync --locked --extra test`, then run `make check` for the lint and boundary checks. Load tests need a running stack with Triton scoring; see `tests/test_load/`. CI is defined in [.github/workflows/test.yml](../.github/workflows/test.yml).
 
+Two directories have similar names and different jobs:
+
+| Directory | Holds | Examples |
+|---|---|---|
+| `tests/unit/infrastructure/` | Adapters of the services: clients for the bureau, DWH and other backends, and dependency isolation of the service code | `test_bureau_client.py`, `test_dwh_client.py`, `test_dependency_isolation.py` |
+| `tests/unit/infra/` | The platform: rendered manifests, Make targets, deployment and bootstrap scripts, operations checks | `test_deployment_bootstrap.py`, `test_triton_overlays.py` |
+
+CI and `make check` select both. Renaming them by responsibility is a separate change that has to move imports and workflow paths together.
+
 The GitHub Actions workflow splits the suite into domain, schema, scoring, infrastructure, consumer, and integration coverage gates, plus a final full-suite job that runs every unit and integration test.
 
 ## Notes
