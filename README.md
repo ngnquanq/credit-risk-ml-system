@@ -148,6 +148,13 @@ Two AWS targets share one trunk of manifests and services. Identify a deployment
 | `eks-oss` (A)     | [`infra/terraform/targets/eks-oss`](infra/terraform/targets/eks-oss)         | [`platform/targets/eks-oss`](platform/targets/eks-oss)         | EKS runs the open-source components (PostgreSQL, Kafka, Redis, ClickHouse, Keycloak, Triton, Flink) |
 | `aws-managed` (B) | [`infra/terraform/targets/aws-managed`](infra/terraform/targets/aws-managed) | [`platform/targets/aws-managed`](platform/targets/aws-managed) | RDS, MSK and ElastiCache; ClickHouse, Keycloak and Triton on EKS                                    |
 
+Where each target stands, kept apart because "written" and "proven" are different claims:
+
+| Target | Configuration in the repository | Release approval | Evidence on the lab (AWS Emulator) | Verified on real AWS |
+| --- | --- | --- | --- | --- |
+| `eks-oss` | Terraform, Kustomize and render scripts for `test` and `prod` | None recorded: the credit policy is unsigned and the UAT overlay still has placeholder digests | [E2E run 2026-11-30](docs/03-handoff/eks-oss-emulator-e2e-2026-11-30.md) | No. Nothing applies to real AWS automatically |
+| `aws-managed` | Terraform, Kustomize and render scripts for `test` and `prod` | None recorded, same reasons | [Emulator compatibility](docs/03-handoff/aws-emulator-compatibility.md): some managed services are simulated, not proven | No |
+
 Shared Terraform modules are in [`infra/terraform/modules`](infra/terraform/modules). Make targets: `target-eks-oss-render`, `target-eks-oss-put-secrets`, `k8s-target-eks-oss`, `k8s-target-eks-oss-eso`, `target-aws-managed-plan`, `target-aws-managed-apply`, `target-aws-managed-render`, `target-aws-managed-put-secrets`, `k8s-target-aws-managed`.
 
 Production has two extra stages that are deliberately not part of `k8s-target-<target> ENV=prod`, because each needs something that exists only once the target is applied: `make k8s-keda-prod TARGET=<eks-oss|aws-managed> ENV=prod` (ScaledObjects with broker authentication; needs `make k8s-keda` and the Kafka client Secrets) and, for eks-oss only, `make k8s-ops-db-ha-prod ENV=prod` (CloudNativePG with S3 backups through the pod IRSA role; needs the rendered `irsa` component and `make k8s-cnpg-operator`). Each stops with a message when a prerequisite is missing.
