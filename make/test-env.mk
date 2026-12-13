@@ -4,6 +4,10 @@
 TEST_ENV_DIR := scripts/test-env
 TARGET ?= eks-oss
 
+.PHONY: check-shared-modules
+check-shared-modules: ## Check that vendored Python modules match their sources
+	$(PYTHON) scripts/sync_shared_modules.py --check
+
 .PHONY: test-env-up
 test-env-up: ## Test env up, idempotent, safe after a reboot (TARGET=eks-oss|aws-managed; aws-managed requires CONFIRM_KAFKA_SWITCH=1)
 	@ENV=$(ENV) MINIKUBE_PROFILE="$(MINIKUBE_PROFILE)" TARGET=$(TARGET) PYTHON="$(PYTHON)" bash $(TEST_ENV_DIR)/up.sh

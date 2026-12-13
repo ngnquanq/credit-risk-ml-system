@@ -68,3 +68,4 @@ check: ## Local gate: lint, tests, and contracts unchanged
 	OTEL_SDK_DISABLED=true $(PYTHON) -m pytest tests/unit tests/integration services/warehouse-orchestration/tests -q
 	$(MAKE) contracts
 	git diff --exit-code contracts/
+	$(MAKE) check-shared-modules
