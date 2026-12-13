@@ -11,6 +11,15 @@ Feast definitions and the stream materialiser. The materialiser reads the three 
 
 The materialiser commits Kafka offsets after each online write and readiness coordination. If a batch fails, the group resumes from its last committed offset. A new group with no committed offset starts at the earliest retained record.
 
+## Recovering the online store
+
+The lab Redis (`deploy/redis-deployment.yaml`) is disposable: no volume, so a pod restart empties it. The eks-oss overlay keeps a volume with append-only persistence; the aws-managed target uses a managed store. What an empty store means:
+
+- Applications already decided are not affected: the decision and its features are stored by the decision recorder.
+- Applications in flight lose the feature groups already written, so readiness waits and then publishes `hc.feature_timeout` instead of `hc.feature_ready`.
+
+To rebuild after the store is lost, the materialiser must read the topics again. Each source has its own consumer group, `feast-materializer-application`, `feast-materializer-external` and `feast-materializer-dwh`. With the materialiser scaled to zero, reset each group's offsets to the earliest retained record (`kafka-consumer-groups.sh --reset-offsets --to-earliest --execute --group <group> --topic <topic>`), scale it back up, and watch the lag reach zero. Only records still inside the topics' retention are replayed; features older than the retention cannot be rebuilt from Kafka and come back when the source publishes them again. Do not reset the groups while applications are being submitted unless you accept a burst of re-processed events.
+
 ## Where each artifact comes from
 
 | Artifact | Source today |
