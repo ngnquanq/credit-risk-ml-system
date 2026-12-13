@@ -106,7 +106,8 @@ export function submissionKey(realm: Realm, body: string): string {
   // Keyed with the portal's client secret: the body holds a citizen ID and a phone number, and a bare digest of a
   // low-entropy payload could be guessed offline from the stored key.
   // The document ids are random per upload, so a retry that re-uploads the same files must not change the key.
-  const { document_ids: _uploads, ...stable } = JSON.parse(body) as Record<string, unknown>;
+  const { document_ids: uploads, ...rest } = JSON.parse(body) as Record<string, unknown>;
+  const stable = { ...rest, document_slots: Object.keys((uploads as Record<string, string> | undefined) ?? {}).sort() };
   return createHmac("sha256", portal(realm).config.clientSecret).update(JSON.stringify(stable)).digest("hex");
 }
 

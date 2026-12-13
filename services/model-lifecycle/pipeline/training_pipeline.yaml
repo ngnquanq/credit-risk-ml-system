@@ -405,20 +405,21 @@ deploymentSpec:
           \ select_training_data\n    from serving_export import export_serving_artifacts\n\
           \    from pipeline_splits import validation_evidence_tags, verify_split_lineage\n\
           \    from registration_artifacts import registration_signature\n    from\
-          \ lineage_digest import stage_frame, stage_holdout\n    import sklearn\n    import\
-          \ xgboost\n\n    def bootstrap_evaluate(y_true, y_proba, n_bootstrap, ci_level,\
-          \ threshold):\n        \"\"\"Compute metrics with bootstrap confidence intervals.\n\
-          \n        Resamples the test set predictions with replacement ``n_bootstrap``\n\
-          \        times and computes AUC, accuracy, precision, and recall on each\n\
-          \        sample.  Returns point estimates and CI bounds for every metric.\n\
-          \        \"\"\"\n        rng = np.random.RandomState(42)\n        n = len(y_true)\n\
-          \        y_true = np.asarray(y_true)\n        y_proba = np.asarray(y_proba)\n\
-          \        y_pred = (y_proba >= threshold).astype(int)\n\n        aucs, accs,\
-          \ precisions, recalls = [], [], [], []\n\n        for _ in range(n_bootstrap):\n\
-          \            idx = rng.randint(0, n, size=n)\n            bt_true = y_true[idx]\n\
-          \            bt_proba = y_proba[idx]\n            bt_pred = y_pred[idx]\n\
-          \n            # Skip degenerate samples (single class)\n            if len(np.unique(bt_true))\
-          \ < 2:\n                continue\n\n            aucs.append(float(roc_auc_score(bt_true,\
+          \ lineage_digest import stage_frame, stage_holdout\n    import sklearn\n\
+          \    import xgboost\n\n    def bootstrap_evaluate(y_true, y_proba, n_bootstrap,\
+          \ ci_level, threshold):\n        \"\"\"Compute metrics with bootstrap confidence\
+          \ intervals.\n\n        Resamples the test set predictions with replacement\
+          \ ``n_bootstrap``\n        times and computes AUC, accuracy, precision,\
+          \ and recall on each\n        sample.  Returns point estimates and CI bounds\
+          \ for every metric.\n        \"\"\"\n        rng = np.random.RandomState(42)\n\
+          \        n = len(y_true)\n        y_true = np.asarray(y_true)\n        y_proba\
+          \ = np.asarray(y_proba)\n        y_pred = (y_proba >= threshold).astype(int)\n\
+          \n        aucs, accs, precisions, recalls = [], [], [], []\n\n        for\
+          \ _ in range(n_bootstrap):\n            idx = rng.randint(0, n, size=n)\n\
+          \            bt_true = y_true[idx]\n            bt_proba = y_proba[idx]\n\
+          \            bt_pred = y_pred[idx]\n\n            # Skip degenerate samples\
+          \ (single class)\n            if len(np.unique(bt_true)) < 2:\n        \
+          \        continue\n\n            aucs.append(float(roc_auc_score(bt_true,\
           \ bt_proba)))\n            accs.append(float((bt_pred == bt_true).mean()))\n\
           \            precisions.append(float(precision_score(bt_true, bt_pred, zero_division=0)))\n\
           \            recalls.append(float(recall_score(bt_true, bt_pred, zero_division=0)))\n\

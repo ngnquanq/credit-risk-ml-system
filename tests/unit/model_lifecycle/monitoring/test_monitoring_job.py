@@ -625,3 +625,13 @@ def test_replaying_a_version_missing_from_routing_needs_a_pinned_manifest_hash(t
     assert run("--manifest-sha256", sha256_bytes(manifest))["overall_status"] == "stable"
     with pytest.raises(Exception):
         run("--manifest-sha256", "1" * 64)
+
+
+def test_a_pinned_hash_cannot_override_the_digest_routing_pins(tmp_path):
+    routing = tmp_path / "routing.json"
+    routing.write_text(json.dumps({"champion": "7", "manifests": {"7": "a" * 64}}))
+    args = job.build_parser().parse_args([
+        "--events-file", "-", "--routing-file", str(routing), "--bundle-dir", str(tmp_path),
+        "--manifest-sha256", "b" * 64, "--report-out", str(tmp_path / "r.json"), "--prom-file", str(tmp_path / "m.prom")])
+    with pytest.raises(ValueError, match="differs from the digest routing pins"):
+        job.run(args, reader=inputs.InMemoryInputReader(live_inputs(10)), raw_events=iter(make_events(rng.beta(2, 20, 10))))

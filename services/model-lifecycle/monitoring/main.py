@@ -183,8 +183,11 @@ def run(args: argparse.Namespace, store=None, reader=None, raw_events=None, writ
     if report is None or publish_clickhouse:
         if store is None:
             store = bundles.DirBundleStore(args.bundle_dir) if args.bundle_dir else bundles.S3BundleStore(os.environ["SERVING_MINIO_URL"], args.bundle_bucket)
-        score_spec, feature_spec = bundles.load_bins(
-            store, version, getattr(args, "manifest_sha256", None) or routing.get("manifests", {}).get(version))
+        pinned = getattr(args, "manifest_sha256", None)
+        routed = routing.get("manifests", {}).get(version)
+        if pinned and routed and pinned != routed:
+            raise ValueError(f"--manifest-sha256 differs from the digest routing pins for version {version}")
+        score_spec, feature_spec = bundles.load_bins(store, version, routed or pinned)
     if report is None:
         source = None
         with ExitStack() as stack:

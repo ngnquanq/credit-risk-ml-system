@@ -60,8 +60,7 @@ contracts: ## Regenerate cross-language contracts (OpenAPI for the portals, reas
 
 .PHONY: check-portal-types
 check-portal-types: ## Fail when portals/packages/api/src/schema.d.ts differs from the OpenAPI contract (needs npx and the npm registry; CI runs it too)
-	npx --yes openapi-typescript@7.4.3 contracts/openapi/loan-api.json -o portals/packages/api/src/schema.d.ts
-	git diff --exit-code portals/packages/api/src/schema.d.ts
+	npx --yes openapi-typescript@7.4.3 contracts/openapi/loan-api.json 2>/dev/null | diff -u portals/packages/api/src/schema.d.ts -
 
 .PHONY: check-release-digests
 check-release-digests: ## Fail while the UAT overlay still carries placeholder (all-zero) image digests; run before applying it
