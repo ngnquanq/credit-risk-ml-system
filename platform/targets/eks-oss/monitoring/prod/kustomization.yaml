@@ -5,10 +5,15 @@ kind: Kustomization
 resources:
   - ../prod-base
 # Kafka: TLS + SCRAM as the user model-monitoring (read on the scoring topic only), CA from Secret kafka-ca-bundle.
-namespace: kserve
 components:
   - ../../components/kafka-client-security
   - ../../components/kserve-kafka-credentials
+transformers:
+  - |-
+    apiVersion: builtin
+    kind: NamespaceTransformer
+    metadata: {name: kserve, namespace: kserve}
+    unsetOnly: true
 patches:
   - target: {kind: CronJob, name: model-monitoring}
     patch: |-

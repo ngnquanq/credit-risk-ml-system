@@ -56,7 +56,7 @@ Manifests name our images without a tag (`image: flink-pyflink`). `platform/conf
 
 ## Secrets today
 
-All are created by `make` targets from environment variables (`.env`, not committed). Nothing secret is in a committed manifest.
+The local lab uses `make` targets to create Secrets from environment variables in the local `.env` file. The table also lists Secrets supplied by External Secrets Operator.
 
 | Secret | Namespace | Keys | Used by | Created by |
 |---|---|---|---|---|
@@ -72,6 +72,7 @@ All are created by `make` targets from environment variables (`.env`, not commit
 | `promoter-storage-writer` | model-serving | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | promoter, read and write on `triton-models` and `model-bundles` only | `k8s-model-buckets` |
 | `model-bundles-reader` | kserve | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | scoring and the monitoring job, read-only on `model-bundles` | `k8s-model-buckets` |
 | `monitoring-clickhouse-reader` | kserve | `CLICKHOUSE_USER`, `CLICKHOUSE_PASSWORD` | monitoring job, read-only on `application_mart` | `k8s-monitoring-clickhouse-user` |
+| `drift-discord` | monitoring | `url`, optional `mention` | drift alert receiver | External Secrets on `eks-oss` and `aws-managed`, `k8s-discord-webhook` in the local lab |
 | `ops-db-credentials` | data-services | `username`, `password` (basic-auth) | CloudNativePG bootstrap of the operational database | not created by `make`; External Secrets only |
 | `keycloak-admin`, `keycloak-db-credentials`, `keycloak-clients` | identity | admin password, DB password, client secrets | Keycloak | `k8s-identity-secrets` |
 | `portal-secrets` | portals | `staff-portal`, `applicant-portal` | the two portals | `k8s-portals` |
@@ -118,6 +119,8 @@ For this repository the smallest change is an operator that creates the Secrets 
 | `components/emulator-endpoint/` | Optional, test only. Sets `AWS_SECRETSMANAGER_ENDPOINT`, `AWS_STS_ENDPOINT` and `AWS_CA_BUNDLE` on the controller from ConfigMaps `eso-aws-endpoints` and `emulator-ca`. The store has no field for an endpoint or CA; the CA part is inferred from the SDK, not run. |
 
 The `make` targets that create Secrets stay for the local lab. In an environment that uses the operator, do not run them: both would own the same Secret. Secrets Manager entries are created outside the operator (Terraform, or the test loader). Items 1 and 2 above are done.
+
+On `eks-oss` and `aws-managed`, provision `crs/monitoring/drift-discord` separately in AWS Secrets Manager as a JSON object with `url` and an optional `mention`. On rotation, update that entry, confirm External Secrets Operator (ESO) has synced it, and restart `drift-receiver` so it reads the updated environment variables. Verify delivery with `AlertPathHeartbeat` and `drift_receiver_discord_deliveries_total{status="204"}`. [Alert delivery runbook](../runbooks/alert-delivery.md#rotate-the-discord-webhook)
 
 ## Transport security (Kafka, Redis, PostgreSQL)
 

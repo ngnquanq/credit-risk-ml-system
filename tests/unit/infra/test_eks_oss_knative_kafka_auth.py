@@ -189,9 +189,8 @@ def test_monitoring_job_reads_the_scoring_topic_over_tls_scram_as_its_own_user(p
         d["remoteRef"]["key"] == "crs/kserve/model-monitoring-kafka-credentials"
         for d in user
     )
-    assert {
-        d["metadata"]["namespace"] for d in docs if d["kind"] == "ExternalSecret"
-    } == {"kserve"}
+    for name in ("kafka-client-credentials", "kafka-ca-bundle"):
+        assert _one(docs, "ExternalSecret", name)["metadata"]["namespace"] == "kserve"
 
 
 def test_each_client_has_its_own_secrets_manager_entry():

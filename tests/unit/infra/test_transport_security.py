@@ -94,7 +94,7 @@ def _all_external_secrets():
 
 def test_optional_external_secrets_are_not_in_the_always_on_mappings():
     always = {d["spec"]["target"]["name"] for d in _docs("platform/foundation/external-secrets/secret-mappings/external-secrets.yaml")}
-    assert not always & {"kafka-client-credentials", "knative-kafka-auth", "feast-redis-auth", "feast-redis-server-auth", "audit-secrets"}
+    assert not always & {"kafka-client-credentials", "knative-kafka-auth", "feast-redis-auth", "feast-redis-server-auth", "audit-secrets", "drift-discord"}
 
 
 def test_external_secrets_cover_the_secrets_in_the_docs_table():
@@ -110,7 +110,7 @@ def test_external_secrets_cover_the_secrets_in_the_docs_table():
 def test_external_secrets_keep_the_keys_pods_read():
     by_name = {}
     for d in _all_external_secrets():
-        by_name.setdefault(d["spec"]["target"]["name"], set()).update(x["secretKey"] for x in d["spec"]["data"])
+        by_name.setdefault(d["spec"]["target"]["name"], set()).update(x["secretKey"] for x in d["spec"].get("data", []))
     assert by_name["api-secrets"] == {"OPS_DB_PASSWORD", "MINIO_ACCESS_KEY", "MINIO_SECRET_KEY", "APP_PII_KEKS", "APP_PII_HMAC_KEY",
                                       "API_DB_PASSWORD", "RECORDER_DB_PASSWORD"}
     assert by_name["audit-secrets"] == {"verifier-dsn", "writer-url", "reader-url"}

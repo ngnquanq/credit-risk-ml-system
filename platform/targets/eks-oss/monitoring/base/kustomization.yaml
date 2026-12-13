@@ -2,8 +2,15 @@
 # The base is the service's own deploy kustomization. test/ adds the AWS Emulator CA; prod/ adds the IRSA annotation and ECR images.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
-namespace: kserve
 resources:
   - ../../../../../services/model-lifecycle/monitoring/deploy
 components:
   - ../../rendered/shared-endpoints
+  - ../../../../foundation/external-secrets/components/drift-discord
+# Default the job's resources to kserve and preserve the receiver Secret's monitoring namespace.
+transformers:
+  - |-
+    apiVersion: builtin
+    kind: NamespaceTransformer
+    metadata: {name: kserve, namespace: kserve}
+    unsetOnly: true

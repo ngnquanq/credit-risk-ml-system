@@ -83,6 +83,14 @@ def test_every_overlay_builds_and_pins_every_image(rendered, env):
     assert _build(rendered, "stores-prod") if env == "prod" else True
 
 
+@pytest.mark.parametrize("env", ["test", "prod"])
+def test_monitoring_includes_discord_external_secret(rendered, env):
+    _render(rendered, env)
+    (secret,) = (d for d in _build(rendered, f"monitoring/{env}")
+                 if d["kind"] == "ExternalSecret" and d["metadata"]["name"] == "drift-discord")
+    assert secret["metadata"]["namespace"] == "monitoring"
+
+
 def test_eks_oss_keeps_every_object_store_key_at_in_cluster_minio(rendered):
     """Target eks-oss is self-managed: no namespace's shared-endpoints names the emulator or S3 for object storage."""
     for env in ("test", "prod"):

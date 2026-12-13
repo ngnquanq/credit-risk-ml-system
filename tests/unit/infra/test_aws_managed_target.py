@@ -109,6 +109,14 @@ def test_every_overlay_builds_and_pins_every_image(rendered, env):
 
 
 @kubectl
+@pytest.mark.parametrize("env", ["test", "prod"])
+def test_monitoring_includes_discord_external_secret(rendered, env):
+    _render(rendered, env)
+    (secret,) = _kind(_build(rendered, f"monitoring/{env}"), "ExternalSecret", "drift-discord")
+    assert secret["metadata"]["namespace"] == "monitoring"
+
+
+@kubectl
 def test_shared_endpoints_point_kafka_at_msk_and_prod_also_postgres_and_redis(rendered):
     _render(rendered, "test")
     maps = [d for d in _build(rendered, "shared-config/test") if d["kind"] == "ConfigMap" and d["metadata"]["name"] == "shared-endpoints"]
