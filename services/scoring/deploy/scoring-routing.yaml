@@ -2,7 +2,8 @@
 #
 # This object is created here WITHOUT data on purpose: `kubectl apply` only touches the fields a manifest names, so
 # re-deploying scoring never overwrites what the promoter wrote. With no `routing.json` file, scoring reads it as
-# {"champion": null}: every application goes to manual review (model_unavailable) until the promoter routes a model.
+# {"champion": null}: /readyz returns 503, so Knative has no ready revision. Events wait in the Sequence, are retried three
+# times and then go to hc.scoring.dlq (see docs/runbooks/scoring-down.md) until the promoter routes a model.
 # The promoter creates the key on its first promotion (see services/model-lifecycle/promoter/deploy/kserve-rbac).
 apiVersion: v1
 kind: ConfigMap
