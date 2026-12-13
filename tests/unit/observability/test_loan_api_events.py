@@ -6,6 +6,7 @@ import logging
 from pathlib import Path
 
 import pytest
+from fastapi.security import HTTPAuthorizationCredentials
 from fastapi import HTTPException
 from jsonschema import Draft202012Validator
 from loguru import logger
@@ -90,7 +91,7 @@ async def test_a_refused_token_logs_why_but_never_the_token(lines, monkeypatch):
 
     monkeypatch.setattr(security, "_verifier", lambda: Refusing())
     with pytest.raises(HTTPException):
-        await security.get_principal(f"Bearer {secret}")
+        await security.get_principal(HTTPAuthorizationCredentials(scheme="Bearer", credentials=secret))
     line = one(lines, "authn.token.invalid")
     assert line["reason_code"] == "untrusted_issuer"
     assert "SECRET" not in json.dumps(line)

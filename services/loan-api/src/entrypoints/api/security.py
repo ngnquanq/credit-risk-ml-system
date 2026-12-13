@@ -11,7 +11,8 @@ from typing import Callable, Iterable, Optional
 
 import re
 import jwt
-from fastapi import Header, HTTPException, status
+from fastapi import Depends, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from loguru import logger
 
 from authz import Principal
@@ -122,13 +123,17 @@ def _refused(reason: str) -> None:
     logger.warning("Request refused: no valid token", event="authn.token.invalid", status="FAILURE", reason_code=code)
 
 
-async def get_principal(authorization: Optional[str] = Header(default=None)) -> Principal:
+# auto_error=False keeps our own 401 body and WWW-Authenticate header; the scheme makes OpenAPI declare bearer authentication.
+_bearer = HTTPBearer(auto_error=False, description="Access token from the realm that issued the caller")
+
+
+async def get_principal(credentials: Optional[HTTPAuthorizationCredentials] = Depends(_bearer)) -> Principal:
     """FastAPI dependency for every /api/v1 route."""
-    if not authorization or not authorization.lower().startswith("bearer "):
+    if credentials is None or not credentials.credentials.strip():
         _refused("missing bearer token")
         raise _unauthorized("missing bearer token")
     try:
-        return _verifier().verify(authorization.split(" ", 1)[1].strip())
+        return _verifier().verify(credentials.credentials.strip())
     except InvalidToken as exc:
         _refused(str(exc))
         raise _unauthorized(f"invalid token: {exc}") from None
