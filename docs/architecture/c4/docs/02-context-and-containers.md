@@ -13,7 +13,7 @@
 | Platform engineer | `make k8s-*`, port-forwards, Kafka UI, Grafana, Kibana, load tests | |
 | Home Credit Default Risk dataset | CSVs mounted into Minikube and read by notebooks | Stands in for **both** the lender's internal history and the external credit bureau. The applicant's `sk_id_curr` must match a Kaggle `SK_ID_CURR` for any history or bureau feature to exist. |
 | Public container registries | Image pulls | `ngnquanq/credit-risk-api`, `-consumers`, `feast-repo:v19` are pushed by the author. `flink-pyflink`, `dbt-clickhouse` and the scoring images are built into Minikube's Docker daemon. |
-| GitHub | Source, CI, and a build-time dependency | The bento-builder Job clones the repo during every promotion, so a model rollout depends on GitHub being reachable. |
+| GitHub | Source, CI, and a build-time dependency | Source and CI only. A model rollout no longer clones the repository: the promoter publishes the model as data (ADR-0018). |
 
 ## 2.2 Containers (L2)
 
@@ -85,17 +85,16 @@ All three databases run in the same pod, `clickhouse-server-0`.
 
 The `StreamFeatureView` Kafka sources in `feature_views.py` are **metadata only**. Feast does not run its own ingestion here; the custom materialiser pushes rows with `write_to_online_store`. The declared offline `FileSource`s are never populated, and training does not use the Feast offline store.
 
-### Scoring (ns `kserve`, `knative-*`, `model-serving`)
+### Scoring (ns `knative-*`, `model-serving`)
 
 | Container | Technology | Notes |
 |---|---|---|
 | Feature-ready event source | Knative KafkaSource | 8 consumers on a 4-partition topic |
-| Scoring sequence | Knative Sequence + KafkaChannel (8 partitions) | one step, patched by the serving watcher |
+| Scoring sequence | Knative Sequence + KafkaChannel (8 partitions) | one step, the scoring service |
 | Scoring output sink / dead-letter sink | Knative KafkaSink | `hc.scoring`, `hc.scoring.dlq`, binary content mode |
-| Credit risk scoring service | BentoML wrapping FastAPI; InferenceService `credit-risk-vN` | RawDeployment, min 0 / max 4, 1.5–2 CPU |
-| Serving watcher | Python + Docker-in-Docker | builds images, manages InferenceServices |
-| In-cluster image registry | Docker registry :5000 | `credit-risk-scoring:vN` |
-| Serving object store | MinIO `serving-minio` | buckets `bentoml-bundles`, `feast-registry` |
+| Credit risk scoring service | FastAPI as a Knative Service, calling Triton | scales on the Knative autoscaler; reads the active model bundle by route |
+| Model server | Triton Inference Server (FIL backend) | model versions are data in the model store, not images |
+| Model store | MinIO (eks-oss) or S3 (aws-managed) | serving bundles and the Feast registry |
 
 ### Model lifecycle (ns `model-registry`, `training-data`, `kubeflow`, `ray`)
 
@@ -106,8 +105,7 @@ The `StreamFeatureView` Kafka sources in `feature_views.py` are **metadata only*
 | Training pipeline | Kubeflow Pipelines 2.14.3 | 4 components |
 | Distributed tuning cluster | KubeRay RayCluster, Ray 2.31 | 1 head + 2 workers |
 | MLflow + backend store + artifact store | MLflow, PostgreSQL, MinIO | registered model `credit_risk_model` |
-| Promotion watcher | Python poller, 10 s | creates the bento-builder Job |
-| Bento builder job | Python, BentoML, boto3 | one Job per promotion |
+| Promoter | Python reconciler (`services/model-lifecycle/promoter`) | publishes the bundle and the Triton model, then moves the route |
 
 ### Observability (namespaces `monitoring`, `logging`, `observability`)
 
