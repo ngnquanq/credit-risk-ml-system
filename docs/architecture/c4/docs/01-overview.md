@@ -71,7 +71,7 @@ Relationships point in the direction of **dependency** (who initiates). A consum
 | Model | XGBoost, 300 trees, depth 4, lr 0.05, 24 features (19 numeric, 5 categorical), threshold 0.3 | `services/model-lifecycle/training/train_register.py` |
 | Test AUC | ~0.77 | README |
 | Kafka | 1 broker, 8 platform topics × 4 partitions, RF 1 | `platform/data/k8s/message-broker/04-kafka-init.yaml` |
-| Latest load test | 29.4 insert RPS for 3 min; only 17.5% of events reached `hc.scoring` in the window; bottleneck is KafkaChannel → KServe delivery | `tests/test_load/RESULTS.md` |
+| Load test | Superseded: the 2026-11-21 run (29.4 insert RPS, KServe-era bottleneck) predates the Triton path. Current figures: [150/s run](../../../03-handoff/loadtest-2026-11-29-150.md) | `docs/03-handoff/loadtest-2026-11-29-150.md` |
 | Cluster | Minikube, 20 CPU, 24 GB RAM, 80 GB disk, 15 namespaces | `Makefile` (`k8s-up`) |
 | Tests | 179 passed, 1 skipped (unit + integration), after removing tests for deleted dead code | local run, 2026-11-21 |
 

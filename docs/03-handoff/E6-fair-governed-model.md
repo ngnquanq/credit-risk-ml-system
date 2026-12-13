@@ -187,11 +187,11 @@ Builder SQL: `mart_application` ⋈ `mart_application_train` ⋈ `external_score
 |---|---|---|
 | AC1 | Given the catalog when building X then no protected column is in X, and `CODE_GENDER` is in `audit` | `tests/unit/training/test_recipe.py` |
 | AC2 | Given predictions and groups with approval rates 0.6 vs 0.4 then `dir_gender = 0.667` | `test_fairness.py` |
-| AC3 | Given eval AUC 0.760 and prod 0.770 then the gate fails; given 0.766 then it passes | `test_gate.py` |
+| AC3 | Not implemented as code: no check compares a candidate with the Production AUC (see "Model quality criteria"); the paired comparison is a manual control | release checklist 2.1 |
 | AC4 | Given a feature list with `CODE_GENDER` then the gate fails with `protected_used` | `test_gate.py` |
 | AC5 | Given a synthetic 2,000-row dataset when CLI and KFP paths train with the same config and seed then the feature lists and metrics are equal | `test_recipe.py::test_entrypoints_equivalent` |
 | AC6 | Given a registered version then tags `git_commit`, `data_snapshot_id`, `feature_set_sha256` exist and `model_card.md` is an artifact | `test_recipe.py` with a local file-store MLflow |
-| AC7 | Given the real snapshot when retraining without gender then AUC ≥ 0.72 and the card shows by-gender metrics | manual run, numbers recorded in the PR |
+| AC7 | Given the real snapshot when retraining without gender then AUC is at or above the promotion floor (`min_auc`, default 0.70) and the card shows by-gender metrics | manual run, numbers recorded in the PR |
 
 ## 8. Test plan by layer
 

@@ -22,7 +22,7 @@ spec:
           annotations:
             runbook_url: https://github.com/ngnquanq/credit-risk-ml-system/blob/master/docs/runbooks/dlq-redrive.md
             summary: "Dead-letter topic {{ $labels.topic }} received records"
-            description: "The end offset of {{ $labels.topic }} grew in the last 15 minutes. Inspect with scripts/ops/replay_dlq.py and follow docs/runbooks/dlq-redrive.md."
+            description: "The end offset of {{ $labels.topic }} grew in the last 15 minutes. Follow docs/runbooks/dlq-redrive.md. scripts/ops/replay_dlq.py supports only the enrichment and decisions dead-letter topics; the scoring one is reconciled with the SQL in that runbook."
         - alert: FeatureReadinessTimeouts
           expr: sum(increase(kafka_topic_partition_current_offset{topic="feature-timeout-topic"}[15m])) > 0
           for: 0m

@@ -1,4 +1,4 @@
-# Runbooks (E15)
+# Runbooks
 
 One page per failure mode in [E15 §5](../03-handoff/E15-resilience-failover.md#5-data-contracts). Each lists how you notice, what the system already does on its own, what you do, and how you confirm recovery. The rule behind all of them: while something is broken, applications go to manual review, never to an automatic approval.
 
@@ -18,6 +18,7 @@ Looking for the routine checks instead of an alert? Use the [operations checklis
 | [Score PSI breach](score-psi-breach.md) | `CreditRiskScoreDrift`, `ModelMonitoringDrift` |
 | [Feature coverage drop](feature-coverage-drop.md) | `FeatureCoverageDrop`, `FeatureReadinessTimeouts` |
 | [Thin-file spike](thin-file-spike.md) | `ThinFileShareSpike` |
+| [Key compromise](../security/key-compromise-runbook.md) | A PII, signing or credential key is suspected leaked (security) |
 | [Override ceiling](override-ceiling.md) | `OverrideCeilingBreach` |
 | [Warehouse publish stale](warehouse-publish-stale.md) | `CreditWarehousePublishStale` |
 | [Monitoring stale](monitoring-stale.md) | `ModelMonitoringReportStale`, `KafkaExporterDown` |

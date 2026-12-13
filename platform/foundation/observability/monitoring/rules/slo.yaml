@@ -44,7 +44,7 @@ spec:
             runbook_url: https://github.com/ngnquanq/credit-risk-ml-system/blob/master/docs/runbooks/api-5xx-burn.md
             summary: "API availability burns the 28 day error budget at 6x or faster (6h and 30m windows)"
             description: "Error ratio is above 0.03 (6 times the 0.005 budget) over 6h and 30m. Policy: docs/runbooks/slo.md."
-    # Submit-to-decision latency (15 s): target 95% (proposed). Emitted by the decision recorder (PodMonitor decision-recorder): crs_submit_to_decision_seconds histogram.
+    # Recorded decision latency (15 s): target 95% (proposed). Emitted by the decision recorder (PodMonitor decision-recorder): crs_submit_to_decision_seconds histogram.
     - name: crs-slo-decision-latency-recording
       rules:
         - record: slo:decision_latency:error_ratio_rate5m
@@ -67,7 +67,7 @@ spec:
           labels: {severity: critical, owner: platform, tier: "1", slo: decision_latency}
           annotations:
             runbook_url: https://github.com/ngnquanq/credit-risk-ml-system/blob/master/docs/runbooks/decision-latency-burn.md
-            summary: "Submit-to-decision latency (15 s) burns the 28 day error budget at 14.4x or faster (1h and 5m windows)"
+            summary: "Recorded decision latency (15 s) burns the 28 day error budget at 14.4x or faster (1h and 5m windows)"
             description: "Error ratio is above 0.72 (14.4 times the 0.05 budget) over 1h and 5m. Policy: docs/runbooks/slo.md."
         - alert: SloDecisionLatencyBurnSlow
           expr: slo:decision_latency:error_ratio_rate6h > 0.3 and slo:decision_latency:error_ratio_rate30m > 0.3
@@ -75,7 +75,7 @@ spec:
           labels: {severity: warning, owner: platform, tier: "2", slo: decision_latency}
           annotations:
             runbook_url: https://github.com/ngnquanq/credit-risk-ml-system/blob/master/docs/runbooks/decision-latency-burn.md
-            summary: "Submit-to-decision latency (15 s) burns the 28 day error budget at 6x or faster (6h and 30m windows)"
+            summary: "Recorded decision latency (15 s) burns the 28 day error budget at 6x or faster (6h and 30m windows)"
             description: "Error ratio is above 0.3 (6 times the 0.05 budget) over 6h and 30m. Policy: docs/runbooks/slo.md."
     # Decision completeness: target 99% (proposed). Emitted today by services/scoring/metrics.py. Interim SLI: decided / (decided + unavailable); invalid requests are client errors and excluded.
     - name: crs-slo-decision-completeness-recording

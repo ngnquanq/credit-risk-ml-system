@@ -16,7 +16,7 @@ Filters: `--error-class`, `--sk-id`, `--start` (inclusive), `--end` (exclusive).
 
 **`hc.enrichment.dlq`.** Fix the cause (ClickHouse, bureau service), then `--dlq enrichment`. Records go back to the CDC topic only.
 
-**`hc.scoring.dlq`.** Usually nothing to do: each message already produced a `manual_review` row. A later score never overrides it (see below). Re-drive only for applications still `submitted` (none should be):
+**`hc.scoring.dlq`.** Usually nothing to do: each message already produced a `manual_review` row. A later score never overrides it (see below). `scripts/ops/replay_dlq.py` does not support this topic (`--dlq` takes `enrichment` or `decisions`). Find the applications still `submitted` (none should be) with this query and resubmit them through the normal intake path, not by replaying the topic:
 
 ```sql
 SELECT la.sk_id_curr FROM loan_applications la
