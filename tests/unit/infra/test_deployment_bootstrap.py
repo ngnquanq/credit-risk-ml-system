@@ -279,3 +279,13 @@ def test_local_initdb_states_which_migrations_it_applies():
     if applied != schema:
         assert "Reduced demo schema" in header
         assert f"001 to {applied[-1]:03d}" in header
+
+
+@pytest.mark.parametrize("path", [
+    "portals/apps/applicant-portal/app/apply/actions.ts",
+    "portals/apps/staff-portal/app/applications/new/page.tsx",
+])
+def test_both_application_forms_send_an_idempotency_key_derived_from_the_payload(path):
+    text = (ROOT / path).read_text()
+    assert 'headers: { "Idempotency-Key": submissionKey(payload)' in text.replace("\n", " ").replace("  ", " ") or "submissionKey(payload)" in text
+    assert "body: payload" in text

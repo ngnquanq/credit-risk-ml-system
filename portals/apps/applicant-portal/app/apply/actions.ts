@@ -11,6 +11,7 @@ import {
   readLoanDraft,
   requireSession,
   saveLoanDraft,
+  submissionKey,
 } from "@crs/auth/server";
 import type { UploadTicket } from "@crs/ui";
 import { redirect } from "next/navigation";
@@ -71,12 +72,14 @@ export async function submitApplication(form: FormData): Promise<void> {
     bureau_consent: form.get("bureau_consent") === "on",
   };
 
+  const payload = JSON.stringify(body);
   let created: { id: string };
   try {
     // Ownership (channel=self, applicant_sub) is set by the API from the token, never from this body.
     created = await api<{ id: string }>("customers", session, paths.applications, {
       method: "POST",
-      body: JSON.stringify(body),
+      body: payload,
+      headers: { "Idempotency-Key": submissionKey(payload) },
     });
   } catch (error) {
     const flash = !(error instanceof ApiError) ? "failed"

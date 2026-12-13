@@ -1,5 +1,5 @@
 import { DOCUMENT_SLOTS, paths, type ApplicationInput } from "@crs/api";
-import { ApiError, api, assertMutation, requireSession } from "@crs/auth/server";
+import { ApiError, api, assertMutation, requireSession, submissionKey } from "@crs/auth/server";
 import { Card, CsrfField, DocumentUpload, MoneyInput } from "@crs/ui";
 import { redirect } from "next/navigation";
 import { requestUpload } from "../../actions";
@@ -37,7 +37,10 @@ async function submit(form: FormData) {
   try {
     // channel=staff, created_by_sub and branch_id come from the officer's token (E11);
     // the customer key comes from the citizen ID, so returning customers keep their history.
-    created = await api<{ id: string }>("staff", session, paths.applications, { method: "POST", body: JSON.stringify(body) });
+    const payload = JSON.stringify(body);
+    created = await api<{ id: string }>("staff", session, paths.applications, {
+      method: "POST", body: payload, headers: { "Idempotency-Key": submissionKey(payload) },
+    });
   } catch (error) {
     if (error instanceof ApiError && error.status === 409) redirect("/applications/new/exists");
     throw error;

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Redis } from "ioredis";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -94,6 +95,15 @@ export class ApiError extends Error {
   constructor(public readonly status: number, public readonly body: unknown) {
     super(`API responded ${status}`);
   }
+}
+
+/**
+ * Idempotency-Key for a submission: a digest of the exact request body. A retry of the same payload sends the same
+ * key and gets the original application back; a material edit changes the body, so it gets a new key. The API scopes
+ * keys to the caller, so the body digest is enough.
+ */
+export function submissionKey(body: string): string {
+  return createHash("sha256").update(body).digest("hex");
 }
 
 /** Calls the Loan API with the user's access token (token relay). Never exposes the token to the browser. */
