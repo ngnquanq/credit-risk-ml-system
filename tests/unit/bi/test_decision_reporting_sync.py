@@ -150,7 +150,10 @@ def test_a_column_that_exists_without_a_grant_is_refused_not_synced_as_null():
         SYNC._select_list(pg.fake_cursor)
 
 
-def test_sync_columns_have_column_level_select_grants():
+def test_documented_column_grant_covers_every_sync_column():
+    """The reader role is chosen per environment, so no migration can name it; the grant lives in the data-warehouse
+    README. This test keeps that documented grant in step with SELECT_COLUMNS. It does not prove a database holds it:
+    the sync itself refuses to run when a column exists without the grant."""
     schema = ROOT / "services/loan-api/schema"
     grant_sources = [
         schema / "013_decision_reporting_reason_codes.sql",
