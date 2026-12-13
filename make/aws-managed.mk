@@ -58,6 +58,7 @@ apply-aws-managed-overlay:
 	@echo "-- services"
 	kubectl kustomize $(EKS_OSS)/triton/$(ENV) | kubectl apply -f -
 	$(if $(filter cpu,$(TRITON_DEVICE)),kubectl -n model-serving patch deploy triton --type=json -p '$(TRITON_CPU_PATCH)')
+	$(if $(filter test,$(ENV)),kubectl -n model-serving patch deploy triton --type=json -p '$(TRITON_LAB_PATCH)')
 	kubectl kustomize $(EKS_OSS)/promoter/$(ENV) | sed 's#<set-via-TRITON_DEVICE>#$(TRITON_DEVICE)#' | kubectl apply -f -
 	$(AWS_MANAGED_KUSTOMIZE) $(AWS_MANAGED)/scoring/$(ENV) | kubectl apply -f -
 	$(AWS_MANAGED_KUSTOMIZE) $(AWS_MANAGED)/monitoring/$(ENV) | kubectl apply -f -
