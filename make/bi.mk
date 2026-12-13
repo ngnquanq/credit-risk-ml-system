@@ -32,8 +32,16 @@ bi-identity-secret: ## Add the superset client secret (SUPERSET_CLIENT_SECRET) t
 	@test -n "$(SUPERSET_CLIENT_SECRET)" || (echo "SUPERSET_CLIENT_SECRET is required (see .env.example)" && exit 2)
 	@kubectl create secret generic keycloak-clients -n identity --from-literal=superset="$(SUPERSET_CLIENT_SECRET)" --dry-run=client -o yaml | kubectl patch secret keycloak-clients -n identity --type=merge --patch-file=/dev/stdin
 
+.PHONY: check-portal-images
+check-portal-images: ## Fail when crs-applicant-portal:dev or crs-staff-portal:dev is not in the Minikube image store (skipped without minikube)
+	@command -v minikube >/dev/null 2>&1 || { echo "minikube not found; skipping the portal image check"; exit 0; }; \
+	images="$$(minikube -p $(MINIKUBE_PROFILE) image ls 2>/dev/null)"; \
+	for image in crs-applicant-portal:dev crs-staff-portal:dev; do \
+	  echo "$$images" | grep -q "$$image" || { echo "Image $$image is not in Minikube profile $(MINIKUBE_PROFILE): build it from portals/Dockerfile and load it first" >&2; exit 2; }; \
+	done
+
 .PHONY: k8s-portals
-k8s-portals: ## Deploy both portals, the session Redis, ingresses and NetworkPolicies
+k8s-portals: check-portal-images ## Deploy both portals, the session Redis, ingresses and NetworkPolicies (needs both images in Minikube)
 	@test -n "$(STAFF_PORTAL_CLIENT_SECRET)" || (echo "STAFF_PORTAL_CLIENT_SECRET is required" && exit 2)
 	@test -n "$(APPLICANT_PORTAL_CLIENT_SECRET)" || (echo "APPLICANT_PORTAL_CLIENT_SECRET is required" && exit 2)
 	kubectl apply -k portals/deploy/
