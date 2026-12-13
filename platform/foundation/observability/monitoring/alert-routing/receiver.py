@@ -227,11 +227,17 @@ def deliver_discord(messages: list[dict]) -> bool:
     block the Airflow bridge; the webhook URL is a secret and is never logged. Returns False when any post failed, so the
     caller can answer 503 and let Alertmanager retry (the Airflow bridge is idempotent; the channel may see a repeat)."""
     url = os.getenv("DISCORD_WEBHOOK_URL", "")
-    if not url:
+    mode = os.getenv("DISCORD_ENABLED", "auto").strip().lower()
+    if mode == "false":
         return True
+    required = mode == "true"  # explicitly enabled: a missing or wrong webhook is a failure, not a silent skip
+    if not url:
+        if required:
+            print(json.dumps({"event": "discord_delivery_failed", "reason": "DISCORD_ENABLED=true but no webhook is configured"}), flush=True)
+        return not required
     if not url.startswith(DISCORD_PREFIXES):
         print(json.dumps({"event": "discord_delivery_skipped", "reason": "webhook url is not a Discord webhook"}), flush=True)
-        return True  # a retry cannot fix a wrong URL
+        return not required  # a retry cannot fix a wrong URL; only an explicit enable treats it as a failure
     delivered = True
     mention = os.getenv("DISCORD_MENTION", "")
     for message in messages:

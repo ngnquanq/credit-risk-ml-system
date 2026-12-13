@@ -29,6 +29,8 @@ spec:
             - name: DISCORD_WEBHOOK_URL
               valueFrom:
                 secretKeyRef: {name: drift-discord, key: url, optional: true}
+            - name: DISCORD_ENABLED
+              value: "auto"  # auto: skip when no webhook; true: a missing or wrong webhook fails the post; false: never post
             - name: DISCORD_MENTION
               valueFrom:
                 secretKeyRef: {name: drift-discord, key: mention, optional: true}

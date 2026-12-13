@@ -255,3 +255,23 @@ def test_runbook_links_follow_the_environment_base_url(monkeypatch):
     assert receiver.resolve_runbook(canonical) == "https://git.example.test/crs/blob/rel-1.4/docs/runbooks/alert-delivery.md"
     other = "https://wiki.example.test/page"
     assert receiver.resolve_runbook(other) == other  # only our own canonical links are rewritten
+
+
+def test_explicit_enable_without_a_webhook_is_a_failure(monkeypatch):
+    monkeypatch.delenv("DISCORD_WEBHOOK_URL", raising=False)
+    monkeypatch.setenv("DISCORD_ENABLED", "true")
+    assert receiver.deliver_discord([_message()]) is False
+
+
+def test_explicit_enable_with_a_wrong_url_is_a_failure(monkeypatch):
+    monkeypatch.setenv("DISCORD_WEBHOOK_URL", "http://example.invalid/hook")
+    monkeypatch.setenv("DISCORD_ENABLED", "true")
+    sent = _capture(monkeypatch)
+    assert receiver.deliver_discord([_message()]) is False and sent == []
+
+
+def test_explicit_disable_sends_nothing_and_succeeds(monkeypatch):
+    monkeypatch.setenv("DISCORD_WEBHOOK_URL", URL)
+    monkeypatch.setenv("DISCORD_ENABLED", "false")
+    sent = _capture(monkeypatch)
+    assert receiver.deliver_discord([_message()]) is True and sent == []
