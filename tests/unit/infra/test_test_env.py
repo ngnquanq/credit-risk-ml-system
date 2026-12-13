@@ -319,3 +319,42 @@ def test_flink_requires_both_named_running_jobs_for_the_active_broker():
     for job in jobs[:2]:
         job["name"] += "-aws-managed"
     assert missing_jobs(jobs, "aws-managed") == set()
+
+
+def _run_flink_jobs(monkeypatch, capsys, behaviour):
+    import flink_jobs
+
+    def fake_run(*args, **kwargs):
+        return behaviour()
+
+    monkeypatch.setattr(flink_jobs.subprocess, "run", fake_run)
+    monkeypatch.setattr("sys.argv", ["flink_jobs.py"])
+    code = flink_jobs.main()
+    return code, capsys.readouterr().out
+
+
+def test_flink_jobs_reports_an_unreachable_jobmanager_separately(monkeypatch, capsys):
+    import subprocess
+
+    def unreachable():
+        raise subprocess.CalledProcessError(1, "kubectl")
+
+    code, out = _run_flink_jobs(monkeypatch, capsys, unreachable)
+    assert code == 1
+    assert "unreachable" in out
+
+
+def test_flink_jobs_names_the_missing_job_and_accepts_both_running(monkeypatch, capsys):
+    import json
+    from types import SimpleNamespace
+
+    def reply(states):
+        return SimpleNamespace(stdout=json.dumps({"jobs": [
+            {"name": "cdc-application-etl", "state": states[0]},
+            {"name": "bureau-aggregation-etl", "state": states[1]},
+        ]}))
+
+    code, out = _run_flink_jobs(monkeypatch, capsys, lambda: reply(("RUNNING", "FAILED")))
+    assert code == 1 and "bureau-aggregation-etl" in out and "unreachable" not in out
+    code, out = _run_flink_jobs(monkeypatch, capsys, lambda: reply(("RUNNING", "RUNNING")))
+    assert code == 0

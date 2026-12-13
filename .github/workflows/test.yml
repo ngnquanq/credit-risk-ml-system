@@ -205,3 +205,19 @@ jobs:
         run: |
           uv run --no-sync python -m pytest tests/unit tests/integration services/warehouse-orchestration/tests \
             --tb=short -q
+
+  # ── Gate 8: the checked-in Kubeflow pipeline must match pipeline.py ──────
+  pipeline-compiled:
+    name: "Kubeflow pipeline is compiled"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+      - run: python -m pip install -r services/model-lifecycle/pipeline/requirements.txt
+      - name: Recompile and compare
+        run: |
+          PYTHONPATH=services/model-lifecycle/pipeline python services/model-lifecycle/pipeline/compile_pipeline.py
+          git diff --exit-code services/model-lifecycle/pipeline/training_pipeline.yaml

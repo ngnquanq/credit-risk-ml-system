@@ -1,0 +1,3 @@
+kfp==2.14.3
+kfp-kubernetes==2.14.4
+pyyaml>=6

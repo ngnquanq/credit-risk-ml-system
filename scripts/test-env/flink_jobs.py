@@ -24,6 +24,7 @@ def main():
     args = parser.parse_args()
     deadline = time.monotonic() + args.wait
     missing = set(JOB_NAMES)
+    unreachable = False
     while True:
         try:
             result = subprocess.run(
@@ -31,14 +32,19 @@ def main():
                  "from urllib.request import urlopen; print(urlopen('http://localhost:8081/jobs/overview', timeout=5).read().decode())"],
                 check=True, capture_output=True, text=True, timeout=15,
             )
+            unreachable = False
             missing = missing_jobs(json.loads(result.stdout)["jobs"], args.target)
             if not missing:
                 print("Both Flink jobs are RUNNING.")
                 return 0
         except (subprocess.SubprocessError, ValueError, KeyError):
+            unreachable = True
             missing = set(JOB_NAMES)
         if time.monotonic() >= deadline:
-            print(f"Flink jobs not verified RUNNING: {', '.join(sorted(missing))}")
+            if unreachable:
+                print("Flink JobManager is unreachable; the job state is unknown (check deploy/flink-jobmanager).")
+            else:
+                print(f"Flink jobs not verified RUNNING: {', '.join(sorted(missing))}")
             return 1
         time.sleep(min(5, max(0, deadline - time.monotonic())))
 
