@@ -93,6 +93,30 @@ async def test_underwriter_sees_the_explanation(api_client, act_as, apps):
     assert body["score"] == 0.31 and body["contributions"] == {"EXT_SOURCE_2": 0.84}
 
 
+async def test_explanation_names_the_committed_reviewer_not_a_refused_attempt(api_client, act_as, apps):
+    path = f"/api/v1/applications/{apps['S1']}/explanation"
+    act_as("aud-1", "staff", {"auditor"})
+    before = await api_client.get(path)
+    assert before.status_code == 200, before.text
+    assert before.json()["review"] is None
+    act_as("off-1", "staff", {"loan_officer"})
+    refused = await api_client.post(f"/api/v1/reviews/{apps['S1']}/decision", json={
+        "outcome": "rejected", "reason_code": "INCOME_UNVERIFIED", "reason": "A refused attempt must not show"})
+    assert refused.status_code == 403
+    act_as("aud-1", "staff", {"auditor"})
+    assert (await api_client.get(path)).json()["review"] is None
+    act_as("uw-1", "staff", {"underwriter"})
+    done = await api_client.post(f"/api/v1/reviews/{apps['S1']}/decision", json={
+        "outcome": "approved", "reason_code": "INCOME_VERIFIED", "reason": "Payslips confirm the income"})
+    assert done.status_code == 201
+    act_as("aud-1", "staff", {"auditor"})
+    final = await api_client.get(path)
+    assert final.status_code == 200, final.text
+    review = final.json()["review"]
+    assert review["reviewer"] == "uw-1" and review["outcome"] == "approved"
+    assert review["reason_code"] == "INCOME_VERIFIED" and review["event_id"].startswith("review:")
+
+
 async def test_underwriter_cannot_review_own_submission(api_client, act_as, apps):
     act_as("off-1", "staff", {"underwriter"})  # the same person who entered B1
     resp = await api_client.post(f"/api/v1/reviews/{apps['B1']}/decision", json={

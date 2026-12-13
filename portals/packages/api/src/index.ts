@@ -90,6 +90,18 @@ export interface ExplanationView {
   model: string | null;
   model_version: string | null;
   feature_set_sha256: string | null;
+  /** The committed human decision (from the status log), or null while none was recorded. */
+  review: ReviewDecisionView | null;
+}
+
+export interface ReviewDecisionView {
+  event_id: string;
+  outcome: ApplicationStatus;
+  decided_at: string;
+  reviewer: string;
+  reason_code: string | null;
+  reason: string | null;
+  from_status: string | null;
 }
 
 export interface ReviewItem {

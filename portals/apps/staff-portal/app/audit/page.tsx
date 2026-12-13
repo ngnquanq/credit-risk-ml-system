@@ -16,7 +16,6 @@ export default async function DecisionTrace({ searchParams }: { searchParams: Pr
   const automated = trace?.automated;
   const decision = trace?.decision;
   const review = trace?.review;
-  const reviewReason = review?.details.reason;
   const exportAvailable = trace && (decision || trace.events.length > 0);
 
   return (
@@ -53,8 +52,8 @@ export default async function DecisionTrace({ searchParams }: { searchParams: Pr
               <dl className={styles.facts}>
                 <dt>Status</dt><dd><strong>{label(decision.status)}</strong></dd>
                 <dt>Recorded</dt><dd>{decision.decided_at ? new Date(decision.decided_at).toLocaleString("en-GB") : "Pending"}</dd>
-                {review ? <><dt>Reviewer</dt><dd>{review.actor_sub}</dd>
-                  {typeof reviewReason === "string" ? <><dt>Reason</dt><dd>{reviewReason}</dd></> : null}
+                {review ? <><dt>Reviewer</dt><dd>{review.reviewer}</dd>
+                  {review.reason ? <><dt>Reason</dt><dd>{review.reason}</dd></> : null}
                 </> : null}
               </dl>
             ) : <p className="muted">No application status found.</p>}

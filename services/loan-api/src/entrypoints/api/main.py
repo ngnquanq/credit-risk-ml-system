@@ -597,12 +597,36 @@ async def get_explanation(
     if decided is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No automated decision recorded yet")
     meta = decided.event_metadata or {}
+    # The human decision comes from the committed status row (event id "review:..."), never from an audit attempt:
+    # an allowed attempt can still fail on the lease check or the commit.
+    reviewed = (
+        await db.execute(
+            select(DbApplicationStatusLog)
+            .where(DbApplicationStatusLog.sk_id_curr == row.sk_id_curr,
+                   DbApplicationStatusLog.event_id.like("review:%"))
+            .order_by(DbApplicationStatusLog.id.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    review = None
+    if reviewed is not None:
+        rmeta = reviewed.event_metadata or {}
+        review = {
+            "event_id": reviewed.event_id,
+            "outcome": reviewed.status,
+            "decided_at": reviewed.created_at,
+            "reviewer": rmeta.get("reviewer", reviewed.created_by),
+            "reason_code": rmeta.get("reason_code"),
+            "reason": rmeta.get("reason"),
+            "from_status": rmeta.get("from_status"),
+        }
     return {
         "application_id": resource.id,
         "status": decided.status,
         "decided_at": decided.created_at,
         **{k: meta.get(k) for k in ("band", "score", "bands", "reasons", "reason_codes", "contributions",
                                     "explanation", "model", "model_version", "feature_set_sha256")},
+        "review": review,
     }
 
 

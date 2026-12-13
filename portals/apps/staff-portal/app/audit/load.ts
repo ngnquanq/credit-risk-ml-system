@@ -19,20 +19,11 @@ export async function loadEvidence(id: string) {
     missingAsNull(api<ExplanationView>("staff", session, paths.explanation(id))),
     missingAsNull(api<DecisionView>("staff", session, paths.decision(id))),
   ]);
-  const decidedAt = decision?.decided_at;
-  const review = decidedAt && automated?.decided_at !== decidedAt
-    ? [...trace.events].reverse().find(event =>
-        event.action === "review_decision" &&
-        event.outcome === "allowed" &&
-        event.details.to_status === decision.status &&
-        Date.parse(event.occurred_at) <= Date.parse(decidedAt)
-      )
-    : undefined;
   return {
     applicationId: id,
     automated,
     decision,
-    review: review ?? null,
+    review: automated?.review ?? null,
     integrity: { verification: "unavailable", lastTraceEventId: trace.events.at(-1)?.id ?? null },
     events: trace.events,
   };
