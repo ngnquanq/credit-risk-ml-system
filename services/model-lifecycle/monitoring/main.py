@@ -243,8 +243,12 @@ def run(args: argparse.Namespace, store=None, reader=None, raw_events=None, writ
         Path(target).write_text(content, encoding="utf-8")
     sink_failures: list[str] = []
     published = None
-    if publish_clickhouse:
-        # Publishing is additive: a ClickHouse failure is logged and the JSON and Prometheus outputs stand.
+    if publish_clickhouse and writer is None and not os.getenv("CLICKHOUSE_WRITER_USER"):
+        # The writer Secret is optional in the CronJob: without it publication is off, not failed.
+        logger.warning("ClickHouse writer credentials are not set; skipping publication",
+                       event="model.monitoring_publish_skipped")
+    elif publish_clickhouse:
+        # A ClickHouse failure is logged, the JSON and Prometheus outputs stand, and the run exits non-zero.
         try:
             published = publish.publish(report, score_spec, writer or _clickhouse_writer())
         except Exception as exc:

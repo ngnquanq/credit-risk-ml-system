@@ -108,9 +108,9 @@ def read_routing(path: str) -> dict:
         routing = json.loads(Path(path).read_text(encoding="utf-8"))
     except FileNotFoundError:
         return {}  # The first installation may not have routed any model yet.
-    if not isinstance(routing, dict) or (routing and not routing.get("champion")):
+    if not isinstance(routing, dict) or (routing and "champion" not in routing):
         raise ValueError("invalid scoring routing document")
-    return routing
+    return routing if routing.get("champion") else {}  # {"champion": null} is the unrouted document
 
 
 class Context:

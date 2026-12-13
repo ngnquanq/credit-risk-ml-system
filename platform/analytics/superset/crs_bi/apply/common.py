@@ -64,6 +64,13 @@ def register_dataset(spec, databases):
             return None
         raise
     dataset.sql = spec.virtual_sql
+    # Columns that exist only in the virtual query are not in the reflected physical table; declare them.
+    from superset.connectors.sqla.models import TableColumn
+
+    present = {column.column_name for column in dataset.columns}
+    for col in spec.columns:
+        if col.name not in present:
+            dataset.columns.append(TableColumn(column_name=col.name, type=col.type, is_dttm=col.dttm))
     dttm = {c.name for c in spec.columns if c.dttm}
     for column in dataset.columns:
         column.is_dttm = column.column_name in dttm

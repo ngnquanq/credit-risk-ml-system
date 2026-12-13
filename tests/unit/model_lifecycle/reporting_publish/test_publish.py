@@ -249,3 +249,13 @@ def test_historical_kfp_evidence_is_flagged_and_excluded_from_policy_analysis(tm
     assert history["validation_evidence"] == "tuning_exposed"
     assert history["validated_by"] is None
     assert "tuning-exposed" in outcome["failed"]["strategy"]
+
+
+def test_read_routing_treats_a_null_champion_as_unrouted(tmp_path):
+    path = tmp_path / "routing.json"
+    path.write_text(json.dumps({"model": "credit_risk", "champion": None}))
+    assert job.read_routing(str(path)) == {}
+    path.write_text(json.dumps({"model": "credit_risk"}))
+    with pytest.raises(ValueError):
+        job.read_routing(str(path))
+    assert job.read_routing(str(tmp_path / "absent.json")) == {}

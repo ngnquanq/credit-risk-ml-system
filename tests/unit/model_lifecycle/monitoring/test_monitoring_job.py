@@ -669,3 +669,10 @@ def test_a_pinned_hash_cannot_override_the_digest_routing_pins(tmp_path):
         "--manifest-sha256", "b" * 64, "--report-out", str(tmp_path / "r.json"), "--prom-file", str(tmp_path / "m.prom")])
     with pytest.raises(ValueError, match="differs from the digest routing pins"):
         job.run(args, reader=inputs.InMemoryInputReader(live_inputs(10)), raw_events=iter(make_events(rng.beta(2, 20, 10))))
+
+
+def test_missing_clickhouse_writer_credentials_skip_publication_without_failing(durable_run, monkeypatch):
+    args, source, s3 = durable_run
+    monkeypatch.delenv("CLICKHOUSE_WRITER_USER", raising=False)
+    args.publish_clickhouse = True
+    assert job.run(args)["sink_failures"] == []

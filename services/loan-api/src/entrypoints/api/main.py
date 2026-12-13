@@ -92,8 +92,8 @@ async def lifespan(app: FastAPI):
         # Migrations own the schema: create_all would hide a missing table or index the check must report.
         await check_schema(True)
     else:
+        await check_schema(False)  # report drift first; init_db below only fills in what is absent
         await init_db()
-        await check_schema(False)
     await asyncio.to_thread(_document_store().ensure_bucket)
     yield
     logger.info("Shutting down Home Credit Loan API...")
