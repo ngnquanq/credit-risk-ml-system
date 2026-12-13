@@ -123,7 +123,7 @@ testpaths = [
 ]
 python_files = "test_*.py"
 asyncio_mode = "auto"
-pythonpath = ["services/loan-api/src", "services", "contracts", "libs", "services/model-lifecycle", "services/stream-features", "services/feature-store"]
+pythonpath = ["services/loan-api/src", "services", "contracts", "libs", "services/model-lifecycle", "services/stream-features", "services/feature-store", "services/warehouse-orchestration"]
 markers = [
     "unit: Unit tests (no I/O)",
     "integration: Integration tests (in-memory DB, httpx)",

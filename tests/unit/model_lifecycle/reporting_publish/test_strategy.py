@@ -119,5 +119,8 @@ def test_policy_part_needs_no_registry_and_writes_the_live_table():
 def test_strategy_without_a_holdout_fails_that_part_only():
     w = Writer()
     ns = job.build_parser().parse_args(["--parts", "policy,strategy", "--policy-file", str(POLICY)])
-    result = job.run(ns, writer=w, client=type("C", (), {"search_model_versions": lambda *a, **k: [], "get_model_version_by_alias": lambda *a, **k: (_ for _ in ()).throw(RuntimeError("none"))})())
+    from types import SimpleNamespace
+
+    client = SimpleNamespace(get_registered_model=lambda name: SimpleNamespace(aliases={}))
+    result = job.run(ns, writer=w, client=client)
     assert "policy" in result["written"] and "strategy" in result["failed"]

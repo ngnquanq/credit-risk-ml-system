@@ -63,15 +63,20 @@ def version_row(mv: Any, alias: str, run: Any, parity_gap: Optional[float], feat
     }
 
 
-def aliased_versions(client: Any, model_name: str) -> list[tuple[Any, str]]:
-    """Champion and challenger model versions; a version holding both is listed once, as champion."""
-    found: dict[str, tuple[Any, str]] = {}
+def alias_rows(model_name: str, assignments: Mapping[str, str], observed_at: datetime) -> list[dict]:
+    """Emit both keys so removing an alias clears its previous assignment."""
+    return [
+        {"model_name": model_name, "alias": alias, "model_version": assignments.get(alias),
+         "observed_at": observed_at.isoformat(sep=" ", timespec="microseconds")}
+        for alias in ALIASES
+    ]
+
+
+def aliased_versions(client: Any, model_name: str, assignments: Mapping[str, str]) -> list[tuple[Any, str]]:
+    """Fetch the versions pinned by the alias snapshot, preferring champion for a version holding both."""
+    found = {}
     for alias in ALIASES:
-        try:
-            mv = client.get_model_version_by_alias(model_name, alias)
-        except Exception as exc:  # an unset alias is normal
-            if "RESOURCE_DOES_NOT_EXIST" in str(exc) or "not found" in str(exc).lower():
-                continue
-            raise
-        found.setdefault(str(mv.version), (mv, alias))
+        version = assignments.get(alias)
+        if version is not None and version not in found:
+            found[version] = (client.get_model_version(model_name, version), alias)
     return list(found.values())

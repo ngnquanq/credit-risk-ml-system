@@ -1,9 +1,11 @@
 """`make k8s-up` reproduces the lab cluster; `make k8s-audit` and the API manifest wire the audit trail (E13)."""
 
+import os
 import re
 import subprocess
 from pathlib import Path
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -55,14 +57,59 @@ def test_verifier_cronjob_reads_the_same_secret():
 
 
 def test_audit_make_target_creates_database_roles_and_secret_without_printing_passwords():
-    out = _make_n("k8s-audit")
+    out = _make_n("k8s-audit", "-f", "make/audit.mk")
     assert "CREATE DATABASE audit" in out and "services/loan-api/schema/audit/*.sql" in out
     assert out.count("--from-literal=") == 3
     for key in ("writer-url", "reader-url", "verifier-dsn"):
         assert f"--from-literal={key}=" in out
-    assert "rollout restart deployment/api-service" in out
+    assert "rollout restart deployment/api-service deployment/decision-recorder" in out
+    for deployment in ("api-service", "decision-recorder"):
+        assert f"rollout status deployment/{deployment}" in out
     mk = (ROOT / "make/audit.mk").read_text()
     assert not re.search(r"echo[^\n]*\$\$[wrv]\b", mk)
+
+
+@pytest.mark.parametrize(("target", "source", "existing", "writes"), [
+    ("k8s-audit", "env", False, True),
+    ("k8s-audit", "env", True, False),
+    ("k8s-audit-rotate", "env", True, True),
+    ("k8s-audit", "eso", False, False),
+])
+def test_audit_provision_and_rotation_roll_both_services_after_credentials(tmp_path, target, source, existing, writes):
+    kubectl = tmp_path / "kubectl"
+    kubectl.write_text("""#!/bin/sh
+case "$1" in
+  get)
+    if [ "$AUDIT_TEST_EXISTING" = yes ]; then printf '%s\n' secret/audit-secrets; fi
+    ;;
+  exec)
+    payload=$(cat)
+    case "$payload" in *"ALTER ROLE audit_writer PASSWORD"*) echo passwords >> "$AUDIT_TEST_TRACE";; esac
+    ;;
+  create) printf '%s\n' fake-secret-manifest ;;
+  apply) cat >/dev/null; echo secret >> "$AUDIT_TEST_TRACE" ;;
+  rollout) echo "$*" >> "$AUDIT_TEST_TRACE" ;;
+  *) exit 99 ;;
+esac
+""")
+    openssl = tmp_path / "openssl"
+    openssl.write_text("#!/bin/sh\nprintf '%048d\\n' 123456\n")
+    for stub in (kubectl, openssl):
+        stub.chmod(0o755)
+    trace = tmp_path / "trace"
+    result = subprocess.run(
+        ["make", "-f", "make/audit.mk", target, f"AUDIT_SECRETS_SOURCE={source}"], cwd=ROOT,
+        env={**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}", "AUDIT_TEST_TRACE": str(trace),
+             "AUDIT_TEST_EXISTING": "yes" if existing else "no"},
+        text=True, capture_output=True, check=True,
+    )
+    assert "123456" not in result.stdout + result.stderr
+    expected = ["passwords", "secret"] if writes else []
+    assert trace.read_text().splitlines() == expected + [
+        "rollout restart deployment/api-service deployment/decision-recorder -n api-gateway",
+        "rollout status deployment/api-service -n api-gateway --timeout=300s",
+        "rollout status deployment/decision-recorder -n api-gateway --timeout=300s",
+    ]
 
 
 def test_every_audit_role_has_a_login_and_only_the_writer_can_insert():

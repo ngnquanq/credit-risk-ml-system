@@ -1,6 +1,10 @@
 """Integration test fixtures: in-memory SQLite, httpx ASGI client."""
 
 import pytest
+import shlex
+import shutil
+import subprocess
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 import sys
 import types
@@ -233,3 +237,52 @@ def valid_payload():
         "name_housing_type": "House / apartment",
         "bureau_consent": True,
     }
+
+
+@pytest.fixture(scope="session")
+def local_postgres(tmp_path_factory):
+    """Start an isolated PostgreSQL over a Unix socket when local binaries are available."""
+    pg_ctl = shutil.which("pg_ctl")
+    if pg_ctl is None and (pg_config := shutil.which("pg_config")):
+        bindir = subprocess.check_output([pg_config, "--bindir"], text=True).strip()
+        pg_ctl = shutil.which(str(Path(bindir) / "pg_ctl"))
+    if pg_ctl is None:
+        pytest.skip("local PostgreSQL server binaries are unavailable")
+    initdb = Path(pg_ctl).with_name("initdb")
+    if not initdb.is_file():
+        pytest.skip("local PostgreSQL initdb is unavailable")
+    pytest.importorskip("psycopg")
+    root = tmp_path_factory.getbasetemp() / "pg"
+    root.mkdir()
+    data = root / "data"
+    subprocess.run(
+        [initdb, "-D", data, "--username=test_admin", "--auth=trust", "--no-locale", "--encoding=UTF8"],
+        check=True, capture_output=True, text=True,
+    )
+    with (data / "pg_hba.conf").open("r+") as config:
+        rules = config.read()
+        config.seek(0)
+        config.write("local all audit_writer scram-sha-256\n" + rules)
+    subprocess.run(
+        [pg_ctl, "-D", data, "-l", root / "server.log", "-o", f"-h '' -k {shlex.quote(str(root))}", "-w", "start"],
+        check=True, capture_output=True, text=True,
+    )
+    try:
+        yield str(root)
+    finally:
+        subprocess.run([pg_ctl, "-D", data, "-m", "fast", "-w", "stop"], check=True, capture_output=True, text=True)
+
+
+@pytest.fixture
+def postgres_database(local_postgres):
+    """Connection options for a new database in the disposable server."""
+    from uuid import uuid4
+
+    import psycopg
+    from psycopg import sql
+
+    options = {"host": local_postgres, "port": 5432, "user": "test_admin", "password": "local-test"}
+    database = f"test_{uuid4().hex}"
+    with psycopg.connect(dbname="postgres", autocommit=True, **options) as admin:
+        admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(database)))
+    return {**options, "dbname": database}

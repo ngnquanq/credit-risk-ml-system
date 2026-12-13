@@ -302,7 +302,34 @@ def test_postgres_writer_reads_the_latest_disposition():
     log = []
     writer = PostgresStatusLogWriter(lambda: _Conn(Cur(log, False, False)))
     assert writer.latest_disposition("100002") == "approved"
-    assert "ORDER BY created_at DESC, id DESC LIMIT 1" in log[0][0] and log[0][1] == ("100002",)
+    assert "ORDER BY id DESC LIMIT 1" in log[0][0] and log[0][1] == ("100002",)
+
+
+@pytest.mark.parametrize("latest", ["manual_review", "approved"])
+def test_postgres_attachment_locks_and_rechecks_current_status_on_the_writing_connection(latest):
+    from decisions.status_log import PostgresStatusLogWriter, REVIEW_LOCK_NAMESPACE
+
+    class Cur(_Cursor):
+        def execute(self, sql, params=None):
+            super().execute(sql, params)
+            if sql == PostgresStatusLogWriter._AUTOMATED_STATUS:
+                self._row = ("manual_review",)
+            if sql == PostgresStatusLogWriter._LATEST_DISPOSITION:
+                self._row = (latest,)
+
+    log = []
+    writer = PostgresStatusLogWriter(lambda: _Conn(Cur(log, False, False)))
+    row = StatusRow("late-score", "100002", "manual_review", "decision-recorder", automated_decision=False)
+    result = writer.attach_in_review(row)
+    assert log[0] == ("SELECT pg_advisory_xact_lock(%s, hashtext(%s))", (REVIEW_LOCK_NAMESPACE, row.sk_id_curr))
+    queries = [sql for sql, _ in log]
+    assert queries[1:3] == [writer._AUTOMATED_STATUS, writer._LATEST_DISPOSITION]
+    if latest == "manual_review":
+        assert result is RecordResult.INSERTED
+        assert queries[3:] == [writer._SQL]
+    else:
+        assert result is RecordResult.ALREADY_DECIDED
+        assert not queries[3:]
 
 
 def test_decisions_total_counter_tracks_inserted_reasons_and_ignores_duplicates(writer):

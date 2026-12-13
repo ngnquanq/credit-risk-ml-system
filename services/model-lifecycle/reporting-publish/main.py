@@ -4,6 +4,7 @@ Publishes to ClickHouse ``model_monitoring`` (idempotent, ReplacingMergeTree):
   thresholds   from thresholds.yaml
   versions     champion and challenger from the MLflow registry (metrics, feature set, validation, parity gap)
   sign_offs    MLflow version tags ``signoff.<stage>``; a missing tag is published as ``open``
+               Current aliases are published after their sign-off rows.
   edges        development score deciles of each version's bundle (score_bins.json), read by mart_final_score_daily
   policy       the cutoff policy file (contracts/policy/credit_policy.yaml, baked into the image) as policy_versions
   strategy     strategy curve over candidate cutoffs and the policy recommendation anchors on the champion's holdout
@@ -16,6 +17,7 @@ Exit 0 when every requested part succeeded, 1 otherwise (parts that can run stil
 from __future__ import annotations
 
 import argparse
+from datetime import datetime, timezone
 import os
 from pathlib import Path
 import sys
@@ -104,7 +106,10 @@ class Context:
                  training_data: str = ""):
         self.client, self.model_name, self.work, self._factory = client, model_name, work, bundle_factory
         self.training_data = training_data
-        self.versions = registry.aliased_versions(client, model_name)
+        observed_at = datetime.now(timezone.utc)
+        assignments = client.get_registered_model(model_name).aliases
+        self.aliases = registry.alias_rows(model_name, assignments, observed_at)
+        self.versions = registry.aliased_versions(client, model_name, assignments)
         self._bundles: dict[str, holdout.Bundle | None] = {}
 
     def bundle(self, mv: Any) -> holdout.Bundle | None:
@@ -123,7 +128,10 @@ def build_rows(part: str, ctx: Context, thresholds_file: str, args: argparse.Nam
     if part == "strategy":
         return _strategy_rows(ctx, args)
     if part == "sign_offs":
-        return {"sign_offs": [r for mv, _ in ctx.versions for r in registry.sign_off_rows(str(mv.version), dict(mv.tags or {}))]}
+        return {
+            "sign_offs": [r for mv, _ in ctx.versions for r in registry.sign_off_rows(str(mv.version), dict(mv.tags or {}))],
+            "model_alias_assignments": ctx.aliases,
+        }
     if part == "versions":
         rows = []
         for mv, alias in ctx.versions:

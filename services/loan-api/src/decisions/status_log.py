@@ -30,6 +30,8 @@ class RecordResult(str, Enum):
 
 
 ALLOWED_STATUSES = frozenset({"approved", "rejected", "manual_review"})
+# PostgreSQL two-key advisory locks use a separate key space from one-key locks.
+REVIEW_LOCK_NAMESPACE = 17001
 
 
 @dataclass(frozen=True)
@@ -51,20 +53,13 @@ class StatusRow:
 class StatusLogWriter(Protocol):
     def insert_once(self, row: StatusRow) -> RecordResult: ...
 
-    def automated_status(self, sk_id_curr: str) -> str | None:
-        """Status of the application's automated decision, or None when it has none."""
-        ...
-
-    def latest_disposition(self, sk_id_curr: str) -> str | None:
-        """Latest approved / rejected / manual_review status of the application (a person's decision counts), or None."""
+    def attach_in_review(self, row: StatusRow) -> RecordResult:
+        """Insert an attachment only while the automated referral is still in review."""
         ...
 
     def seconds_since_submission(self, sk_id_curr: str) -> float | None:
         """Seconds from the application's submission to now (the SLO's submit-to-decision time), or None when unknown."""
         ...
-
-
-_DISPOSITIONS = frozenset({"approved", "rejected", "manual_review"})
 
 
 class InMemoryStatusLogWriter:
@@ -83,8 +78,13 @@ class InMemoryStatusLogWriter:
         return None
 
     def latest_disposition(self, sk_id_curr: str) -> str | None:
-        found = [r.status for r in self.rows if r.sk_id_curr == sk_id_curr and r.status in _DISPOSITIONS]
+        found = [r.status for r in self.rows if r.sk_id_curr == sk_id_curr]
         return found[-1] if found else None
+
+    def attach_in_review(self, row: StatusRow) -> RecordResult:
+        if self.automated_status(row.sk_id_curr) != "manual_review" or self.latest_disposition(row.sk_id_curr) != "manual_review":
+            return RecordResult.ALREADY_DECIDED
+        return self.insert_once(row)
 
     def seconds_since_submission(self, sk_id_curr: str) -> float | None:
         return None
@@ -115,7 +115,7 @@ class PostgresStatusLogWriter:
     _AUTOMATED_STATUS = "SELECT status FROM application_status_log WHERE sk_id_curr = %s AND automated_decision"
     _LATEST_DISPOSITION = (
         "SELECT status FROM application_status_log WHERE sk_id_curr = %s "
-        "AND status IN ('approved', 'rejected', 'manual_review') ORDER BY created_at DESC, id DESC LIMIT 1"
+        "ORDER BY id DESC LIMIT 1"  # same order as the API status and review queue
     )
 
     # created_at and now() are both read in the database's own clock and time zone.
@@ -169,9 +169,23 @@ class PostgresStatusLogWriter:
             conn.close()
 
     def insert_once(self, row: StatusRow) -> RecordResult:
+        return self._insert_once(row, require_review=False)
+
+    def attach_in_review(self, row: StatusRow) -> RecordResult:
+        return self._insert_once(row, require_review=True)
+
+    def _insert_once(self, row: StatusRow, *, require_review: bool) -> RecordResult:
         conn = self._connect()
         try:
             with conn.cursor() as cur:
+                if require_review:
+                    # The API takes the same lock before resolving the current status. Read in a separate
+                    # statement so READ COMMITTED sees decisions that committed while we waited for the lock.
+                    cur.execute("SELECT pg_advisory_xact_lock(%s, hashtext(%s))", (REVIEW_LOCK_NAMESPACE, row.sk_id_curr))
+                    for query in (self._AUTOMATED_STATUS, self._LATEST_DISPOSITION):
+                        cur.execute(query, (row.sk_id_curr,))
+                        if cur.fetchone() != ("manual_review",):
+                            return RecordResult.ALREADY_DECIDED
                 try:
                     cur.execute(
                         self._SQL,
