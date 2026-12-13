@@ -27,6 +27,21 @@ Sources for entry points and prerequisites are the [lab runbook](test-env-runboo
 | O7 Data protection | The repository contains staff and customer realm definitions, authorization tests and CI security scans. The lab E2E procedure checks KMS unwrap and masked citizen ID in the API response. [Realms](../../platform/foundation/identity/realms/), [authorization tests](../../tests/integration/api/test_access_control.py), [security gate](../security/ci-security-gate.md), [lab checks](test-env-runbook.md#e2e-checks) | Verify live signed-in access, staff MFA and deny cases for the candidate. Record security scan disposition and real-AWS allowed/denied service calls for IAM, KMS and S3. |
 | O8 Explainable and accountable | Recorder tests cover saved reason codes and fallback audit events. Audit suites cover hash-chain logic and the PostgreSQL implementation. [Recorder tests](../../tests/unit/decisions/test_recorder.py), [audit unit tests](../../tests/unit/audit/test_audit.py), [PostgreSQL audit tests](../../tests/integration/audit/test_postgres_audit.py) | Verify readable reasons for every non-approval path and actor and rationale for every override. Time an auditor's reconstruction and verify the hash chain within the five-minute acceptance exercise. |
 
+## Outcome traceability
+
+Each row links an outcome to its epic, the automated checks that exist in the repository and the evidence that must still be collected from a real run. A test path is not acceptance evidence for a deployment; the last column is. The owner is the role that signs the row in the [release checklist](../release/checklist.md).
+
+| Outcome | Epic | Automated checks | Manual or run evidence still needed | Owner |
+|---|---|---|---|---|
+| O1 Fast answer | E1, E3, E4, E12 | `tests/unit/scoring`, `tests/unit/decisions/test_submit_to_decision_metric.py` | Load run on the candidate target with first-decision p95 | Platform |
+| O2 Clear decision | E5 | `tests/unit/decisions`, `tests/integration/api` | One decision per application on the candidate, DLQ drained | Platform |
+| O3 Risk quality | E2, E6, E10 | `tests/unit/training`, `tests/unit/scoring/test_decision_policy.py`, `tests/unit/scoring/test_policy_file.py` | Signed credit policy and holdout evidence for the promoted version | Risk owner |
+| O4 Fair lending | E6 | `tests/unit/model_lifecycle/promoter` | Feature manifest inspection and approval-rate ratio review | Risk owner |
+| O5 Scale and survive | E8, E15 | `tests/unit/consumers`, `tests/unit/flink`, `tests/unit/infra` | Chaos and restore drills on the candidate target | Platform |
+| O6 Safe change | E7, E16 | `tests/unit/model_lifecycle`, `tests/unit/infra` | Release checklist filled with digests and rollback rehearsal | Release manager |
+| O7 Data protection | E9, E11 | `tests/unit/identity`, `tests/unit/authz`, `tests/integration/identity` | KMS unwrap and masked identifier check on the candidate, security scans green | Security |
+| O8 Accountable | E13, E14 | `tests/unit/audit`, `tests/integration/audit`, `tests/unit/decisions/test_applicant_reasons.py` | Audit chain verification on the candidate | Compliance |
+
 ## ADR implementation and verification
 
 Approval status follows each ADR. [ADR-0004](../adr/0004-kserve-and-bentoml-for-model-serving.md) is historical.
