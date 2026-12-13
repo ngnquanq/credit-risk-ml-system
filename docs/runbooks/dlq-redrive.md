@@ -46,4 +46,4 @@ WHERE s.id IS NULL AND la.created_at > '<incident start>';
 | `hc.scoring.dlq` | Reconcile with the SQL above, re-drive only applications still `submitted` | Any application has no status after the incident window |
 | `hc.decisions.dlq` | Re-drive to `source_topic` after the producer fix | A malformed payload persists |
 
-**Confirm.** Both DLQs drained or understood; every application from the incident window has a terminal status or sits in the review queue; the alert has resolved.
+**Confirm.** Records stay in a DLQ topic after a re-drive (the tool republishes, it does not delete), so an empty topic is never the criterion. Recovery means: every application from the incident window has a terminal status or sits in the review queue (the SQL above returns no rows), the DLQ end offset has not grown for the 15-minute observation window, and `DeadLetterTopicGrowing` has resolved. Records you left in place are listed in the incident ticket with their `source_topic`, `source_partition` and `source_offset`.
