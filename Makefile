@@ -42,7 +42,8 @@ EMULATOR_PREPARE = $(EKS_OSS)/scripts/emulator-prepare.sh
 validate_target_env = @case "$(ENV)" in test|prod) ;; *) echo "ENV must be test or prod" >&2; exit 2 ;; esac
 recursive_make = $(MAKE)
 run_target_k8s = @$(if $(filter test,$(ENV)),ENV=test MINIKUBE_PROFILE="$(MINIKUBE_PROFILE)" bash scripts/test-env/with-cluster.sh )$(recursive_make) $(1)
-EMULATOR_STATE_DIR ?= $(HOME)/crs-logs/p0/emulator-home/9297
+include scripts/test-env/lab-endpoint.env
+EMULATOR_STATE_DIR ?= $(HOME)/crs-logs/p0/emulator-home/$(LAB_EMULATOR_PORT)
 
 # Commands are defined by their owning area.
 COMMAND_FILES := Makefile $(sort $(wildcard make/*.mk))

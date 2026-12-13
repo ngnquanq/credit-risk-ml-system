@@ -37,6 +37,19 @@ def test_k8s_up_warns_that_a_version_change_resets_the_cluster():
     assert "resets the cluster" in _make_n("k8s-up")
 
 
+def test_k8s_core_establishes_monitor_crds_before_applying_workloads():
+    commands = _make_n("k8s-core").replace("\\\n", " ").splitlines()
+    apply = next(command for command in commands if command.startswith("kubectl apply --server-side")
+                 and "crd-servicemonitors.yaml" in command)
+    wait = next(command for command in commands if command.startswith("kubectl wait --for=condition=Established")
+                and "crd/servicemonitors.monitoring.coreos.com" in command)
+    assert "crd-podmonitors.yaml" in apply
+    assert "crd/podmonitors.monitoring.coreos.com" in wait
+    for workload in ("api", "decision-recorder"):
+        deploy = f"kubectl apply -k services/loan-api/deploy/{workload}/"
+        assert commands.index(apply) < commands.index(wait) < commands.index(deploy)
+
+
 def _api_env():
     deployment = next(d for d in yaml.safe_load_all((ROOT / "services/loan-api/deploy/api/05-api.yaml").read_text()) if d and d["kind"] == "Deployment")
     return {e["name"]: e for e in deployment["spec"]["template"]["spec"]["containers"][0]["env"]}

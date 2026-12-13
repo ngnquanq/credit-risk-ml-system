@@ -1,12 +1,15 @@
 """Test environment automation (P4): scripts parse, make targets exist with help, prod is refused, the e2e summary judges sample outputs."""
 
 import json
+import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPTS = ROOT / "scripts/test-env"
@@ -24,6 +27,50 @@ TRITON = json.dumps([{"name": "credit_risk", "version": "1", "state": "READY"}, 
 @pytest.mark.parametrize("script", sorted(p.name for p in SCRIPTS.glob("*.sh")))
 def test_scripts_parse(script):
     subprocess.run(["bash", "-n", str(SCRIPTS / script)], check=True)
+
+
+@pytest.mark.parametrize(("ip", "port"), [("192.168.42.8", 9200), ("10.23.45.67", 9300)])
+def test_helpers_read_lab_endpoint_defaults_offline(tmp_path, ip, port):
+    scripts = tmp_path / "scripts/test-env"
+    scripts.mkdir(parents=True)
+    shutil.copy(SCRIPTS / "lib.sh", scripts)
+    (scripts / "lab-endpoint.env").write_text(f"LAB_EMULATOR_IP={ip}\nLAB_EMULATOR_PORT={port}\n")
+    emulator = tmp_path / "infra/emulator"
+    emulator.mkdir(parents=True)
+    shutil.copy(ROOT / "infra/emulator/run.sh", emulator)
+    docker = tmp_path / "docker"
+    docker.write_text('#!/bin/sh\nif [ "$1" = inspect ]; then echo true; fi\n')
+    docker.chmod(0o755)
+    env = {"HOME": str(tmp_path), "PATH": f"{tmp_path}:{os.defpath}"}
+    url = f"https://{ip}:{port}"
+
+    status = subprocess.check_output(["bash", emulator / "run.sh", "status"], cwd=tmp_path, env=env, text=True)
+    assert status.strip() == f"running {url}"
+    config = subprocess.check_output(
+        ["bash", "-c", '. "$1"; emulator_env; printf "%s\\n" "$AWS_ENDPOINT_URL" "$AWS_CA_BUNDLE"',
+         "bash", scripts / "lib.sh"], cwd=tmp_path, env=env, text=True,
+    )
+    assert config.splitlines() == [url, f"{tmp_path}/crs-logs/p0/emulator-home/{port}/ca.pem"]
+
+
+def test_shell_namespace_loops_use_inventory():
+    inventory = ROOT / "platform/config/namespaces/kustomization.yaml"
+    namespaces = set(yaml.safe_load(inventory.read_text())["resources"])
+    paths = [*(ROOT / "scripts").rglob("*.sh"), *(ROOT / "make").rglob("*.mk")]
+    for path in paths:
+        source = path.read_text().replace("\\\n", " ")
+        for match in re.finditer(r"\bfor\s+(\w+)\s+in\s+([^;\n]+);\s*do\b", source):
+            variable, items = match.groups()
+            body = source[match.end():].partition("done")[0]
+            if variable in {"ns", "namespace", "namespaces"}:
+                used = set(items.split())
+            else:
+                expansion = re.search(rf"\$+\{{{variable}%%([/:])\*\}}", body)
+                if not expansion:
+                    continue
+                delimiter = expansion.group(1)
+                used = {item.split(delimiter, 1)[0] for item in items.split()}
+            assert used <= namespaces, f"{path.relative_to(ROOT)} uses unknown namespaces {sorted(used - namespaces)}"
 
 
 @pytest.mark.parametrize("target", TARGETS)
@@ -128,9 +175,6 @@ def test_summary_cli_exit_code(tmp_path):
 @pytest.fixture
 def stubbed_startup(tmp_path):
     """An isolated Make project using the real entry points and a fake lab toolchain."""
-    import os
-    import shutil
-
     work = tmp_path / "repo"
     (work / "scripts").mkdir(parents=True)
     shutil.copy(ROOT / "Makefile", work)

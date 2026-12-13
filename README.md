@@ -91,7 +91,7 @@ make local-ui-down                    # stop and wipe
 
 ### Lab cluster (Minikube)
 
-Use the [staged lab bootstrap](docs/03-handoff/test-env-runbook.md#cold-start-the-lab-base) on an empty Minikube profile. It starts the configured `mlops` profile, establishes the Prometheus `ServiceMonitor` and `PodMonitor` CRDs before `make k8s-core`, and gives each stage a readiness check. The Prometheus and Grafana workloads and ECK logging are optional. Supply deployment credentials through the environment.
+Use the [staged lab bootstrap](docs/03-handoff/test-env-runbook.md#cold-start-the-lab-base) on an empty Minikube profile. It starts the configured `mlops` profile and gives each stage a readiness check. `make k8s-core` establishes the Prometheus `ServiceMonitor` and `PodMonitor` CRDs before deploying the API and recorder. The Prometheus and Grafana workloads and ECK logging are optional. Supply deployment credentials through the environment.
 
 Build the serving images before the first scoring deploy, including before `k8s-knative-complete`, which already applies scoring. Run the following against the running lab profile. Set `TRITON_DEVICE=cpu` for both serving targets on a CPU-only profile.
 

@@ -245,23 +245,31 @@ def test_both_renderers_stamp_their_output_with_provenance(tmp_path):
     assert len(stamp["terraform_outputs_sha256"]) == 64
 
 
-def test_every_lab_emulator_address_in_config_matches_the_one_the_launcher_uses():
-    """The launcher default is the source: Terraform test values, egress policy and helper defaults must agree with it."""
-    ip = re.search(r'IP="\$\{EMULATOR_IP:-([0-9.]+)\}"', (ROOT / "infra/emulator/run.sh").read_text()).group(1)
-    port = "9297"
-    files = (
-        "infra/terraform/targets/aws-managed/test.tfvars",
-        "infra/terraform/targets/eks-oss/test.tfvars",
+def test_static_lab_emulator_addresses_match_the_shared_defaults():
+    defaults = dict(line.split("=", 1) for line in (ROOT / "scripts/test-env/lab-endpoint.env").read_text().splitlines())
+    ip, port = defaults["LAB_EMULATOR_IP"], defaults["LAB_EMULATOR_PORT"]
+    tfvars = [ROOT / f"infra/terraform/targets/{target}/test.tfvars" for target in ("eks-oss", "aws-managed")]
+    for path in tfvars:
+        assert re.findall(r'^emulator_endpoint\s*=\s*"([^"]+)"', path.read_text(), re.M) == [f"https://{ip}:{port}"]
+
+    egress = ROOT / "platform/targets/eks-oss/egress-test"
+    for path in egress.glob("*.yaml"):
+        for policy in yaml.safe_load_all(path.read_text()):
+            if policy["kind"] == "NetworkPolicy":
+                for rule in policy["spec"]["egress"]:
+                    assert {peer["ipBlock"]["cidr"] for peer in rule["to"]} == {f"{ip}/32"}
+                    assert {entry["port"] for entry in rule["ports"]} == {int(port)}
+
+    files = [ROOT / name for name in (
+        "Makefile", "make/eks-oss.mk", "infra/emulator/run.sh", "infra/emulator/probes/env.sh",
         "platform/targets/eks-oss/scripts/emulator-prepare.sh",
-        "infra/emulator/probes/env.sh",
-        "platform/targets/eks-oss/egress-test/networkpolicies.yaml",
-    )
-    for name in files:
-        text = (ROOT / name).read_text()
-        found = set(re.findall(r"192\.168\.\d+\.\d+", text))
-        assert found == {ip}, f"{name} uses {found}, the launcher uses {ip}"
-    for name in files[:3]:
-        assert f"{ip}:{port}" in (ROOT / name).read_text(), name
+    )] + tfvars + list((ROOT / "scripts/test-env").glob("*.sh"))
+    for path in files:
+        source = path.read_text()
+        assert set(re.findall(r"https://(\d+(?:\.\d+){3}:\d+)", source)) <= {f"{ip}:{port}"}, path
+        assert set(re.findall(r"emulator-home/(\d+)", source)) <= {port}, path
+    probes = (ROOT / "infra/emulator/probes/env.sh").read_text()
+    assert f"EMU_IP:-{ip}" in probes and f"https://$EMU_IP:{port}" in probes
 
 
 @pytest.mark.parametrize("target", ["k8s-keda-prod", "k8s-ops-db-ha-prod"])

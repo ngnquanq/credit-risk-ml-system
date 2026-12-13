@@ -162,6 +162,11 @@ k8s-core: k8s-preflight build-dbt ## Deploy Core Infrastructure (Postgres + API 
 	@echo "Waiting for clickhouse-server to be ready..."
 	kubectl rollout status statefulset/clickhouse-server -n data-services --timeout=$(ROLLOUT_SLOW)
 	@$(MAKE) k8s-shared-config
+	kubectl apply --server-side \
+		-f platform/foundation/observability/monitoring/kube-prometheus-stack/crds/crd-servicemonitors.yaml \
+		-f platform/foundation/observability/monitoring/kube-prometheus-stack/crds/crd-podmonitors.yaml
+	kubectl wait --for=condition=Established --timeout=120s \
+		crd/servicemonitors.monitoring.coreos.com crd/podmonitors.monitoring.coreos.com
 	@echo "Deploying API Gateway (Namespace: api-gateway)..."
 	kubectl apply -k services/loan-api/deploy/api/
 	kubectl apply -k services/loan-api/deploy/decision-recorder/

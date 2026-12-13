@@ -3,11 +3,13 @@
 # Usage: run.sh start|stop|status|ca
 set -euo pipefail
 
+. "$(dirname "${BASH_SOURCE[0]}")/../../scripts/test-env/lab-endpoint.env"
+
 NAME="${EMULATOR_NAME:-crs-aws-emulator}"
 IMAGE="${EMULATOR_IMAGE:-crs/aws-emulator:1.0.757}"
 NETWORK="${EMULATOR_NETWORK:-mlops}"
-IP="${EMULATOR_IP:-192.168.49.50}"
-PORT="${EMULATOR_PORT:-9297}"
+IP="${EMULATOR_IP:-$LAB_EMULATOR_IP}"
+PORT="${EMULATOR_PORT:-$LAB_EMULATOR_PORT}"
 RANGE_END="${EMULATOR_RANGE_END:-9330}"
 MEMORY="${EMULATOR_MEMORY:-3g}"
 STATE_DIR="${EMULATOR_STATE_DIR:-$HOME/crs-logs/p0/emulator-home}"

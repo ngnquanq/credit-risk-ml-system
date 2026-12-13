@@ -8,20 +8,16 @@ Use Docker, Minikube, kubectl, Helm and a Python interpreter. Start the profile 
 
 Run each stage only after the previous readiness checks pass.
 
-1. Start Minikube and prepare certificate and Prometheus APIs. The API base contains a ServiceMonitor and the recorder base contains a PodMonitor. Both CRDs must be established before `k8s-core`, even if the full monitoring stack is deferred.
+1. Start Minikube and prepare the certificate APIs.
 
    ```bash
    make k8s-up
    kubectl config use-context mlops
    kubectl wait --for=condition=Ready node --all --timeout=300s
    make k8s-certificates
-   crds=platform/foundation/observability/monitoring/kube-prometheus-stack/crds
-   kubectl apply -f "$crds/crd-servicemonitors.yaml" -f "$crds/crd-podmonitors.yaml"
-   kubectl wait --for=condition=Established --timeout=120s \
-     crd/servicemonitors.monitoring.coreos.com crd/podmonitors.monitoring.coreos.com
    ```
 
-2. Export the runtime credentials required by `k8s-core`. Build the API and consumer images, then install the database, PgBouncer, object store, Kafka, Debezium, ClickHouse, API and recorder. While `k8s-core` runs on a fresh profile, run `scripts/lab/hostpath_ownership.sh mlops` in another terminal after the relevant StatefulSet pods and PVC directories appear. Repeat for later PVCs if a non-root workload is blocked on volume ownership.
+2. Export the runtime credentials required by `k8s-core`. Build the API and consumer images, then install the database, PgBouncer, object store, Kafka, Debezium, ClickHouse, API and recorder. `k8s-core` applies the Prometheus ServiceMonitor and PodMonitor CRDs and waits for them to be established before applying the API and recorder. While `k8s-core` runs on a fresh profile, run `scripts/lab/hostpath_ownership.sh mlops` in another terminal after the relevant StatefulSet pods and PVC directories appear. Repeat for later PVCs if a non-root workload is blocked on volume ownership.
 
    ```bash
    make build-api build-consumers

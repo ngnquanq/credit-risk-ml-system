@@ -3,9 +3,10 @@
 # Nothing here prints a secret value.
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+. "$ROOT/scripts/test-env/lab-endpoint.env"
 MINIKUBE_PROFILE="${MINIKUBE_PROFILE:-mlops}"
-EMULATOR_STATE_DIR="${EMULATOR_STATE_DIR:-$HOME/crs-logs/p0/emulator-home/9297}"
-EMULATOR_URL="${EMULATOR_URL:-https://192.168.49.50:9297}"
+EMULATOR_STATE_DIR="${EMULATOR_STATE_DIR:-$HOME/crs-logs/p0/emulator-home/$LAB_EMULATOR_PORT}"
+EMULATOR_URL="${EMULATOR_URL:-https://$LAB_EMULATOR_IP:$LAB_EMULATOR_PORT}"
 
 export ROOT MINIKUBE_PROFILE EMULATOR_STATE_DIR EMULATOR_URL
 
