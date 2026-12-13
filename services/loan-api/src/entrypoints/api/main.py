@@ -27,6 +27,7 @@ from core.errors import RETRY_AFTER_SECONDS, is_data_rejected, is_dependency_una
 from core.log_setup import setup_logging
 from core.tracing import setup_tracing
 from decisions.reasons import applicant_reasons
+from decisions.status_log import REVIEW_LOCK_NAMESPACE
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -848,11 +849,15 @@ async def decide_review(
     row = await _application(db, application_id)
     if row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=NOT_FOUND)
+    if db.get_bind().dialect.name == "postgresql":
+        # Share the recorder's transaction lock and acquire it before the lease path locks the application row.
+        await db.execute(select(func.pg_advisory_xact_lock(REVIEW_LOCK_NAMESPACE, func.hashtext(row.sk_id_curr))))
     if settings.review_leases_enabled:
-        # Serialize claim/decision operations for this application and prevent two active decisions.
+        # Serialize lease claims and releases with this decision.
         row = (await db.execute(select(DbLoanApplication).where(
             DbLoanApplication.sk_id_curr == row.sk_id_curr
         ).with_for_update())).scalar_one()
+    # Authorization checks the latest status under the lock, even when leases are disabled.
     resource = await _resource(db, row)
     await require_action(principal, Action.REVIEW_DECISION, resource, audit, {
         "from_status": resource.status, "to_status": body.outcome,

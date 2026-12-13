@@ -38,7 +38,7 @@ for t in mart_status_history_daily mart_review_outcomes_daily mart_challenger_sw
   granted+=("application_mart.$t")
 done
 for t in model_stability_bins_daily model_monitoring_summary_daily model_feature_stability_daily model_dev_gains \
-         model_dev_summary model_versions reporting_thresholds sign_offs model_score_bin_edges \
+         model_dev_summary model_versions reporting_thresholds sign_offs model_alias_assignments model_score_bin_edges \
          policy_versions policy_strategy_curve policy_recommendation; do
   grants+="<query>GRANT SELECT ON model_monitoring.$t</query>"
   granted+=("model_monitoring.$t")

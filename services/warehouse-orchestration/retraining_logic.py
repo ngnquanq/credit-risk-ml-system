@@ -9,7 +9,9 @@ import json
 import math
 import re
 from datetime import datetime, timezone
-from typing import Any, Iterable, Mapping
+from typing import Any, Callable, Iterable, Mapping
+
+from snapshot_publication import immutable_manifest_key, publication_time
 
 MIN_EVENTS = 100
 PSI_THRESHOLD = 0.25
@@ -298,36 +300,27 @@ def verify_published_manifest(
     *,
     prefix: str,
     now: datetime | None = None,
+    verify_legacy: Callable[[str], bool] | None = None,
 ) -> tuple[dict, dict]:
     """Verify latest pointer integrity and require its exact immutable manifest path."""
     if pointer.get("schema_version") != 1:
         raise ValueError("unsupported warehouse publication pointer schema")
-    snapshot_id = pointer.get("snapshot_id")
-    if not isinstance(snapshot_id, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", snapshot_id):
-        raise ValueError("published pointer has an invalid snapshot_id")
-    root = f"{prefix.strip('/')}/" if prefix.strip("/") else ""
-    if pointer.get("manifest_key") != f"{root}{snapshot_id}/manifest.json":
-        raise ValueError("published pointer manifest key is outside its immutable snapshot path")
-    try:
-        published_at = datetime.fromisoformat(str(pointer["published_at_utc"]).replace("Z", "+00:00"))
-    except (KeyError, ValueError) as exc:
-        raise ValueError("published pointer timestamp is invalid") from exc
-    if published_at.tzinfo is None:
-        raise ValueError("published pointer timestamp must include a timezone")
-    current = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
-    age = (current - published_at.astimezone(timezone.utc)).total_seconds()
-    if age < 0 or age > MAX_PUBLISHED_SNAPSHOT_AGE_SECONDS:
-        raise ValueError("published labeled snapshot is stale or future-dated")
+    immutable_manifest_key(pointer, prefix)
     digest = pointer.get("manifest_sha256")
     if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
         raise ValueError("published pointer manifest SHA256 is invalid")
     if hashlib.sha256(manifest_body).hexdigest() != digest:
         raise ValueError("published manifest failed pointer SHA256 verification")
+    published_at = publication_time(pointer, verify_legacy=verify_legacy)
+    current = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    age = (current - published_at).total_seconds()
+    if age < 0 or age > MAX_PUBLISHED_SNAPSHOT_AGE_SECONDS:
+        raise ValueError("published labeled snapshot is stale or future-dated")
     try:
         manifest = json.loads(manifest_body)
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise ValueError("published manifest is not valid JSON") from exc
-    return validate_snapshot_manifest(manifest, expected_id=snapshot_id), manifest
+    return validate_snapshot_manifest(manifest, expected_id=pointer["snapshot_id"]), manifest
 
 
 def verify_labeled_csv(

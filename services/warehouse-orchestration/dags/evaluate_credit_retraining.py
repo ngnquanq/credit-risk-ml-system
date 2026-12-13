@@ -27,6 +27,8 @@ from retraining_logic import (
     verify_published_manifest,
     verify_labeled_csv,
 )
+from snapshot_publication import immutable_manifest_key
+from warehouse_refresh import matches_warehouse_publication
 
 
 def _required(name: str) -> str:
@@ -231,16 +233,15 @@ def evaluate_credit_retraining():
         pointer_key = f"{root}published/latest.json"
         pointer_body = client.get_object(Bucket=bucket, Key=pointer_key)["Body"].read()
         pointer = json.loads(pointer_body)
-        manifest_key = pointer.get("manifest_key")
-        snapshot_id = pointer.get("snapshot_id")
-        if (
-            not isinstance(snapshot_id, str)
-            or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", snapshot_id)
-            or manifest_key != f"{root}{snapshot_id}/manifest.json"
-        ):
-            raise AirflowFailException("published pointer references an invalid immutable manifest key")
+        try:
+            manifest_key = immutable_manifest_key(pointer, prefix)
+        except ValueError as exc:
+            raise AirflowFailException("published pointer references an invalid immutable manifest key") from exc
         manifest_body = client.get_object(Bucket=bucket, Key=manifest_key)["Body"].read()
-        snapshot, manifest = verify_published_manifest(pointer, manifest_body, prefix=prefix)
+        snapshot, manifest = verify_published_manifest(
+            pointer, manifest_body, prefix=prefix,
+            verify_legacy=lambda raw: matches_warehouse_publication(pointer, raw),
+        )
         table = manifest["tables"]["application_train"]
         object_key = table["key"]
         snapshot_root = f"{root}{snapshot['snapshot_id']}/"

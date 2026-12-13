@@ -1,8 +1,12 @@
 import hashlib
 import json
+from datetime import datetime, timedelta, timezone
+from unittest.mock import Mock
 
 import pytest
 
+import warehouse_refresh
+from retraining_logic import verify_labeled_csv, verify_published_manifest
 from warehouse_refresh import REQUIRED_TABLES, load_snapshot, verify_payload
 
 
@@ -17,6 +21,9 @@ class FakeS3:
             raise error
         return {"Body": FakeBody(self.objects[Key])}
 
+    def put_object(self, Bucket, Key, Body, ContentType):
+        self.objects[Key] = Body
+
 
 class FakeBody:
     def __init__(self, data):
@@ -26,19 +33,22 @@ class FakeBody:
         return self.data
 
 
-def snapshot_objects(snapshot_id="snap-001"):
+def snapshot_objects(snapshot_id="snap-001", training_rows=1):
     prefix = f"snapshots/{snapshot_id}/"
     table_entries = {}
     objects = {}
     for table in REQUIRED_TABLES:
-        csv_bytes = b"SK_ID_CURR,TARGET\n1,0\n" if table == "application_train" else b"SK_ID_CURR\n1\n"
+        csv_bytes = (
+            ("SK_ID_CURR,TARGET\n" + "".join(f"{i},{i % 2}\n" for i in range(training_rows))).encode()
+            if table == "application_train" else b"SK_ID_CURR\n1\n"
+        )
         key = f"{prefix}{table}.csv"
         objects[key] = csv_bytes
         table_entries[table] = {
             "key": key,
             "sha256": hashlib.sha256(csv_bytes).hexdigest(),
             "bytes": len(csv_bytes),
-            "row_count": 1,
+            "row_count": training_rows if table == "application_train" else 1,
             "format": "csv",
         }
     table_entries["application_train"]["checks"] = {
@@ -60,6 +70,78 @@ def snapshot_objects(snapshot_id="snap-001"):
         "manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(),
     }).encode()
     return objects
+
+
+def test_warehouse_publication_passes_the_retraining_gate(monkeypatch):
+    s3 = FakeS3(snapshot_objects(training_rows=100))
+    snapshot = load_snapshot(s3, "bucket", "snapshots")
+    monkeypatch.setattr(warehouse_refresh.boto3, "client", lambda *a, **kw: s3)
+    monkeypatch.setattr(warehouse_refresh, "_push_publish_metric", lambda: None)
+    client = Mock()
+    warehouse_refresh.publish_candidate(snapshot, client)
+
+    pointer = json.loads(s3.objects["snapshots/published/latest.json"])
+    ledger_time = client.execute.call_args.args[1].decode().split("\t")[-1]
+    assert pointer["published_at_utc"] == ledger_time.replace(" ", "T") + "+00:00"
+    assert s3.objects["snapshots/published/latest.json"] == s3.objects["snapshots/published/history/snap-001.json"]
+    checked, manifest = verify_published_manifest(pointer, s3.objects[snapshot.manifest_key], prefix="snapshots")
+    assert checked["snapshot_id"] == snapshot.snapshot_id
+    entry = manifest["tables"]["application_train"]
+    assert verify_labeled_csv(s3.objects[entry["key"]], entry, required_features=())["positive_rows"] == 50
+
+
+def test_legacy_publication_requires_matching_ledger_and_keeps_its_original_time(monkeypatch):
+    objects = snapshot_objects(training_rows=100)
+    s3 = FakeS3(objects)
+    snapshot = load_snapshot(s3, "bucket", "snapshots")
+    original_time = "2026-11-30 12:00:00.123"
+    legacy = {**json.loads(objects["snapshots/latest.json"]), "schema_version": 1, "published_at_utc": original_time}
+    history_key = "snapshots/published/history/snap-001.json"
+    objects[history_key] = json.dumps(legacy).encode()
+    ledger = Mock()
+    ledger.execute.return_value = ""
+    monkeypatch.setattr(warehouse_refresh, "ClickHouseHTTP", lambda: ledger)
+    monkeypatch.setattr(warehouse_refresh.boto3, "client", lambda *a, **kw: s3)
+    now = datetime(2026, 11, 30, 13, tzinfo=timezone.utc)
+
+    def verify(raw):
+        return warehouse_refresh.matches_warehouse_publication(legacy, raw)
+
+    with pytest.raises(ValueError, match="timezone"):
+        verify_published_manifest(legacy, objects[snapshot.manifest_key], prefix="snapshots", now=now)
+    with pytest.raises(ValueError, match="publication ledger"):
+        verify_published_manifest(legacy, objects[snapshot.manifest_key], prefix="snapshots", now=now, verify_legacy=verify)
+    assert ledger.execute.call_args.kwargs["parameters"] == {
+        "snapshot_id": snapshot.snapshot_id,
+        "manifest_key": snapshot.manifest_key,
+        "manifest_sha256": snapshot.manifest_sha256,
+        "published_at": original_time,
+    }
+    ledger.execute.return_value = "1\n"
+    verify_published_manifest(legacy, objects[snapshot.manifest_key], prefix="snapshots", now=now, verify_legacy=verify)
+    with pytest.raises(ValueError, match="stale"):
+        verify_published_manifest(
+            legacy, objects[snapshot.manifest_key], prefix="snapshots",
+            now=now + timedelta(days=15), verify_legacy=verify,
+        )
+    warehouse_refresh.publish_snapshot_pointers(snapshot)
+    repaired = json.loads(objects["snapshots/published/latest.json"])
+    assert repaired["published_at_utc"] == "2026-11-30T12:00:00.123000+00:00"
+    assert json.loads(objects[history_key]) == legacy
+    assert verify_published_manifest(repaired, objects[snapshot.manifest_key], prefix="snapshots", now=now)[0]
+
+
+def test_warehouse_and_retraining_reject_alternate_manifest_filename():
+    objects = snapshot_objects(training_rows=100)
+    pointer = json.loads(objects["snapshots/latest.json"])
+    manifest_body = objects[pointer["manifest_key"]]
+    pointer["manifest_key"] = "snapshots/snap-001/alternate.json"
+    objects[pointer["manifest_key"]] = manifest_body
+    objects["snapshots/latest.json"] = json.dumps(pointer).encode()
+    with pytest.raises(ValueError, match="named manifest.json"):
+        load_snapshot(FakeS3(objects), "bucket", "snapshots")
+    with pytest.raises(ValueError, match="named manifest.json"):
+        verify_published_manifest({**pointer, "schema_version": 1}, manifest_body, prefix="snapshots")
 
 
 def test_load_snapshot_verifies_immutable_manifest_and_required_contract():

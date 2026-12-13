@@ -18,6 +18,7 @@ RUN /opt/dbt-venv/bin/pip install --no-cache-dir -r /tmp/warehouse-requirements-
     && /opt/dbt-venv/bin/dbt deps --project-dir /opt/ml_data_mart --profiles-dir /opt/ml_data_mart
 RUN /opt/kfp-venv/bin/pip install --no-cache-dir -r /tmp/warehouse-requirements-kfp.txt
 COPY --chown=airflow:0 services/warehouse-orchestration/warehouse_refresh.py /opt/airflow/dags/warehouse_refresh.py
+COPY --chown=airflow:0 services/warehouse-orchestration/snapshot_publication.py /opt/airflow/dags/snapshot_publication.py
 COPY --chown=airflow:0 services/warehouse-orchestration/dags/refresh_credit_warehouse.py /opt/airflow/dags/refresh_credit_warehouse.py
 COPY --chown=airflow:0 services/warehouse-orchestration/dags/status_history_bi.py /opt/airflow/dags/status_history_bi.py
 COPY --chown=airflow:0 services/warehouse-orchestration/retraining_logic.py /opt/airflow/dags/retraining_logic.py

@@ -22,6 +22,7 @@ from urllib.parse import urlparse
 
 import boto3
 import requests
+from snapshot_publication import immutable_manifest_key, publication_time
 
 
 REQUIRED_TABLES = {
@@ -34,7 +35,6 @@ REQUIRED_TABLES = {
     "installments_payments": "installments_payments.csv",
     "credit_card_balance": "credit_card_balance.csv",
 }
-SNAPSHOT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$")
 IDENTIFIER_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
@@ -85,13 +85,9 @@ def load_snapshot(s3: Any, bucket: str, prefix: str) -> Snapshot:
     prefix = prefix.strip("/")
     pointer_key = f"{prefix}/latest.json" if prefix else "latest.json"
     pointer = json.loads(_read_s3(s3, bucket, pointer_key))
-    snapshot_id = str(pointer.get("snapshot_id", ""))
-    if not SNAPSHOT_ID_RE.fullmatch(snapshot_id):
-        raise ValueError("latest.json contains an invalid snapshot_id")
+    manifest_key = immutable_manifest_key(pointer, prefix)
+    snapshot_id = pointer["snapshot_id"]
     expected_prefix = f"{prefix}/{snapshot_id}/" if prefix else f"{snapshot_id}/"
-    manifest_key = pointer.get("manifest_key")
-    if not isinstance(manifest_key, str) or not manifest_key.startswith(expected_prefix):
-        raise ValueError("manifest_key must be inside the immutable snapshot prefix")
     manifest_bytes = _read_s3(s3, bucket, manifest_key)
     digest = hashlib.sha256(manifest_bytes).hexdigest()
     if digest != pointer.get("manifest_sha256"):
@@ -233,13 +229,14 @@ class ClickHouseHTTP:
         self.auth = (os.environ["CLICKHOUSE_USER"], os.environ["CLICKHOUSE_PASSWORD"])
         self.timeout = int(os.getenv("CLICKHOUSE_TIMEOUT_SECONDS", "900"))
 
-    def execute(self, sql: str, data: Any = None) -> str:
+    def execute(self, sql: str, data: Any = None, *, parameters: dict[str, str] | None = None) -> str:
         response = requests.post(
             self.url,
             params={
                 "query": sql,
                 "input_format_csv_empty_as_default": "1",
                 "date_time_input_format": "best_effort",
+                **{f"param_{name}": value for name, value in (parameters or {}).items()},
             },
             data=data,
             auth=self.auth,
@@ -340,6 +337,7 @@ def build_candidate(snapshot: Snapshot) -> None:
 
 
 def publish_candidate(snapshot: Snapshot, client: ClickHouseHTTP) -> None:
+    immutable_manifest_key({"snapshot_id": snapshot.snapshot_id, "manifest_key": snapshot.manifest_key}, snapshot.prefix)
     candidate = snapshot.candidate_database
     # Existing application_mart tables are a stable serving surface and remain
     # untouched. New consumers resolve one published database through this
@@ -355,10 +353,11 @@ def publish_candidate(snapshot: Snapshot, client: ClickHouseHTTP) -> None:
         "SELECT snapshot_id, database_name, manifest_key, manifest_sha256, published_at_utc "
         "FROM application_mart_control.publication_events ORDER BY published_at_utc DESC LIMIT 1"
     )
-    published_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
-    values = "\t".join((snapshot.snapshot_id, candidate, snapshot.manifest_key, snapshot.manifest_sha256, published_at))
+    published_at = datetime.now(timezone.utc)
+    clickhouse_time = published_at.replace(tzinfo=None).isoformat(sep=" ", timespec="milliseconds")
+    values = "\t".join((snapshot.snapshot_id, candidate, snapshot.manifest_key, snapshot.manifest_sha256, clickhouse_time))
     client.execute("INSERT INTO application_mart_control.publication_events FORMAT TabSeparated", values.encode())
-    _publish_snapshot_pointer(snapshot, published_at)
+    _publish_snapshot_pointer(snapshot, published_at.isoformat(timespec="milliseconds"))
     try:
         _push_publish_metric()
     except requests.RequestException:
@@ -368,8 +367,9 @@ def publish_candidate(snapshot: Snapshot, client: ClickHouseHTTP) -> None:
 
 def _publish_snapshot_pointer(snapshot: Snapshot, published_at: str) -> None:
     s3 = boto3.client("s3", endpoint_url=os.getenv("TRAINING_SNAPSHOT_S3_ENDPOINT"))
-    history_key = f"{snapshot.prefix}/published/history/{snapshot.snapshot_id}.json"
-    latest_key = f"{snapshot.prefix}/published/latest.json"
+    root = f"{snapshot.prefix}/" if snapshot.prefix else ""
+    history_key = f"{root}published/history/{snapshot.snapshot_id}.json"
+    latest_key = f"{root}published/latest.json"
     pointer = {
         "schema_version": 1,
         "snapshot_id": snapshot.snapshot_id,
@@ -382,14 +382,38 @@ def _publish_snapshot_pointer(snapshot: Snapshot, published_at: str) -> None:
     s3.put_object(Bucket=snapshot.bucket, Key=latest_key, Body=body, ContentType="application/json")
 
 
+def matches_warehouse_publication(pointer: dict, timestamp: str) -> bool:
+    """Check a legacy pointer against the publisher's UTC ledger."""
+    return ClickHouseHTTP().execute(
+        "SELECT 1 FROM application_mart_control.publication_events "
+        "WHERE snapshot_id = {snapshot_id:String} AND manifest_key = {manifest_key:String} "
+        "AND manifest_sha256 = {manifest_sha256:String} "
+        "AND published_at_utc = toDateTime64({published_at:String}, 3, 'UTC') LIMIT 1 FORMAT TabSeparated",
+        parameters={
+            "snapshot_id": pointer["snapshot_id"],
+            "manifest_key": pointer["manifest_key"],
+            "manifest_sha256": pointer["manifest_sha256"],
+            "published_at": timestamp,
+        },
+    ).strip() == "1"
+
+
 def publish_snapshot_pointers(snapshot: Snapshot) -> None:
     """Repair the latest pointer after a prior run committed history but failed late."""
     key = f"{snapshot.prefix}/published/history/{snapshot.snapshot_id}.json" if snapshot.prefix else f"published/history/{snapshot.snapshot_id}.json"
-    history = json.loads(_read_s3(boto3.client("s3", endpoint_url=os.getenv("TRAINING_SNAPSHOT_S3_ENDPOINT")), snapshot.bucket, key))
+    s3 = boto3.client("s3", endpoint_url=os.getenv("TRAINING_SNAPSHOT_S3_ENDPOINT"))
+    history = json.loads(_read_s3(s3, snapshot.bucket, key))
     if history.get("manifest_sha256") != snapshot.manifest_sha256:
         raise ValueError("published history checksum does not match the selected manifest")
+    if (
+        history.get("schema_version") != 1
+        or history.get("snapshot_id") != snapshot.snapshot_id
+        or immutable_manifest_key(history, snapshot.prefix) != snapshot.manifest_key
+    ):
+        raise ValueError("published history does not match the selected snapshot")
+    timestamp = publication_time(history, verify_legacy=lambda raw: matches_warehouse_publication(history, raw))
+    history["published_at_utc"] = timestamp.isoformat()
     latest_key = f"{snapshot.prefix}/published/latest.json" if snapshot.prefix else "published/latest.json"
-    s3 = boto3.client("s3", endpoint_url=os.getenv("TRAINING_SNAPSHOT_S3_ENDPOINT"))
     s3.put_object(Bucket=snapshot.bucket, Key=latest_key, Body=json.dumps(history, sort_keys=True).encode(), ContentType="application/json")
 
 

@@ -24,8 +24,9 @@ CARDS = [
          metric("n", f"SUM(CASE WHEN {NAMED} THEN 1 ELSE 0 END)"),
          metric("d", f"SUM(CASE WHEN {LOGGED} THEN 1 ELSE 0 END)")]), 3, 22),
     C("kpi_signoffs", "Open sign-offs", "sign_offs", "handlebars", kpi(
-        "Open sign-offs", value_line("{{open}}", "stages of the champion not yet signed"),
-        [metric("open", "greatest(0, 4 - countIf(status = 'signed'))")]), 2, 22),
+        "Open sign-offs", value_line("{{open}}", "{{rejected}} rejected / {{approved}} approved"),
+        [metric("open", "countIf(status = 'open')"), metric("rejected", "countIf(status = 'rejected')"),
+         metric("approved", "countIf(status = 'approved')")]), 2, 22),
 
     C("kpi_evidence", "Decisions with full evidence", "mart_decision_reporting_daily", "handlebars", kpi(
         "Decisions with full evidence",
@@ -45,7 +46,7 @@ CARDS = [
         cond=[fill("agreed_by", "==", "proposed", "#FEF3E2")]), 6, 30),
     C("signoffs", "Sign-offs for the champion", "sign_offs", "table", table(
         [], [], raw_columns=["stage", "status", "signed_at"], order_by='["signed_at", true]',
-        cond=[fill("status", "!=", "signed", "#FEF3E2")]), 6, 30),
+        cond=[fill("status", "==", "open", "#FEF3E2"), fill("status", "==", "rejected", "#FDECEE")]), 6, 30),
     C("override_log", "Decisions against the model", "override_log", "table", table(
         [], [], raw_columns=["decided_at", "public_id", "kind", "recommendation", "final_disposition", "reason_code",
                              "decided_by_role"], order_by='["decided_at", false]', limit=50,

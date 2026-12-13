@@ -13,6 +13,13 @@ CH = "clickhouse"  # ClickHouse, user superset_bi (SELECT only)
 TEXT, INT, NUM, DATE, TS = "TEXT", "BIGINT", "NUMERIC", "DATE", "TIMESTAMP"
 
 
+def _current_versions(alias):
+    return (
+        "SELECT model_version FROM model_monitoring.model_alias_assignments FINAL "
+        f"WHERE model_name = 'credit_risk_model' AND alias = '{alias}' AND model_version IS NOT NULL"
+    )
+
+
 @dataclass(frozen=True)
 class Col:
     name: str
@@ -61,7 +68,14 @@ class Dataset:
         if self.key in {"model_stability_bins_daily", "model_feature_stability_daily"}:
             query += f" WHERE report_date = (SELECT max(report_date) FROM {source})"
         if self.key == "sign_offs":
-            query += " WHERE model_version IN (SELECT model_version FROM model_monitoring.model_versions FINAL WHERE alias = 'champion')"
+            query += f" WHERE model_version IN ({_current_versions('champion')})"
+        if self.key == "model_versions":
+            alias = (
+                f"CASE WHEN model_version IN ({_current_versions('champion')}) THEN 'champion' "
+                f"WHEN model_version IN ({_current_versions('challenger')}) THEN 'challenger' ELSE '' END AS alias"
+            )
+            columns = ", ".join(alias if name == "alias" else name for name in self.column_names)
+            query = f"SELECT {columns} FROM {source}"
         return query
 
     @property
