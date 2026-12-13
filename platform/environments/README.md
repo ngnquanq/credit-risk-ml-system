@@ -16,10 +16,12 @@ Status: written, not applied by any make target or script. The `resources` list 
 Build the applicant and staff images from the release candidate using the [portal build commands](../../README.md#lab-cluster-minikube), on a builder for the UAT node architecture. Set `PORTAL_PUSH_REGISTRY` to the host-accessible endpoint of the registry that UAT pulls from as `docker-registry.model-serving.svc:5000`. Set `RELEASE_TAG` to the candidate version and publish both images.
 
 ```bash
+set -e
 for app in applicant staff; do
   image="crs-${app}-portal"
   published="${PORTAL_PUSH_REGISTRY:?set the UAT registry}/$image:${RELEASE_TAG:?set the candidate version}"
-  docker tag "$image:dev" "$published" && docker push "$published" || break
+  docker tag "$image:dev" "$published"
+  docker push "$published"
 done
 ```
 

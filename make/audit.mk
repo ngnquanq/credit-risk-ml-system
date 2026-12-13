@@ -23,6 +23,7 @@ k8s-audit-rotate: ## Rotate provisioned lab audit credentials, then roll the API
 k8s-audit k8s-audit-rotate:
 	@test "$(AUDIT_SECRETS_SOURCE)" = env -o "$(AUDIT_SECRETS_SOURCE)" = eso || (echo "AUDIT_SECRETS_SOURCE must be env or eso" && exit 2)
 	@test "$@" != k8s-audit-rotate -o "$(AUDIT_SECRETS_SOURCE)" = env || (echo "Rotate ESO credentials at their source, then run k8s-audit after the Secret syncs" && exit 2)
+	@test "$@" != k8s-audit-rotate -o "$(AUDIT_SECRETS_SOURCE)" != env -o -n "$$(kubectl get secret audit-secrets -n api-gateway --ignore-not-found -o name)" || (echo "Provision audit credentials with k8s-audit before rotating them" && exit 2)
 	@echo "SELECT 'CREATE DATABASE audit' WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'audit') \\gexec" | $(AUDIT_PSQL) postgres
 	@set -e; for f in $(AUDIT_SCHEMA_DIR)/*.sql; do echo "applying $$f"; $(AUDIT_PSQL) audit < $$f; done
 	@set -e; \
