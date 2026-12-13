@@ -262,3 +262,18 @@ def test_a_failure_after_the_ledger_write_is_detected_and_repaired(monkeypatch, 
     else:
         warehouse_refresh.publish_snapshot_pointers(snapshot)
     assert warehouse_refresh.compare_publication_pointers(snapshot, client)["consistent"] is True
+
+
+def test_compare_command_reports_and_sets_the_exit_code(monkeypatch, capsys):
+    s3 = FakeS3(snapshot_objects(training_rows=100))
+    snapshot = load_snapshot(s3, "bucket", "snapshots")
+    client = _LedgerClient()
+    monkeypatch.setattr(warehouse_refresh.boto3, "client", lambda *a, **kw: s3)
+    monkeypatch.setattr(warehouse_refresh, "_push_publish_metric", lambda: None)
+    monkeypatch.setattr(warehouse_refresh, "resolve_latest_snapshot", lambda: snapshot)
+    monkeypatch.setattr(warehouse_refresh, "ClickHouseHTTP", lambda: client)
+    assert warehouse_refresh.main(["compare"]) == 1  # nothing published yet
+    warehouse_refresh.publish_candidate(snapshot, client)
+    assert warehouse_refresh.main(["compare"]) == 0
+    assert '"consistent": true' in capsys.readouterr().out
+    assert warehouse_refresh.main(["other"]) == 2

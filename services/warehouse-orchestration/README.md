@@ -123,3 +123,13 @@ The configured `PUSHGATEWAY_URL` enables the metric
 `crs_warehouse_last_publish_timestamp_seconds` at
 `/metrics/job/credit_warehouse`. The push happens only after publication and a
 Pushgateway outage does not fail an otherwise successful refresh.
+
+## Checking that the two publication pointers agree
+
+A snapshot publication writes the ClickHouse ledger first (the source of truth), then the S3 history object and `published/latest.json`. If a step fails in between, the two sides can name different snapshots. To check, with the same environment as the DAG (`TRAINING_SNAPSHOT_BUCKET`, `CLICKHOUSE_HOST` and credentials):
+
+```bash
+python services/warehouse-orchestration/warehouse_refresh.py compare
+```
+
+It prints both sides (snapshot id and manifest digest) as JSON and exits 1 when they differ or the S3 pointer is missing. It only reads. The repair is to rerun the publication for the same snapshot id, which rewrites the S3 objects from the ledger; retrying never creates a second publication.

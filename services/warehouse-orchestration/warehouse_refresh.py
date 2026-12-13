@@ -549,3 +549,21 @@ def build_and_publish_reporting_marts(run_id: str, client: ClickHouseHTTP) -> st
             client.execute(f"RENAME TABLE {candidate_table} TO {stable_table}")
     return candidate
 
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Operator command: ``python warehouse_refresh.py compare`` prints the ClickHouse ledger and the S3 pointer and exits 1
+    when they name different snapshots. It reads only; ``publish_snapshot_pointers`` is the repair."""
+    import sys
+
+    args = sys.argv[1:] if argv is None else argv
+    if args != ["compare"]:
+        print("usage: warehouse_refresh.py compare", file=sys.stderr)
+        return 2
+    report = compare_publication_pointers(resolve_latest_snapshot(), ClickHouseHTTP())
+    print(json.dumps(report, sort_keys=True))
+    return 0 if report["consistent"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
