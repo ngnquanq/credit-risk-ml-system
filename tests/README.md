@@ -12,14 +12,16 @@ This directory contains the public verification surface for the Home Credit cred
 
 ```bash
 # Public clone smoke check
-PYTHONPATH=application pytest --collect-only -q tests --ignore=tests/test_load
+PYTHONPATH=. pytest --collect-only -q tests --ignore=tests/test_load
 
 # Unit + integration verification
-PYTHONPATH=application pytest tests/unit tests/integration -q
+PYTHONPATH=. pytest tests/unit tests/integration -q
 
 # Load-test helper unit checks only
-PYTHONPATH=application pytest tests/test_load/test_prediction_monitor_parsing.py -q
+PYTHONPATH=. pytest tests/test_load/test_prediction_monitor_parsing.py -q
 ```
+
+Install the locked test environment with `uv sync --locked --extra test`, then run `make check` for the lint and boundary checks. Load tests need a running stack with Triton scoring; see `tests/test_load/`. CI is defined in [.github/workflows/test.yml](../.github/workflows/test.yml).
 
 The GitHub Actions workflow splits the suite into domain, schema, scoring, infrastructure, consumer, and integration coverage gates.
 
