@@ -173,6 +173,10 @@ def run(args: argparse.Namespace, store=None, reader=None, raw_events=None, writ
         raise ValueError("A durable report needs a bounded window: use --kafka-topic or give --window-start and --window-end")
     routing = json.loads(Path(args.routing_file).read_text(encoding="utf-8"))
     version = args.model_version or str(routing["champion"])
+    pinned = getattr(args, "manifest_sha256", None)
+    routed = routing.get("manifests", {}).get(version)
+    if pinned and routed and pinned != routed:
+        raise ValueError(f"--manifest-sha256 differs from the digest routing pins for version {version}")
     publish_clickhouse = writer is not None or getattr(args, "publish_clickhouse", False)
     report = durable_report = None
     bucket = args.report_s3_bucket
@@ -183,10 +187,6 @@ def run(args: argparse.Namespace, store=None, reader=None, raw_events=None, writ
     if report is None or publish_clickhouse:
         if store is None:
             store = bundles.DirBundleStore(args.bundle_dir) if args.bundle_dir else bundles.S3BundleStore(os.environ["SERVING_MINIO_URL"], args.bundle_bucket)
-        pinned = getattr(args, "manifest_sha256", None)
-        routed = routing.get("manifests", {}).get(version)
-        if pinned and routed and pinned != routed:
-            raise ValueError(f"--manifest-sha256 differs from the digest routing pins for version {version}")
         score_spec, feature_spec = bundles.load_bins(store, version, routed or pinned)
     if report is None:
         source = None
