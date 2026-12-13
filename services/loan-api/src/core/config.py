@@ -32,6 +32,10 @@ class Settings(BaseSettings):
     app_version: str = Field(default="1.0.0", description="Application version")
     debug: bool = Field(default=False, description="Debug mode")
 
+    # Refuse to start when a table or column the code declares is missing (a migration was not applied).
+    # Off by default: the reduced local demo schema (scripts/local/initdb) lacks later migrations.
+    schema_check_strict: bool = Field(default=False, description="Fail startup when the database schema is behind the code")
+
     # Manual review lease protocol is opt-in, enabled only in lab until rollout is approved.
     review_leases_enabled: bool = Field(default=False, description="Enable exclusive 15-minute review leases")
 

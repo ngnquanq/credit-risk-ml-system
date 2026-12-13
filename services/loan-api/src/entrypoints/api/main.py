@@ -20,6 +20,7 @@ from audit.writer import AuditReader, AuditWriter
 from authz import Action, Principal, Resource, authorize
 from authz.policy import CUSTOMER_REALM
 from core import close_db, get_db, init_db, settings
+from core.database import check_schema
 from core import metrics
 from core.loadshed import LoadShedMiddleware
 from core.security_headers import SecurityHeadersMiddleware
@@ -94,6 +95,7 @@ async def lifespan(app: FastAPI):
         if settings.pii_keks is None or settings.pii_hmac_key is None:
             raise RuntimeError("APP_PII_KEKS and APP_PII_HMAC_KEY are required")
     await init_db()
+    await check_schema(settings.schema_check_strict)
     await asyncio.to_thread(_document_store().ensure_bucket)
     yield
     logger.info("Shutting down Home Credit Loan API...")

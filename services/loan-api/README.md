@@ -62,6 +62,7 @@ The goal is to decouple business logic from frameworks.
 
 ### `core/` (Shared Kernel)
 - **Purpose**: Configuration, logging, database connection.
+- **Schema check**: at startup the API compares the tables and columns the ORM declares with the database and logs every missing one (a migration in `schema/` that was not applied). `APP_SCHEMA_CHECK_STRICT=true` makes it refuse to start; it is off by default because the reduced local demo schema (`scripts/local/initdb`) lacks the later migrations.
 
 Feast lives in [`services/feature-store`](../feature-store/README.md), training and serving in [`services/model-lifecycle`](../model-lifecycle/README.md) and [`services/scoring`](../scoring/README.md).
 

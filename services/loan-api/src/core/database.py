@@ -85,6 +85,39 @@ async def init_db() -> None:
         raise
 
 
+def missing_schema_objects(sync_conn) -> list[str]:
+    """Tables and columns the ORM declares but the database lacks, as "table" or "table.column".
+
+    create_all adds a missing table and never a missing column, so a database that missed a migration
+    starts normally and fails on the first query that touches the column. Run through ``run_sync``.
+    """
+    from sqlalchemy import inspect
+
+    from infrastructure.persistence.models import sqlalchemy_models  # noqa: F401  (registers the tables)
+
+    inspector = inspect(sync_conn)
+    present = set(inspector.get_table_names())
+    missing: list[str] = []
+    for table in Base.metadata.sorted_tables:
+        if table.name not in present:
+            missing.append(table.name)
+            continue
+        have = {column["name"] for column in inspector.get_columns(table.name)}
+        missing.extend(f"{table.name}.{column.name}" for column in table.columns if column.name not in have)
+    return missing
+
+
+async def check_schema(strict: bool) -> list[str]:
+    """Report schema drift at startup; with ``strict`` refuse to start (APP_SCHEMA_CHECK_STRICT)."""
+    async with engine.connect() as conn:
+        missing = await conn.run_sync(missing_schema_objects)
+    if missing:
+        logger.error(f"Database schema is behind the code, apply the migrations in services/loan-api/schema: {missing}")
+        if strict:
+            raise RuntimeError(f"Database schema is behind the code: {missing}")
+    return missing
+
+
 async def close_db() -> None:
     """Close database connections."""
     try:
