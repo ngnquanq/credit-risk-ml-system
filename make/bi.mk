@@ -38,3 +38,6 @@ k8s-portals: ## Deploy both portals, the session Redis, ingresses and NetworkPol
 	@test -n "$(APPLICANT_PORTAL_CLIENT_SECRET)" || (echo "APPLICANT_PORTAL_CLIENT_SECRET is required" && exit 2)
 	kubectl apply -k portals/deploy/
 	@kubectl create secret generic portal-secrets -n portals --from-literal=staff-portal="$(STAFF_PORTAL_CLIENT_SECRET)" --from-literal=applicant-portal="$(APPLICANT_PORTAL_CLIENT_SECRET)" --dry-run=client -o yaml | kubectl apply -f -
+	kubectl -n portals rollout restart deploy/applicant-portal deploy/staff-portal
+	kubectl -n portals rollout status deploy/applicant-portal --timeout=300s
+	kubectl -n portals rollout status deploy/staff-portal --timeout=300s
