@@ -208,3 +208,12 @@ def test_the_lab_broker_stays_plaintext_and_the_threat_model_says_so():
     assert "PLAINTEXT:PLAINTEXT" in base and "SASL" not in base
     row = next(line for line in (ROOT / "docs/security/threat-model.md").read_text().splitlines() if line.startswith("| T15 "))
     assert "lab" in row.lower() and "SCRAM" in row and "MSK" in row
+
+
+def test_rendering_in_tests_never_touches_the_repository_rendered_directories(prod_rendered, aws_rendered):
+    """The fixtures write into isolated copies; the checked-out targets keep their own rendered files."""
+    for target in ("eks-oss", "aws-managed"):
+        real = ROOT / "platform/targets" / target / "rendered"
+        isolated = (prod_rendered if target == "eks-oss" else aws_rendered) / "rendered"
+        assert isolated.exists() and real.resolve() != isolated.resolve()
+        assert not str(isolated).startswith(str(ROOT / "platform"))
