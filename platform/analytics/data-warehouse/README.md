@@ -71,7 +71,7 @@ does not grant access to it, so the source/database owner must separately grant
 `SELECT` on that view to the read-only BI role. Keep this grant scoped to the
 view columns consumed by the sync; a table-level grant would also expose
 application keys, actor fields, and reason payloads from the view. The required
-column grant is (each migration that appends a column to the view, 013, 014, 016 and 017, needs its column added here and granted; a column without the grant is not an error, the sync silently writes NULL for it because information_schema lists only the columns the role may read):
+column grant is (each migration that appends a column to the view, 013, 014, 016 and 017, needs its column added here and granted; a column that exists without the grant stops the sync with an error naming it, instead of writing NULL):
 
 ```sql
 GRANT SELECT (
