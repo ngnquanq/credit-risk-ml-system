@@ -170,3 +170,7 @@ An endpoint and a key pair must name the same backend. `InvalidAccessKeyId` from
 ### Emulator restore
 
 `scripts/lab/emulator_restore.sh` runs, in order: check the emulator answers; `terraform apply -target=module.kms -target=module.secrets` (the target's own state when `terraform init` works, otherwise a scratch state in a mode-700 temporary directory); render the Terraform outputs; `put_secrets.py --apply` from `.env`, `~/crs-lab.env` and `~/crs-serving.env` (never `--emulator-credentials`: eks-oss keeps objects in MinIO); `emulator-prepare.sh` (CA ConfigMaps, credentials); force an ExternalSecret sync; restart every Deployment that mounts `emulator-ca` or `extra-ca` plus the ESO controller; print a health summary. It is idempotent and prints no secret. PII wrapped by the old KMS keys stays unreadable (see Recovery after a reboot). It does not start Minikube or the emulator and does not touch Flink: use `make test-env-up` for a full bring-up.
+
+## Upgrading an existing operational database to migration 021
+
+A fresh database gets every migration from the db-init ConfigMap. An existing lab database does not: run `OPS_DB_POD=ops-postgres-0 scripts/lab/apply_idempotency_migration.sh` before the app-roles job (which grants on `application_idempotency`) and before rolling loan-api. The script is idempotent and fails if the table is still missing afterwards. The local docker-compose database applies only migrations 001 to 006 by design.
