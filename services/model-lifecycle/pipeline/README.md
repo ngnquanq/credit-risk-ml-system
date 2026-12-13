@@ -38,7 +38,7 @@ Quick Start
      helm install kuberay-operator kuberay/kuberay-operator -n ray-system --create-namespace
      kubectl apply -f platform/ml/kuberay-operator/raycluster.yaml
 
-3) Upload to KFP UI and supply the snapshot, registry and trial run parameters:
+3) Submit the compiled pipeline to the Kubeflow Pipelines endpoint of your target (for the lab, the one deployed by `make k8s-kubeflow-lab`) and supply the snapshot, registry and trial run parameters:
    - s3_endpoint: http://minio.minio.svc.cluster.local:9000 (example)
    - bucket: your-bucket
    - object_key: path/to/your.csv
