@@ -5,7 +5,7 @@ Kustomize overlays for the identity and portals planes and the decision recorder
 | Overlay | What it contains |
 |---|---|
 | `dev/` | Keycloak (namespace, database, StatefulSet, certificate), both portals, the `identity` namespace config and the decision recorder. One replica for Keycloak and each portal, local `dev` image tags |
-| `uat/` | The same resources, public hosts under `*.uat.credit.local`, images pinned by digest. The digests are placeholders (`sha256:000...`) until a release candidate sets them (E16) |
+| `uat/` | A release-candidate template: the same resources, public hosts under `*.uat.credit.local`, images pinned by digest. The digests are placeholders (`sha256:000...`) until a release candidate sets them (E16). Run `python scripts/check-release-digests.py` before any apply; it fails while a placeholder remains |
 
 Neither overlay changes namespaces; the `uat-*` namespaces described in E16 are not implemented here.
 

@@ -193,3 +193,16 @@ def test_prod_terraform_requires_the_expected_account_and_state_bucket():
     assert bad_account.returncode == 2 and "AWS_PROD_ACCOUNT_ID" in bad_account.stderr
     missing_bucket = _prod_terraform("aws-managed", "plan", env={"AWS_PROD_ACCOUNT_ID": "123456789012"})
     assert missing_bucket.returncode == 2 and "TF_PROD_STATE_BUCKET" in missing_bucket.stderr
+
+
+def test_release_digest_check_rejects_placeholders_and_accepts_real_digests(tmp_path):
+    script = ROOT / "scripts/check-release-digests.py"
+    placeholder = tmp_path / "k.yaml"
+    placeholder.write_text("images:\n  - digest: sha256:" + "0" * 64 + "   # set per release\n")
+    assert subprocess.run([sys.executable, str(script), str(placeholder)], capture_output=True).returncode == 1
+    real = tmp_path / "r.yaml"
+    real.write_text("images:\n  - digest: sha256:" + "ab12" * 16 + "\n")
+    assert subprocess.run([sys.executable, str(script), str(real)], capture_output=True).returncode == 0
+    # the checked-in UAT overlay is a template: it must be rejected until a candidate fills it in
+    uat = ROOT / "platform/environments/uat/kustomization.yaml"
+    assert subprocess.run([sys.executable, str(script), str(uat)], capture_output=True).returncode == 1
