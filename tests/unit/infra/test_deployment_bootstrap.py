@@ -262,3 +262,9 @@ def test_every_lab_emulator_address_in_config_matches_the_one_the_launcher_uses(
         assert found == {ip}, f"{name} uses {found}, the launcher uses {ip}"
     for name in files[:3]:
         assert f"{ip}:{port}" in (ROOT / name).read_text(), name
+
+
+@pytest.mark.parametrize("target", ["k8s-keda-prod", "k8s-ops-db-ha-prod"])
+def test_production_only_stages_refuse_to_run_outside_prod(target):
+    result = subprocess.run(["make", target, "ENV=test", "TARGET=eks-oss"], cwd=ROOT, capture_output=True, text=True)
+    assert result.returncode == 2 and "ENV=prod" in result.stderr
