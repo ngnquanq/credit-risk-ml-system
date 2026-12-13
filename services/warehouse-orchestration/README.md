@@ -30,7 +30,8 @@ All eight Home Credit tables are required: `application_train`,
 `latest.json` has `snapshot_id`, `manifest_key`, and `manifest_sha256`; both
 manifest and data keys must remain under `<prefix>/<snapshot_id>/`.
 
-dbt reads only the staging database and builds/tests a versioned
+dbt runs the `snapshot` selector (`ml_data_mart/selectors.yml`), which builds the whole project, so the
+operational reporting sources must exist too (see `ml_data_mart/README.md`). It builds/tests a versioned
 `application_mart_v_<snapshot>_<hash>` database. The hash suffix prevents
 database-name collisions when different snapshot ids normalize to the same
 slug. A first-seen snapshot id is pinned to its manifest key and digest under
@@ -107,7 +108,8 @@ Publish policy evidence for the evaluated model version before running the
 retraining workflow. The reporting publisher writes `policy_strategy_curve`
 and `policy_recommendation` rows for the policy-review path. If either table
 has no rows for that version, the policy-review step raises
-`MissingPolicyEvidence` and names the missing table in the error. Run the
+`MissingPolicyEvidence` (a `ValueError`; the DAG task turns it into an `AirflowFailException`, "policy review
+package rejected") and names the missing table in the error. Run the
 reporting publisher for that version before retrying. Supervised retraining
 requires a published snapshot with new labels.
 

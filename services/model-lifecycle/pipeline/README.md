@@ -4,6 +4,7 @@ This prototype pipeline snapshots training data from MinIO, tunes hyperparameter
 
 Components
 - fetch_minio_snapshot: downloads a CSV from MinIO/S3 to the pipeline workspace (auditable snapshot).
+- split_training_snapshot: splits the snapshot into the tuning set and a holdout that tuning never sees, and records both identities in the lineage.
 - ray_tune_hyperparams: distributed/parallel hyperparameter tuning using Ray Tune (connect to an external Ray cluster or run locally in‑pod).
 - train_and_register: trains with best params and registers/logs to MLflow; logs the serving bundle under serving/ and optionally sets the champion or challenger alias.
 
@@ -12,7 +13,7 @@ Notes
 - All credentials are provided as parameters/envs; do not hardcode secrets.
 
 Quick Start
-1) Build both recipe images from the repository root, then compile the pipeline.
+1) Install the pinned compiler (`pip install -r services/model-lifecycle/pipeline/requirements.txt`), build both recipe images from the repository root, then compile the pipeline.
 
    ```bash
    docker build -f services/model-lifecycle/pipeline/Dockerfile -t credit-risk-kfp-trainer:dev .
