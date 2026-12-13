@@ -5,6 +5,14 @@ The Loan API, the decision recorder and the Kafka consumers. They share the audi
 - Code: `src/` (import names are unchanged: `domain`, `workflows`, `infrastructure`, `entrypoints`, ...)
 - Schema: `schema/` holds the SQL that creates the operational database. It is idempotent, so applying it again is safe. The cluster ConfigMap is generated from it: `python scripts/render_db_init_configmap.py` (a unit test fails if they differ)
 - Images: `Dockerfile` (API), `src/entrypoints/Dockerfile` (consumers and decision recorder)
+- Image details (build from the repository root):
+
+  | Image | Dockerfile | Default command | Dependencies | Make target |
+  |---|---|---|---|---|
+  | `ngnquanq/credit-risk-api` | `services/loan-api/Dockerfile` | `python -m run` | `services/loan-api/requirements-api.txt` | `make build-api` |
+  | `ngnquanq/credit-risk-consumers` | `services/loan-api/src/entrypoints/Dockerfile` | `python entrypoints/bureau_consumer.py` (the deployment overrides it per consumer and for the decision recorder) | `services/loan-api/src/entrypoints/requirements.txt` | `make build-consumers` |
+
+  The two images install separate requirement files, so a library added to shared code must be added to both. Neither pins transitive dependencies with a lock file yet.
 - Deploy: `deploy/` (API, decision recorder, audit verification CronJob)
 - Contract it publishes: `contracts/openapi/loan-api.json` (`make contracts`)
 - Test: `pytest tests/unit tests/integration`
