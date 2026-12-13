@@ -23,9 +23,15 @@ trap cleanup EXIT
 pin_test_cluster
 exec 3>&1; exec 1>&2   # progress to stderr, JSON to fd 3
 
-if ! "$PYTHON" "$ROOT/scripts/test-env/flink_jobs.py" --target "$TARGET"; then
-  flink_user_step
-  echo '{"passed": false, "reason": "required Flink jobs are not running", "checks": []}' >&3
+flink_rc=0
+"$PYTHON" "$ROOT/scripts/test-env/flink_jobs.py" --target "$TARGET" || flink_rc=$?
+if [ "$flink_rc" -ne 0 ]; then
+  if [ "$flink_rc" -eq 2 ]; then
+    echo '{"passed": false, "reason": "Flink JobManager is unreachable; job state unknown", "checks": []}' >&3
+  else
+    flink_user_step
+    echo '{"passed": false, "reason": "required Flink jobs are not running", "checks": []}' >&3
+  fi
   exit 3
 fi
 

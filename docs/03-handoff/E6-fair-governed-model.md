@@ -20,7 +20,7 @@
 - **Training recipe:** `fit / evaluate / register`, with features from the catalog and protected features excluded.
 - **Offline bias audit:** disparate impact ratio by gender, and a proxy scan.
 - **Model card and threshold rationale,** logged as MLflow artifacts.
-- **Registration gate:** relative AUC check, catalog check, required tags.
+- **Registration gate:** catalog check and required tags; the AUC criteria are enforced at champion promotion (see "Model quality criteria" at the end of this page).
 - **Train and register** a `v2-no-gender` candidate with 23 inputs. Before
   promoting it from a 24-input champion, follow the [feature-set migration and
   rollback prerequisites](#9-rollout-rollback-observability).
@@ -153,8 +153,8 @@ Builder SQL: `mart_application` ⋈ `mart_application_train` ⋈ `external_score
 
 | Rule | Fails when |
 |---|---|
-| No regression | `auc < prod_auc − 0.005` (skipped when there is no Production version) |
-| Floor | `auc < 0.72` |
+| No regression | Not implemented as code: no check compares against the Production AUC (see "Model quality criteria" below) |
+| Floor | Champion promotion only: `val_auc < min_auc` (default 0.70); registration has no AUC floor |
 | Catalog | any model feature missing from the catalog, or any protected feature used |
 | Fairness | `dir_gender < 0.80` → **does not fail**; registers with tag `fairness_review_required=true` |
 
@@ -230,7 +230,7 @@ Signal: the scoring health endpoint shows the new version; decision events carry
 
 | Item | Owner | Note |
 |---|---|---|
-| AUC may drop slightly without gender | risk owner | Expected and acceptable; the gate floor is 0.72 |
+| AUC may drop slightly without gender | risk owner | Expected and acceptable; the promotion floor is `min_auc` (default 0.70) |
 | Proxies (for example `NAME_INCOME_TYPE = Maternity leave`) | data scientist | The proxy scan reports mutual information with gender; dropping a proxy is a human decision recorded in the card |
 | Cost figures for the threshold policy | risk owner | Placeholder assumptions until provided |
 

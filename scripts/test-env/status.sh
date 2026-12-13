@@ -15,11 +15,13 @@ for d in model-serving/triton model-serving/promoter api-gateway/api-service fea
   ready="$(kubectl -n "${d%%/*}" get deploy "${d##*/}" -o jsonpath='{.status.readyReplicas}/{.spec.replicas}' 2>/dev/null || echo missing)"
   row "$d" "${ready:-0/?}"
 done
-if "${PYTHON:-python3}" "$ROOT/scripts/test-env/flink_jobs.py" --target "$TARGET" >/dev/null 2>&1; then
-  row "required Flink jobs" "running"
-else
-  row "required Flink jobs" "not ready (make test-env-flink-recover TARGET=$TARGET)"
-fi
+flink_rc=0
+"${PYTHON:-python3}" "$ROOT/scripts/test-env/flink_jobs.py" --target "$TARGET" >/dev/null 2>&1 || flink_rc=$?
+case "$flink_rc" in
+  0) row "required Flink jobs" "running" ;;
+  2) row "required Flink jobs" "JobManager unreachable (check deploy/flink-jobmanager in data-services)" ;;
+  *) row "required Flink jobs" "not ready (make test-env-flink-recover TARGET=$TARGET)" ;;
+esac
 kms_rows="$(ops_sql "select count(*) from applicant_identity where key_id like 'kms%'" 2>/dev/null || echo "?")"
 row "applications with kms* PII" "$kms_rows"
 exit 0

@@ -43,8 +43,8 @@ def main():
         if time.monotonic() >= deadline:
             if unreachable:
                 print("Flink JobManager is unreachable; the job state is unknown (check deploy/flink-jobmanager).")
-            else:
-                print(f"Flink jobs not verified RUNNING: {', '.join(sorted(missing))}")
+                return 2
+            print(f"Flink jobs not verified RUNNING: {', '.join(sorted(missing))}")
             return 1
         time.sleep(min(5, max(0, deadline - time.monotonic())))
 

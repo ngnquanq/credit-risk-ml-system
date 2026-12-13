@@ -9,7 +9,7 @@ PROD_ENV_FILES ?=
 ifeq ($(APPLY),1)
 SECRET_APPLY := --apply
 endif
-TEST_SECRET_ENV = AWS_ENDPOINT_URL="$${AWS_ENDPOINT_URL:-$${EMULATOR_URL:-https://192.168.49.50:9297}}" \
+TEST_SECRET_ENV = AWS_ENDPOINT_URL="$${AWS_ENDPOINT_URL:-$${EMULATOR_URL:-https://$(LAB_EMULATOR_IP):$(LAB_EMULATOR_PORT)}}" \
 	AWS_CA_BUNDLE="$${AWS_CA_BUNDLE:-$(EMULATOR_STATE_DIR)/ca.pem}" \
 	AWS_SHARED_CREDENTIALS_FILE="$${AWS_SHARED_CREDENTIALS_FILE:-$(EMULATOR_STATE_DIR)/emulator_credentials}"
 write_target_secrets = $(if $(filter test,$(ENV)),$(TEST_SECRET_ENV) )$(PYTHON) $(1)/put_secrets.py --env $(ENV) \
@@ -62,7 +62,7 @@ apply-eks-oss-overlay:
 	@test -f $(EKS_OSS)/rendered/target-config.env || (echo "run: make target-eks-oss-render ENV=$(ENV)" >&2 && exit 2)
 	@$(PYTHON) scripts/check-render-provenance.py $(EKS_OSS)/rendered --target eks-oss --env $(ENV) --object-store minio
 	@test "$(TRITON_DEVICE)" = gpu -o "$(TRITON_DEVICE)" = cpu || (echo "TRITON_DEVICE must be gpu or cpu" >&2 && exit 2)
-	$(if $(filter test,$(ENV)),EMULATOR_STATE_DIR="$(EMULATOR_STATE_DIR)" bash "$(EMULATOR_PREPARE)")
+	$(if $(filter test,$(ENV)),EMULATOR_URL="$${EMULATOR_URL:-https://$(LAB_EMULATOR_IP):$(LAB_EMULATOR_PORT)}" EMULATOR_STATE_DIR="$(EMULATOR_STATE_DIR)" bash "$(EMULATOR_PREPARE)")
 	$(if $(filter 1,$(SKIP_ESO)),@echo "-- External Secrets Operator skipped (SKIP_ESO=1)",$(MAKE) apply-target-eso ENV=$(ENV))
 	@echo "-- S3 endpoints and egress"
 	kubectl kustomize $(EKS_OSS)/shared-config | kubectl apply -f -
@@ -73,6 +73,7 @@ apply-eks-oss-overlay:
 	$(if $(filter test,$(ENV)),kubectl -n model-serving patch deploy triton --type=json -p '$(TRITON_LAB_PATCH)')
 	kubectl kustomize $(EKS_OSS)/promoter/$(ENV) | sed 's#<set-via-TRITON_DEVICE>#$(TRITON_DEVICE)#' | kubectl apply -f -
 	kubectl kustomize $(EKS_OSS)/scoring/$(ENV) | kubectl apply -f -
+	kubectl create ns monitoring --dry-run=client -o yaml | kubectl apply -f -
 	kubectl kustomize $(EKS_OSS)/monitoring/$(ENV) | kubectl apply -f -
 	kubectl kustomize $(EKS_OSS)/feast/$(ENV) | kubectl apply -f -
 	kubectl kustomize $(EKS_OSS)/api/$(ENV) | kubectl apply -f -

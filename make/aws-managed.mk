@@ -45,7 +45,7 @@ apply-aws-managed-overlay:
 	@$(PYTHON) scripts/check-render-provenance.py $(AWS_MANAGED)/rendered --target aws-managed --env $(ENV) --object-store s3
 	@$(PYTHON) scripts/check-render-provenance.py $(EKS_OSS)/rendered --target aws-managed --env $(ENV) --object-store s3
 	@test "$(TRITON_DEVICE)" = gpu -o "$(TRITON_DEVICE)" = cpu || (echo "TRITON_DEVICE must be gpu or cpu" >&2 && exit 2)
-	$(if $(filter test,$(ENV)),EMULATOR_STATE_DIR="$(EMULATOR_STATE_DIR)" bash "$(EMULATOR_PREPARE)")
+	$(if $(filter test,$(ENV)),EMULATOR_URL="$${EMULATOR_URL:-https://$(LAB_EMULATOR_IP):$(LAB_EMULATOR_PORT)}" EMULATOR_STATE_DIR="$(EMULATOR_STATE_DIR)" bash "$(EMULATOR_PREPARE)")
 	$(if $(filter test,$(ENV)),for ns in data-services api-gateway feature-registry kserve; do kubectl create ns $$ns --dry-run=client -o yaml | kubectl apply -f - ; kubectl create configmap kafka-ca -n $$ns --from-file=ca.crt=$(EMULATOR_STATE_DIR)/ca.pem --dry-run=client -o yaml | kubectl apply -f - ; done)
 	$(if $(filter 1,$(SKIP_ESO)),@echo "-- External Secrets Operator skipped (SKIP_ESO=1)",$(MAKE) apply-target-eso ENV=$(ENV) ESO_RENDER_TARGET=aws-managed)
 	@echo "-- endpoints and egress"
@@ -63,6 +63,7 @@ apply-aws-managed-overlay:
 	$(if $(filter test,$(ENV)),kubectl -n model-serving patch deploy triton --type=json -p '$(TRITON_LAB_PATCH)')
 	kubectl kustomize $(EKS_OSS)/promoter/$(ENV) | sed 's#<set-via-TRITON_DEVICE>#$(TRITON_DEVICE)#' | kubectl apply -f -
 	$(AWS_MANAGED_KUSTOMIZE) $(AWS_MANAGED)/scoring/$(ENV) | kubectl apply -f -
+	kubectl create ns monitoring --dry-run=client -o yaml | kubectl apply -f -
 	$(AWS_MANAGED_KUSTOMIZE) $(AWS_MANAGED)/monitoring/$(ENV) | kubectl apply -f -
 	$(AWS_MANAGED_KUSTOMIZE) $(AWS_MANAGED)/feast/$(ENV) | kubectl apply -f -
 	$(AWS_MANAGED_KUSTOMIZE) $(AWS_MANAGED)/api/$(ENV) | kubectl apply -f -

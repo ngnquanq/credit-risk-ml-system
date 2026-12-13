@@ -384,7 +384,7 @@ def test_flink_jobs_reports_an_unreachable_jobmanager_separately(monkeypatch, ca
         raise subprocess.CalledProcessError(1, "kubectl")
 
     code, out = _run_flink_jobs(monkeypatch, capsys, unreachable)
-    assert code == 1
+    assert code == 2  # distinct from 1 (jobs missing), so status.sh and e2e.sh can say which it is
     assert "unreachable" in out
 
 
