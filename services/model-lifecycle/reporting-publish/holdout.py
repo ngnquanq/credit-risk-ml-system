@@ -188,7 +188,7 @@ def score_rebuilt(bundle: Bundle, source: str | Path, model_version: str, params
 
 def bin_edge_rows(score_spec: Mapping[str, Any], model_version: str) -> list[dict]:
     """``model_score_bin_edges`` rows from ``score_bins.json``: right-closed bins, open at both ends."""
-    from monitoring.publish import range_labels
+    from serving_bundle.reporting import range_labels
 
     edges = [float(e) for e in score_spec["edges"]]
     labels = range_labels(edges)

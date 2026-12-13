@@ -103,6 +103,14 @@ Candidate run names end with a digest of the complete canonical KFP parameter
 object, so long model or snapshot identifiers cannot truncate the idempotency
 key.
 
+Publish policy evidence for the evaluated model version before running the
+retraining workflow. The reporting publisher writes `policy_strategy_curve`
+and `policy_recommendation` rows for the policy-review path. If either table
+has no rows for that version, the policy-review step raises
+`MissingPolicyEvidence` and names the missing table in the error. Run the
+reporting publisher for that version before retrying. Supervised retraining
+requires a published snapshot with new labels.
+
 ### Contract and migration boundaries
 
 The evaluator validates the registered model's saved feature contract against

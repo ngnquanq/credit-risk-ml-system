@@ -465,6 +465,10 @@ def retraining_circuit_breaker(snapshot: Mapping[str, Any], champion: Mapping[st
     }
 
 
+class MissingPolicyEvidence(ValueError):
+    """The model version lacks published evidence for a policy review."""
+
+
 def build_policy_review_package(
     model_version: str,
     drift_windows: Iterable[tuple[datetime, float]],
@@ -481,8 +485,13 @@ def build_policy_review_package(
     if len(windows) < 2:
         raise ValueError("a policy review package needs two confirmed drift windows")
     curve, recommendation = [dict(r) for r in curve_rows], [dict(r) for r in recommendation_rows]
-    if not recommendation:
-        raise ValueError("no policy_recommendation rows for this model version; reporting publish has not run")
+    if not curve or not recommendation:
+        missing = [table for table, rows in (
+            ("policy_strategy_curve", curve), ("policy_recommendation", recommendation),
+        ) if not rows]
+        raise MissingPolicyEvidence(
+            f"no {' or '.join(missing)} rows for model version {model_version}; run reporting publish for this version"
+        )
     body = {
         "schema_version": 1,
         "model_version": model_version,

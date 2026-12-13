@@ -1,0 +1,18 @@
+selectors:
+  - name: snapshot
+    description: Build and test the full dbt project for snapshot publication.
+    definition: "fqn:*"
+
+  - name: operational_reporting
+    description: Build and test the nine marts published to the operational reporting database.
+    definition:
+      union:
+        - "fqn:mart_status_history_daily"
+        - "fqn:mart_decision_reporting_daily"
+        - "fqn:mart_decision_mix_daily"
+        - "fqn:mart_final_score_daily"
+        - "fqn:mart_override_matrix_daily"
+        - "fqn:mart_reason_codes_daily"
+        - "fqn:mart_review_outcomes_daily"
+        - "fqn:mart_challenger_swap_daily"
+        - "fqn:mart_challenger_agreement_daily"

@@ -21,7 +21,9 @@
 - **Offline bias audit:** disparate impact ratio by gender, and a proxy scan.
 - **Model card and threshold rationale,** logged as MLflow artifacts.
 - **Registration gate:** relative AUC check, catalog check, required tags.
-- **Retrain and promote** the first gender-free model.
+- **Train and register** a `v2-no-gender` candidate with 23 inputs. Before
+  promoting it from a 24-input champion, follow the [feature-set migration and
+  rollback prerequisites](#9-rollout-rollback-observability).
 
 **Out**
 - SHAP reason codes per decision (follow-up to [E5 Decision delivery](../02-product/epics.md#e5-decision-delivery-and-status-tracking)).
@@ -29,7 +31,7 @@
 
 ## 3. Today
 
-**Update 2026-11-27 ([ADR-0018](../adr/0018-serve-the-model-with-triton.md)).** Promotion is two human steps. A reviewer reads `validation/validation.json` of the run and tags the model version `validation.approved=true`. Then the human sets MLflow alias `champion`. The promoter refuses a champion without the tag, without validation metrics, with `val_auc` below 0.70 or with a calibration gap above 0.02 (starting values, configurable, not from a source). Out-of-time validation is not available because the training table has no application date. Rollback is moving the alias back, and this now works because the promoter keeps the previous version loaded. Not built: vintage and override monitoring, which need loan outcome data. A `challenger` alias is shadow scored only. Steps in [model serving](../architecture/model-serving.md).
+**Update 2026-11-27 ([ADR-0018](../adr/0018-serve-the-model-with-triton.md)).** Promotion is two human steps. A reviewer reads `validation/validation.json` of the run and tags the model version `validation.approved=true`. Then the human sets MLflow alias `champion`. The promoter refuses a champion without the tag, without validation metrics, with `val_auc` below 0.70 or with a calibration gap above 0.02 (starting values, configurable, not from a source). Out-of-time validation is not available because the training table has no application date. For versions on the same serving contract, rollback moves the alias back to the previous version kept loaded by the promoter. Not built: vintage and override monitoring, which need loan outcome data. A `challenger` alias is shadow scored only. Steps in [model serving](../architecture/model-serving.md).
 
 As-built views: [`L2-5-Model-Lifecycle`](../architecture/c4/docs/images/L2-5-Model-Lifecycle.svg), [`D6-Train-and-Register`](../architecture/c4/docs/images/D6-Train-and-Register.svg) and [`L3-Training-Pipeline`](../architecture/c4/docs/images/L3-Training-Pipeline.svg).
 
@@ -203,11 +205,24 @@ Builder SQL: `mart_application` ⋈ `mart_application_train` ⋈ `external_score
 ## 9. Rollout, rollback, observability
 
 1. Export the snapshot.
-2. Retrain.
-3. Review the model card; check `fairness_review_required`.
-4. Promote in MLflow. [E7](../02-product/epics.md#e7-automated-traceable-model-promotion) deploys it.
+2. Train and register the `v2-no-gender` candidate.
+3. Review the model card and check `fairness_review_required`.
+4. For versions on the same serving contract, promote in MLflow.
+   [E7](../02-product/epics.md#e7-automated-traceable-model-promotion) deploys it.
 
-Rollback: promote the previous version again. The watcher redeploys it.
+For a 24-to-23-input migration, give the candidate its own Triton model name,
+input shape, and versioned bundle. Check that Feast serves its ordered inputs
+and that its bundle passes golden-record parity. Side-by-side shadow scoring
+still needs code to publish and resolve the **Triton model name and bundle
+location for each role**. The promoter, scorer, and monitoring consumers must
+use the matching route and bundle for each role. Until then, a width change
+requires a coordinated replacement release.
+
+Before cutover, retain the old Triton model and configuration, its immutable
+bundle, the prior routing and service settings, and the Feast inputs it needs.
+Verify the old route can still load and score. To roll back across widths,
+restore those settings together and verify scoring health and monitoring on
+the old version. An MLflow alias change alone cannot restore those settings.
 
 Signal: the scoring health endpoint shows the new version; decision events carry `model_version` ([E5 Decision delivery](../02-product/epics.md#e5-decision-delivery-and-status-tracking)).
 

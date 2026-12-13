@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 import math
 from typing import Any, Mapping, Optional, Protocol, Sequence
 
+from serving_bundle.reporting import range_labels as range_labels
 from validation import stability
 
 
@@ -24,19 +25,6 @@ def report_date(report: Mapping[str, Any]) -> str:
     if moment.tzinfo is None:
         moment = moment.replace(tzinfo=timezone.utc)
     return moment.astimezone(timezone.utc).date().isoformat()
-
-
-def range_labels(edges: Sequence[float]) -> list[str]:
-    """``score_range`` of each bin of right-closed edges: ``<= e1``, ``e1 - e2``, ..., ``> en`` (P(default))."""
-    labels = []
-    for index in range(len(edges) + 1):
-        if index == 0:
-            labels.append(f"<= {edges[0]:.3f}" if edges else "all")
-        elif index == len(edges):
-            labels.append(f"> {edges[-1]:.3f}")
-        else:
-            labels.append(f"{edges[index - 1]:.3f} - {edges[index]:.3f}")
-    return labels
 
 
 def _finite(value: Any) -> Optional[float]:

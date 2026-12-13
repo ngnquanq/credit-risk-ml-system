@@ -329,7 +329,7 @@ def build_candidate(snapshot: Snapshot) -> None:
     project_dir = os.getenv("DBT_PROJECT_DIR", "/opt/ml_data_mart")
     subprocess.run(
         # Reviewed: argv is operator deploy config (DBT_EXECUTABLE), not request data; no shell.
-        [os.getenv("DBT_EXECUTABLE", "dbt"), "build", "--project-dir", project_dir, "--profiles-dir", project_dir, "--target", "gold"],  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args
+        [os.getenv("DBT_EXECUTABLE", "dbt"), "build", "--project-dir", project_dir, "--profiles-dir", project_dir, "--target", "gold", "--selector", "snapshot"],  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args
         check=True,
         env=env,
         timeout=int(os.getenv("DBT_TIMEOUT_SECONDS", "7200")),
@@ -517,8 +517,8 @@ def build_and_publish_reporting_marts(run_id: str, client: ClickHouseHTTP) -> st
             project_dir,
             "--target",
             "gold",
-            "--select",
-            *REPORTING_MARTS,
+            "--selector",
+            "operational_reporting",
         ],
         check=True,
         env=env,

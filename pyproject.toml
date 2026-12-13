@@ -139,6 +139,7 @@ root_packages = [
     "audit", "authz", "core", "decisions", "domain", "entrypoints", "identity", "infrastructure", "workflows",
     # other services
     "scoring", "training", "promoter", "validation", "monitoring", "flink", "feast_repo",
+    "reporting-publish",  # Source directory name. The image installs it as reporting_publish.
     # shared contract
     "feature_catalog",
     # shared library
@@ -216,6 +217,12 @@ name = "monitoring depends on validation and shared libraries only"
 type = "forbidden"
 source_modules = ["monitoring"]
 forbidden_modules = ["audit", "authz", "core", "decisions", "domain", "entrypoints", "identity", "infrastructure", "workflows", "scoring", "training", "promoter", "flink", "feast_repo"]
+
+[[tool.importlinter.contracts]]
+name = "reporting publisher depends on validation and shared libraries only"
+type = "forbidden"
+source_modules = ["reporting-publish"]
+forbidden_modules = ["audit", "authz", "core", "decisions", "domain", "entrypoints", "identity", "infrastructure", "workflows", "scoring", "training", "promoter", "monitoring", "flink", "feast_repo"]
 
 [tool.ruff.lint.per-file-ignores]
 # A fixture imported from another test module and then used as a parameter name is the pytest pattern, not a redefinition.

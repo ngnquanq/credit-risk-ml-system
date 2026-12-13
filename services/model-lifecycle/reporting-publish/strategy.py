@@ -26,7 +26,7 @@ _EPS = 1e-9
 
 def read_policy(path: str | Path) -> dict[str, Any]:
     """The cutoff policy file as plain values, parsed by the same code the scoring service uses at start."""
-    from scoring.policy import PolicyError, load_policy_file
+    from serving_bundle.policy import PolicyError, load_policy_file
 
     try:
         parsed = load_policy_file(path)

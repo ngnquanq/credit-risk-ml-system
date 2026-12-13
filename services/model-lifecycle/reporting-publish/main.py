@@ -67,7 +67,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _writer():
-    from monitoring.clickhouse_writer import ClickHouseWriter
+    from serving_bundle.reporting import ClickHouseWriter
 
     return ClickHouseWriter(
         f"http://{os.environ['CLICKHOUSE_HOST']}:{os.getenv('CLICKHOUSE_PORT', '8123')}",

@@ -180,7 +180,10 @@ A set is immutable once a model is registered with it. Changing model inputs mea
 3. Switch the routing, the promoter model name and the scoring and monitoring settings together, in one release, and keep the previous model name and its last routed bundle so a rollback is a switch back, not a rebuild.
 4. After the switch, confirm `champion_loaded` on `/healthz`, one scored decision with the new model version, and the monitoring report for the new version.
 
-Running two widths at the same time (champion on the old set, challenger on the new one) is not supported yet. It needs per-role model names in the routing file, which is tracked as finding L3-03 of the architecture review.
+Running two widths at the same time still needs code to publish and resolve
+the Triton model name and bundle location for each role (L3-03). See the
+[migration and rollback prerequisites](E6-fair-governed-model.md#9-rollout-rollback-observability)
+before routing the gender-free candidate.
 
 Initial definitions: import the 43 + 57 + 156 fields from today's `feature_schema/*.json` with a one-off script, then fill meaning, ranges, `protected` and `reason_code` by hand for the 24 entries of `legacy-v1`.
 

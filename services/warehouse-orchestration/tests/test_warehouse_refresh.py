@@ -1,13 +1,45 @@
 import hashlib
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
+import yaml
 
 import warehouse_refresh
 from retraining_logic import verify_labeled_csv, verify_published_manifest
 from warehouse_refresh import REQUIRED_TABLES, load_snapshot, verify_payload
+
+
+def test_dbt_selectors_match_the_models_and_reporting_publication():
+    project = Path(__file__).resolve().parents[3] / "ml_data_mart"
+    selectors = yaml.safe_load((project / "selectors.yml").read_text())["selectors"]
+    definitions = {selector["name"]: selector["definition"] for selector in selectors}
+
+    assert definitions["snapshot"] == "fqn:*"
+    model_names = {path.stem for path in (project / "models").rglob("*.sql")}
+    assert model_names
+    selected = definitions["operational_reporting"]["union"]
+    assert selected == [f"fqn:{model}" for model in warehouse_refresh.REPORTING_MARTS]
+    assert {entry.removeprefix("fqn:") for entry in selected} <= model_names
+
+
+def test_warehouse_builds_use_named_dbt_selectors(monkeypatch):
+    snapshot = load_snapshot(FakeS3(snapshot_objects()), "bucket", "snapshots")
+    run = Mock()
+    monkeypatch.setenv("CLICKHOUSE_HOST", "clickhouse")
+    monkeypatch.setattr(warehouse_refresh.subprocess, "run", run)
+    monkeypatch.setattr(warehouse_refresh, "ensure_model_monitoring_schema", Mock())
+    client = Mock()
+    client.execute.return_value = "1"
+
+    warehouse_refresh.build_candidate(snapshot)
+    warehouse_refresh.build_and_publish_reporting_marts("reporting-run", client)
+
+    snapshot_call, reporting_call = run.call_args_list
+    assert snapshot_call.args[0][-2:] == ["--selector", "snapshot"]
+    assert reporting_call.args[0][-2:] == ["--selector", "operational_reporting"]
 
 
 class FakeS3:

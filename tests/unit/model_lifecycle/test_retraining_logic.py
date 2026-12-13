@@ -3,6 +3,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
+import json
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -11,10 +12,13 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "services" / "warehouse-orchestration"))
 from retraining_logic import (  # noqa: E402
+    MissingPolicyEvidence,
+    build_policy_review_package,
     confirmed_drift_reports,
     evidence_revision,
     retraining_evidence_revision,
     FEATURE_SETS,
+    FEATURE_SET_SHA256,
     validate_drift_signal,
     validate_feature_contract,
     validate_retraining_config,
@@ -24,6 +28,19 @@ from retraining_logic import (  # noqa: E402
     verify_published_manifest,
     verify_labeled_csv,
 )
+
+
+@pytest.mark.parametrize(
+    ("curve", "recommendations", "missing_table"),
+    [([], [{"anchor": "current_policy"}], "policy_strategy_curve"),
+     ([{"cutoff": 0.25}], [], "policy_recommendation")],
+)
+def test_policy_review_reports_missing_evidence(curve, recommendations, missing_table):
+    now = datetime(2026, 11, 30, tzinfo=timezone.utc)
+    windows = [(datetime(2026, 11, 28, tzinfo=timezone.utc), 0.3), (now, 0.4)]
+
+    with pytest.raises(MissingPolicyEvidence, match=f"no {missing_table} rows for model version 7"):
+        build_policy_review_package("7", windows, curve, recommendations, now=now)
 
 
 def _csv(ids=(101, 102, 103), labels=(0, 1, 0)) -> bytes:
@@ -196,6 +213,23 @@ def test_model_version_feature_contract_is_exact_and_config_is_pinned():
         validate_retraining_config({"feature_set_sha256": "b" * 64}, validated)
     with pytest.raises(ValueError, match="digest or order"):
         validate_feature_contract({**contract, "feature_set_sha256": "b" * 64}, feature_manifest)
+
+
+def test_catalog_sets_match_retraining_feature_order_and_digests():
+    sets_dir = Path(__file__).resolve().parents[3] / "contracts" / "feature_catalog" / "sets"
+    set_files = {path.stem: path for path in sets_dir.glob("*.json")}
+    assert set_files.keys() == FEATURE_SETS.keys() == FEATURE_SET_SHA256.keys()
+
+    for version, path in set_files.items():
+        manifest = json.loads(path.read_text())
+        assert manifest["version"] == version
+        names = tuple(feature["name"] for feature in manifest["features"])
+        digest = hashlib.sha256(json.dumps({
+            "version": version, "features": manifest["features"],
+        }, sort_keys=True).encode()).hexdigest()
+
+        assert names == FEATURE_SETS[version], version
+        assert digest == FEATURE_SET_SHA256[version], version
 
 
 def test_model_version_contract_fails_closed_when_metadata_is_missing_or_invalid():

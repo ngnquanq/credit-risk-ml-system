@@ -6,11 +6,29 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from monitoring import clickhouse_writer, publish
 from reporting_publish import main as job, strategy
+from scoring import policy
+from serving_bundle import policy as shared_policy, reporting
 
 REPO = Path(__file__).resolve().parents[4]
 POLICY = REPO / "contracts" / "policy" / "credit_policy.yaml"
 NOW = datetime(2026, 12, 2, tzinfo=timezone.utc)
+
+
+def test_publisher_and_legacy_imports_use_shared_helpers(monkeypatch):
+    monkeypatch.setenv("CLICKHOUSE_HOST", "clickhouse")
+    monkeypatch.setenv("CLICKHOUSE_PORT", "8123")
+    monkeypatch.setenv("CLICKHOUSE_WRITER_USER", "writer")
+    monkeypatch.setenv("CLICKHOUSE_WRITER_PASSWORD", "test")
+
+    assert type(job._writer()) is clickhouse_writer.ClickHouseWriter is reporting.ClickHouseWriter
+    assert publish.range_labels is reporting.range_labels
+    assert [row["score_range"] for row in job.holdout.bin_edge_rows({"edges": [0.25]}, "7")] == [
+        "<= 0.250", "> 0.250",
+    ]
+    assert policy.load_policy_file is shared_policy.load_policy_file
+    assert strategy.read_policy(POLICY)["policy_version"] == policy.load_policy_file(POLICY).policy_version
 
 
 def toy():
