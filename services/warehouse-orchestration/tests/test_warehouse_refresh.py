@@ -32,7 +32,11 @@ def test_warehouse_builds_use_named_dbt_selectors(monkeypatch):
     monkeypatch.setattr(warehouse_refresh.subprocess, "run", run)
     monkeypatch.setattr(warehouse_refresh, "ensure_model_monitoring_schema", Mock())
     client = Mock()
-    client.execute.return_value = "1"
+    client.execute.side_effect = lambda sql, *args, **kwargs: (
+        "00000000-0000-0000-0000-000000000001"
+        if sql.startswith("SELECT uuid") and kwargs["parameters"]["database"] != "application_mart"
+        else ""
+    )
 
     warehouse_refresh.build_candidate(snapshot)
     warehouse_refresh.build_and_publish_reporting_marts("reporting-run", client)

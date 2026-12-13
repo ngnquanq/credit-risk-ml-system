@@ -11,6 +11,7 @@ import csv
 import hashlib
 import io
 import json
+import logging
 import os
 import re
 import subprocess
@@ -514,60 +515,135 @@ def ensure_model_monitoring_schema(client: "ClickHouseHTTP") -> None:
         client.execute(statement)
 
 
+def _reporting_table_uuid(client: ClickHouseHTTP, database: str, table: str) -> str:
+    return client.execute(
+        "SELECT uuid FROM system.tables WHERE database = {database:String} "
+        "AND name = {table:String} FORMAT TabSeparated",
+        parameters={"database": database, "table": table},
+    ).strip()
+
+
 def build_and_publish_reporting_marts(run_id: str, client: ClickHouseHTTP) -> str:
     """Build and test reporting tables in isolation, then atomically swap each table."""
     suffix = hashlib.sha256(run_id.encode("utf-8")).hexdigest()[:12]
     candidate = f"application_mart_reporting_{suffix}"
-    client.execute(f"CREATE DATABASE IF NOT EXISTS {_quote_identifier(candidate)} ENGINE = Atomic")
-    ensure_model_monitoring_schema(client)
-
-    env = os.environ.copy()
-    env.update({
-        "DBT_TARGET_DATABASE": candidate,
-        "DBT_CLICKHOUSE_HOST": os.environ["CLICKHOUSE_HOST"],
-    })
-    project_dir = os.getenv("DBT_PROJECT_DIR", "/opt/ml_data_mart")
-    subprocess.run(
-        # Reviewed: argv is operator deploy config (DBT_EXECUTABLE), not request data; no shell.
-        [  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args
-            os.getenv("DBT_EXECUTABLE", "dbt"),
-            "build",
-            "--project-dir",
-            project_dir,
-            "--profiles-dir",
-            project_dir,
-            "--target",
-            "gold",
-            "--selector",
-            "operational_reporting",
-        ],
-        check=True,
-        env=env,
-        timeout=int(os.getenv("DBT_TIMEOUT_SECONDS", "7200")),
+    logger = logging.getLogger(__name__)
+    client.execute("CREATE DATABASE IF NOT EXISTS application_mart_control ENGINE = Atomic")
+    client.execute(
+        "CREATE TABLE IF NOT EXISTS application_mart_control.reporting_swap_progress "
+        "(run_id String, table_name String, candidate_uuid UUID, swapped_at Nullable(DateTime64(3, 'UTC')), "
+        "status String) ENGINE = MergeTree ORDER BY (run_id, table_name)"
     )
+    progress = client.execute(
+        "SELECT table_name, candidate_uuid, max(status = 'swapped') "
+        "FROM application_mart_control.reporting_swap_progress WHERE run_id = {run_id:String} "
+        "GROUP BY table_name, candidate_uuid FORMAT TabSeparated",
+        parameters={"run_id": run_id},
+    )
+    candidate_uuids = {}
+    swapped = set()
+    for row in progress.splitlines():
+        table, candidate_uuid, published = row.split("\t")
+        candidate_uuids[table] = candidate_uuid
+        if published == "1":
+            swapped.add(table)
 
-    # Every candidate table must exist before the first swap, so a missing one cannot leave the marts half published.
-    for table in REPORTING_MARTS:
-        present = int(client.execute(
-            "SELECT count() FROM system.tables "
-            f"WHERE database = '{candidate}' AND name = '{table}' FORMAT TabSeparated"
-        ).strip())
-        if not present:
-            raise RuntimeError(f"validated dbt build did not create {candidate}.{table}")
+    if not candidate_uuids:
+        client.execute(f"CREATE DATABASE IF NOT EXISTS {_quote_identifier(candidate)} ENGINE = Atomic")
+        ensure_model_monitoring_schema(client)
+
+        env = os.environ.copy()
+        env.update({
+            "DBT_TARGET_DATABASE": candidate,
+            "DBT_CLICKHOUSE_HOST": os.environ["CLICKHOUSE_HOST"],
+        })
+        project_dir = os.getenv("DBT_PROJECT_DIR", "/opt/ml_data_mart")
+        subprocess.run(
+            # Reviewed: argv is operator deploy config (DBT_EXECUTABLE), not request data; no shell.
+            [  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args
+                os.getenv("DBT_EXECUTABLE", "dbt"),
+                "build",
+                "--project-dir",
+                project_dir,
+                "--profiles-dir",
+                project_dir,
+                "--target",
+                "gold",
+                "--selector",
+                "operational_reporting",
+            ],
+            check=True,
+            env=env,
+            timeout=int(os.getenv("DBT_TIMEOUT_SECONDS", "7200")),
+        )
+
+        # Validate every candidate and persist its UUID before the first swap. EXCHANGE and RENAME preserve UUIDs.
+        for table in REPORTING_MARTS:
+            candidate_uuid = _reporting_table_uuid(client, candidate, table)
+            if not candidate_uuid:
+                raise RuntimeError(f"validated dbt build did not create {candidate}.{table}")
+            candidate_uuids[table] = candidate_uuid
+        client.execute(
+            "INSERT INTO application_mart_control.reporting_swap_progress "
+            "(run_id, table_name, candidate_uuid, status) SETTINGS async_insert = 0 FORMAT JSONEachRow",
+            "\n".join(
+                json.dumps({"run_id": run_id, "table_name": table, "candidate_uuid": uuid, "status": "pending"})
+                for table, uuid in candidate_uuids.items()
+            ).encode(),
+        )
 
     client.execute("CREATE DATABASE IF NOT EXISTS application_mart ENGINE = Atomic")
     for table in REPORTING_MARTS:
-        quoted_table = _quote_identifier(table)
-        candidate_table = f"{_quote_identifier(candidate)}.{quoted_table}"
-        existing = int(client.execute(
-            "SELECT count() FROM system.tables "
-            f"WHERE database = 'application_mart' AND name = '{table}' FORMAT TabSeparated"
-        ).strip())
-        stable_table = f"application_mart.{quoted_table}"
-        if existing:
-            client.execute(f"EXCHANGE TABLES {candidate_table} AND {stable_table}")
-        else:
-            client.execute(f"RENAME TABLE {candidate_table} TO {stable_table}")
+        if table in swapped:
+            logger.info("Reporting table %s already swapped for run %s", table, run_id)
+            continue
+
+        swap_error = None
+        outcome_unknown = False
+        try:
+            candidate_uuid = candidate_uuids[table]
+            stable_uuid = _reporting_table_uuid(client, "application_mart", table)
+            if stable_uuid == candidate_uuid:
+                logger.info("Recovered completed reporting swap of %s for run %s", table, run_id)
+            else:
+                if _reporting_table_uuid(client, candidate, table) != candidate_uuid:
+                    raise RuntimeError(f"validated candidate UUID {candidate_uuid} is missing for {candidate}.{table}")
+                quoted_table = _quote_identifier(table)
+                candidate_table = f"{_quote_identifier(candidate)}.{quoted_table}"
+                stable_table = f"application_mart.{quoted_table}"
+                statement = (
+                    f"EXCHANGE TABLES {candidate_table} AND {stable_table}" if stable_uuid
+                    else f"RENAME TABLE {candidate_table} TO {stable_table}"
+                )
+                try:
+                    client.execute(statement)
+                except Exception as exc:
+                    swap_error = exc
+                    outcome_unknown = True
+                    stable_uuid = _reporting_table_uuid(client, "application_mart", table)
+                    outcome_unknown = False
+                    if stable_uuid != candidate_uuid:
+                        raise
+
+            swapped.add(table)
+            client.execute(
+                "INSERT INTO application_mart_control.reporting_swap_progress "
+                "(run_id, table_name, candidate_uuid, swapped_at, status) "
+                "SELECT {run_id:String}, {table:String}, {uuid:UUID}, now64(3, 'UTC'), 'swapped'",
+                parameters={"run_id": run_id, "table": table, "uuid": candidate_uuid},
+            )
+            if swap_error is not None:
+                raise swap_error
+        except Exception as exc:
+            completed = ", ".join(name for name in REPORTING_MARTS if name in swapped) or "none"
+            pending = ", ".join(
+                name for name in REPORTING_MARTS if name not in swapped and not (outcome_unknown and name == table)
+            ) or "none"
+            unknown = f". Swap outcome unknown for {table}" if outcome_unknown else ""
+            raise RuntimeError(
+                f"Reporting publication for run {run_id} failed at {table}. "
+                f"Swapped: {completed}. Pending: {pending}{unknown}. {exc}"
+            ) from exc
     return candidate
 
 

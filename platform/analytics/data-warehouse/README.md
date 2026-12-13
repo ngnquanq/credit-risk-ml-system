@@ -177,3 +177,5 @@ Secret `model-monitoring-writer` (namespace `kserve`) and merges only its sha256
 `decision_reporting_feed` in `application_dwh` also carries `reason_code_list` and `primary_reason` (migration 013); the
 decision marts `mart_decision_mix_daily`, `mart_final_score_daily`, `mart_override_matrix_daily` and
 `mart_reason_codes_daily` are built and published with the other reporting marts.
+
+`application_mart_control.reporting_swap_progress` tracks reporting tables by run ID. A `swapped` row with a UTC timestamp supersedes the `pending` row for the same run and table. Retrying the same run ID resumes from the validated candidate and logs previously completed swaps.
