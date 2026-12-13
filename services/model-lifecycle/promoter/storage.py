@@ -98,10 +98,7 @@ class S3Storage:
     def freeze_training_data(self, version: str, path: Path, expected_digest: str) -> str:
         """Write the verified Parquet extract once beside the immutable serving bundle."""
         import pandas as pd
-        try:
-            from training.lineage import dataset_digest
-        except ImportError:  # the minimal promoter image ships this module as /app/lineage.py
-            from lineage import dataset_digest
+        from training.lineage import dataset_digest
 
         frame = pd.read_parquet(path)
         actual = dataset_digest(frame)

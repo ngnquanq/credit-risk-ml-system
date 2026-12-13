@@ -796,3 +796,12 @@ def test_restart_restores_missing_storage_from_exact_routed_version(world):
     assert world.storage.manifest_sha("1") == old_route.manifests["1"]
     assert world.storage.manifest_sha("2") is None
     assert world.versions_in_config() == ["1"]
+
+
+def test_promoter_imports_the_shared_lineage_module_under_one_name():
+    """The image ships training/lineage.py at the path the code imports, with no fallback import name."""
+    root = Path(__file__).resolve().parents[4]
+    dockerfile = (root / "services/model-lifecycle/promoter/Dockerfile").read_text()
+    assert "training/lineage.py /app/training/lineage.py" in dockerfile
+    storage = (root / "services/model-lifecycle/promoter/storage.py").read_text()
+    assert "from lineage import" not in storage
