@@ -84,8 +84,8 @@ def test_eks_oss_s3_style_secrets_carry_the_minio_keys_without_emulator_credenti
     payloads, _ = put_secrets.build_payloads(env)
     assert json.loads(payloads["model-serving/triton-models-reader"]) == {"AWS_ACCESS_KEY_ID": "t1", "AWS_SECRET_ACCESS_KEY": "t2"}
     assert json.loads(payloads["api-gateway/api-secrets"])["MINIO_ACCESS_KEY"] == "ak"
-    makefile = (TF.parents[3] / "Makefile").read_text()
-    recipe = makefile[makefile.index("target-eks-oss-put-secrets:"):makefile.index("k8s-target-eks-oss-eso:")]
+    makefile = (TF.parents[3] / "make/eks-oss.mk").read_text()
+    recipe = makefile.split("target-eks-oss-put-secrets:", 1)[1].split("\n.PHONY:", 1)[0]
     assert "--emulator-credentials" not in recipe
 
 
@@ -133,3 +133,48 @@ def test_kafka_client_user_secrets_have_terraform_containers():
     tf = (TF / "main.tf").read_text()
     for name in put_secrets.GENERATED:
         assert f'"{name}"' in tf
+
+
+def test_prod_secret_writer_refuses_missing_inputs_before_aws(monkeypatch, capsys):
+    import os
+    from types import SimpleNamespace
+
+    for source in (*put_secrets.SOURCES.values(), *put_secrets.EXTRA_SOURCES.values()):
+        for name in source.values():
+            monkeypatch.delenv(name, raising=False)
+
+    def unexpected_client(*args, **kwargs):
+        pytest.fail("missing inputs must fail before calling AWS")
+
+    monkeypatch.setitem(sys.modules, "boto3", SimpleNamespace(client=unexpected_client))
+    assert put_secrets.main(["--env", "prod", "--apply"]) == 2
+    error = capsys.readouterr().err
+    assert "OPS_DB_PASSWORD" in error and "TRITON_READER_ACCESS_KEY" not in error
+    assert os.environ.get("AWS_IGNORE_CONFIGURED_ENDPOINT_URLS") is None
+
+
+def test_prod_secret_writer_checks_account_then_writes_only_active_values(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    for source in (*put_secrets.SOURCES.values(), *put_secrets.EXTRA_SOURCES.values()):
+        for name in source.values():
+            monkeypatch.setenv(name, "synthetic-test-input")
+    monkeypatch.setenv("AWS_PROD_ACCOUNT_ID", "123456789012")
+    monkeypatch.delenv("AWS_IGNORE_CONFIGURED_ENDPOINT_URLS", raising=False)
+    sts = Mock()
+    secrets = Mock()
+    secrets.get_secret_value.return_value = {"SecretString": '{"password": "keep-existing"}'}
+    client = Mock(side_effect=lambda service, **_: sts if service == "sts" else secrets)
+    monkeypatch.setitem(sys.modules, "boto3", SimpleNamespace(client=client))
+    sts.get_caller_identity.return_value = {"Account": "555555555555"}
+    with pytest.raises(SystemExit):
+        put_secrets.main(["--env", "prod", "--apply"])
+    secrets.put_secret_value.assert_not_called()
+    sts.get_caller_identity.return_value = {"Account": "123456789012"}
+    assert put_secrets.main(["--env", "prod", "--apply"]) == 0
+    written = {call.kwargs["SecretId"]: json.loads(call.kwargs["SecretString"])
+               for call in secrets.put_secret_value.call_args_list}
+    assert "MINIO_ACCESS_KEY" not in written["crs/api-gateway/api-secrets"]
+    assert "crs/model-serving/triton-models-reader" not in written
+    assert written["crs/kserve/knative-kafka-auth"]["password"] == "keep-existing"

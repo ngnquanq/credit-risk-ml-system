@@ -45,3 +45,15 @@ k8s-audit k8s-audit-rotate:
 	kubectl rollout restart deployment/$(AUDIT_API_DEPLOYMENT) deployment/$(AUDIT_RECORDER_DEPLOYMENT) -n api-gateway
 	kubectl rollout status deployment/$(AUDIT_API_DEPLOYMENT) -n api-gateway --timeout=300s
 	kubectl rollout status deployment/$(AUDIT_RECORDER_DEPLOYMENT) -n api-gateway --timeout=300s
+
+.PHONY: k8s-decision-recorder
+k8s-decision-recorder: ## Deploy the decision recorder and the daily audit verification job
+	kubectl apply -k services/loan-api/deploy/decision-recorder/
+
+.PHONY: chaos-drill
+chaos-drill: ## Failover drill under load: make chaos-drill TARGET=scoring|kafka-1|ops-db|api|decision-recorder|keycloak-0
+	TARGET=$(TARGET) scripts/chaos/drill.sh
+
+.PHONY: restore-drill
+restore-drill: ## Restore the operational DB from backup into a new cluster and check RPO/RTO
+	scripts/chaos/restore.sh

@@ -10,11 +10,7 @@ import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[3]
-TARGET = ROOT / "platform/targets/aws-managed"
-EKS_OSS = ROOT / "platform/targets/eks-oss"
 TF = ROOT / "infra/terraform/targets/aws-managed"
-RENDERED = TARGET / "rendered"
-EKS_RENDERED = EKS_OSS / "rendered"
 
 
 def _load(name: str, path: Path):
@@ -54,48 +50,21 @@ SAMPLE = {
 }
 
 
-def _snapshot(path: Path):
-    if not path.exists():
-        return None
-    backup = path.parent / f"{path.name}.keep"
-    shutil.copytree(path, backup, dirs_exist_ok=True)
-    return backup
-
-
-def _restore(path: Path, backup):
-    for item in path.iterdir():
-        if item.name != ".gitignore":
-            shutil.rmtree(item) if item.is_dir() else item.unlink()
-    if backup:
-        shutil.copytree(backup, path, dirs_exist_ok=True)
-        shutil.rmtree(backup)
-
-
 @pytest.fixture(scope="module")
-def rendered():
-    """Render sample outputs into both generated folders (git-ignored), and put them back afterwards."""
-    backups = [(RENDERED, _snapshot(RENDERED)), (EKS_RENDERED, _snapshot(EKS_RENDERED))]
-    yield
-    for path, backup in backups:
-        _restore(path, backup)
+def rendered(overlay_targets):
+    return overlay_targets / "aws-managed"
 
 
-def _render(env: str):
-    for name, text in render_outputs.render(SAMPLE, env).items():
-        (RENDERED / name).parent.mkdir(parents=True, exist_ok=True)
-        (RENDERED / name).write_text(text)
-    for name, text in render_outputs.eks_oss.render(SAMPLE, env, object_store="s3").items():
-        (EKS_RENDERED / name).parent.mkdir(parents=True, exist_ok=True)
-        (EKS_RENDERED / name).write_text(text)
-    for stale in ("irsa", "ecr-images"):
-        if env == "test":
-            shutil.rmtree(EKS_RENDERED / stale, ignore_errors=True)
-    if env == "test":
-        shutil.rmtree(RENDERED / "ops-postgres", ignore_errors=True)
+def _render(target: Path, env: str):
+    render_outputs.write(render_outputs.render(SAMPLE, env), target / "rendered", ("ops-postgres",))
+    render_outputs.write(
+        render_outputs.eks_oss.render(SAMPLE, env, object_store="s3"),
+        target.parent / "eks-oss/rendered", ("irsa", "ecr-images"),
+    )
 
 
-def _build(path: str) -> list[dict]:
-    out = subprocess.run(["kubectl", "kustomize", "--load-restrictor", "LoadRestrictionsNone", str(TARGET / path)], capture_output=True, text=True)
+def _build(target: Path, path: str) -> list[dict]:
+    out = subprocess.run(["kubectl", "kustomize", "--load-restrictor", "LoadRestrictionsNone", str(target / path)], capture_output=True, text=True)
     assert out.returncode == 0, f"{path}: {out.stderr}"
     return [d for d in yaml.safe_load_all(out.stdout) if d]
 
@@ -127,12 +96,12 @@ def _env(pod, container=0):
 @kubectl
 @pytest.mark.parametrize("env", ["test", "prod"])
 def test_every_overlay_builds_and_pins_every_image(rendered, env):
-    _render(env)
+    _render(rendered, env)
     for overlay in OVERLAYS:
         path = f"{overlay}/{env}"
-        if not (TARGET / path).is_dir():
+        if not (rendered / path).is_dir():
             path = overlay
-        for name, pod in _pod_specs(_build(path)):
+        for name, pod in _pod_specs(_build(rendered, path)):
             for container in pod.get("initContainers", []) + pod["containers"]:
                 image = container["image"]
                 tag = image.rsplit("/", 1)[-1]
@@ -141,8 +110,8 @@ def test_every_overlay_builds_and_pins_every_image(rendered, env):
 
 @kubectl
 def test_shared_endpoints_point_kafka_at_msk_and_prod_also_postgres_and_redis(rendered):
-    _render("test")
-    maps = [d for d in _build("shared-config/test") if d["kind"] == "ConfigMap" and d["metadata"]["name"] == "shared-endpoints"]
+    _render(rendered, "test")
+    maps = [d for d in _build(rendered, "shared-config/test") if d["kind"] == "ConfigMap" and d["metadata"]["name"] == "shared-endpoints"]
     assert len(maps) >= 6
     for cm in maps:
         assert cm["data"]["KAFKA_BOOTSTRAP_SERVERS"] == BOOTSTRAP
@@ -150,8 +119,8 @@ def test_shared_endpoints_point_kafka_at_msk_and_prod_also_postgres_and_redis(re
         assert cm["data"]["OPS_DB_HOST"].startswith("ops-postgres")
         assert cm["data"]["FEAST_REDIS_HOST"].startswith("feast-redis")
         assert cm["data"]["SERVING_MINIO_URL"] == "https://192.168.49.50:9297"  # target aws-managed points the object stores at S3
-    _render("prod")
-    for cm in [d for d in _build("shared-config/prod") if d["metadata"]["name"] == "shared-endpoints"]:
+    _render(rendered, "prod")
+    for cm in [d for d in _build(rendered, "shared-config/prod") if d["metadata"]["name"] == "shared-endpoints"]:
         assert cm["data"]["KAFKA_BOOTSTRAP_SERVERS"] == BOOTSTRAP
         assert cm["data"]["OPS_DB_HOST"] == RDS
         assert cm["data"]["FEAST_REDIS_HOST"] == REDIS
@@ -160,10 +129,10 @@ def test_shared_endpoints_point_kafka_at_msk_and_prod_also_postgres_and_redis(re
 @kubectl
 @pytest.mark.parametrize("env", ["test", "prod"])
 def test_kafka_clients_get_sasl_scram_over_tls(rendered, env):
-    _render(env)
+    _render(rendered, env)
     for overlay in ("feast", "monitoring", "flink", "consumers", "decision-recorder", "messaging"):
-        path = f"{overlay}/{env}" if (TARGET / overlay / env).is_dir() else overlay
-        docs = _build(path)
+        path = f"{overlay}/{env}" if (rendered / overlay / env).is_dir() else overlay
+        docs = _build(rendered, path)
         security = {d["metadata"]["namespace"]: d["data"] for d in _kind(docs, "ConfigMap", "kafka-client-security")}
         assert security, overlay
         for data in security.values():
@@ -176,16 +145,16 @@ def test_kafka_clients_get_sasl_scram_over_tls(rendered, env):
 
 @kubectl
 def test_feast_prod_uses_elasticache_with_tls_and_no_in_cluster_redis(rendered):
-    _render("prod")
-    docs = _build("feast/prod")
+    _render(rendered, "prod")
+    docs = _build(rendered, "feast/prod")
     assert not _kind(docs, "Deployment", "feast-redis") and not _kind(docs, "Service", "feast-redis")
     assert not _kind(docs, "PersistentVolumeClaim", "feast-redis-data")
     assert _kind(docs, "ConfigMap", "feast-config")[0]["data"]["FEAST_REDIS_SSL"] == "true"
     store = _kind(docs, "ConfigMap", "feast-store-config")[0]["data"]["feature_store.yaml"]
     assert f"connection_string: {REDIS}:6379,ssl=${{FEAST_REDIS_SSL}}" in store
     assert "password=${FEAST_REDIS_PASSWORD}" in store
-    _render("test")
-    docs = _build("feast/test")
+    _render(rendered, "test")
+    docs = _build(rendered, "feast/test")
     assert _kind(docs, "Deployment", "feast-redis")  # test keeps the in-cluster Redis
     assert _kind(docs, "ConfigMap", "feast-config")[0]["data"]["FEAST_REDIS_SSL"] == "false"
 
@@ -193,8 +162,8 @@ def test_feast_prod_uses_elasticache_with_tls_and_no_in_cluster_redis(rendered):
 @kubectl
 @pytest.mark.parametrize("env", ["test", "prod"])
 def test_scoring_knative_resources_use_the_kafka_auth_secret(rendered, env):
-    _render(env)
-    docs = _build(f"scoring/{env}")
+    _render(rendered, env)
+    docs = _build(rendered, f"scoring/{env}")
     (source,) = _kind(docs, "KafkaSource")
     assert source["spec"]["net"]["sasl"]["enable"] and source["spec"]["net"]["tls"]["enable"]
     assert source["spec"]["bootstrapServers"] == BOOTSTRAP.split(",")
@@ -208,16 +177,16 @@ def test_scoring_knative_resources_use_the_kafka_auth_secret(rendered, env):
 
 @kubectl
 def test_monitoring_gets_kafka_credentials_in_kserve(rendered):
-    _render("prod")
-    (secret,) = _kind(_build("monitoring/prod"), "ExternalSecret", "kafka-client-credentials")
+    _render(rendered, "prod")
+    (secret,) = _kind(_build(rendered, "monitoring/prod"), "ExternalSecret", "kafka-client-credentials")
     assert secret["metadata"]["namespace"] == "kserve"
     assert {d["secretKey"] for d in secret["spec"]["data"]} == {"KAFKA_SASL_USERNAME", "KAFKA_SASL_PASSWORD"}
 
 
 @kubectl
 def test_debezium_on_rds_in_prod_and_on_the_in_cluster_database_in_test(rendered):
-    _render("prod")
-    docs = _build("cdc/prod")
+    _render(rendered, "prod")
+    docs = _build(rendered, "cdc/prod")
     config = _kind(docs, "ConfigMap", "cdc-config")[0]["data"]
     assert config["CDC_REPLICATION_MODE"] == "rds"
     assert config["CDC_DB_SSLMODE"] == "verify-full"
@@ -234,8 +203,8 @@ def test_debezium_on_rds_in_prod_and_on_the_in_cluster_database_in_test(rendered
     container = next(c for c in pod["containers"] if c["name"] == "debezium")
     assert {"name": "aws-rds-ca", "mountPath": "/etc/aws-rds-ca", "readOnly": True} in container["volumeMounts"]
     assert {"name": "kafka-ca", "mountPath": "/etc/kafka-ca", "readOnly": True} in container["volumeMounts"]
-    _render("test")
-    docs = _build("cdc/test")
+    _render(rendered, "test")
+    docs = _build(rendered, "cdc/test")
     test_config = _kind(docs, "ConfigMap", "cdc-config")[0]["data"]
     assert test_config["CDC_REPLICATION_MODE"] == "alter-role"
     assert "CDC_DB_SSLMODE" not in test_config and "CDC_DB_SSLROOTCERT" not in test_config
@@ -256,30 +225,30 @@ def test_cdc_role_job_uses_the_rds_endpoint_hostname_and_ca_for_verified_tls():
 
 @kubectl
 def test_topic_job_uses_the_cluster_replication_factor(rendered):
-    _render("prod")
-    (job,) = _kind(_build("messaging/prod"), "Job", "kafka-create-topics")
+    _render(rendered, "prod")
+    (job,) = _kind(_build(rendered, "messaging/prod"), "Job", "kafka-create-topics")
     assert _env(job["spec"]["template"]["spec"])["TOPIC_REPLICATION_FACTOR"] == "3"
-    _render("test")
-    _build("messaging/test")
+    _render(rendered, "test")
+    _build(rendered, "messaging/test")
 
 
 @kubectl
 def test_database_tls_in_prod_only(rendered):
-    _render("prod")
-    api = _kind(_build("api/prod"), "ConfigMap", "api-config")[0]["data"]
+    _render(rendered, "prod")
+    api = _kind(_build(rendered, "api/prod"), "ConfigMap", "api-config")[0]["data"]
     assert api["APP_OPS_DB_SSLMODE"] == "require"
     assert api["APP_PII_KEY_PROVIDER"] == "kms"  # target eks-oss's pieces are reused
-    recorder = dict(_pod_specs(_build("decision-recorder/prod")))["decision-recorder"]
+    recorder = dict(_pod_specs(_build(rendered, "decision-recorder/prod")))["decision-recorder"]
     assert _env(recorder)["PGSSLMODE"] == "require"
-    _render("test")
-    assert _kind(_build("api/test"), "ConfigMap", "api-config")[0]["data"]["APP_OPS_DB_SSLMODE"] == "disable"
-    assert "PGSSLMODE" not in _env(dict(_pod_specs(_build("decision-recorder/test")))["decision-recorder"])
+    _render(rendered, "test")
+    assert _kind(_build(rendered, "api/test"), "ConfigMap", "api-config")[0]["data"]["APP_OPS_DB_SSLMODE"] == "disable"
+    assert "PGSSLMODE" not in _env(dict(_pod_specs(_build(rendered, "decision-recorder/test")))["decision-recorder"])
 
 
 @kubectl
 def test_prod_keeps_the_irsa_roles_and_ecr_images_of_target_eks_oss(rendered):
-    _render("prod")
-    api_sa = [d for d in _build("api/prod") if d["kind"] == "ServiceAccount" and d["metadata"]["name"] == "api-service"]
+    _render(rendered, "prod")
+    api_sa = [d for d in _build(rendered, "api/prod") if d["kind"] == "ServiceAccount" and d["metadata"]["name"] == "api-service"]
     assert api_sa and api_sa[0]["metadata"]["annotations"]["eks.amazonaws.com/role-arn"].endswith("role/crs-api-service")
 
 

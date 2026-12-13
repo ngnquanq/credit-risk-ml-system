@@ -43,6 +43,10 @@ def main():
     # Set FLINK_SQL_CONNECTOR_KAFKA_JAR to the absolute path of the Kafka SQL connector jar,
     # and optionally FLINK_FORMATS_JAR for JSON/debezium formats if needed.
     cfg = t_env.get_config().get_configuration()
+    job_name = "cdc-application-etl"
+    if os.getenv("FLINK_JOB_TARGET") == "aws-managed":
+        job_name += "-aws-managed"
+    cfg.set_string("pipeline.name", job_name)
     jars = []
     kafka_jar = os.getenv("FLINK_SQL_CONNECTOR_KAFKA_JAR")
     if kafka_jar:

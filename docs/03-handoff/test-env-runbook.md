@@ -6,13 +6,15 @@ The test environment is one Minikube cluster (profile `mlops`) plus the AWS Emul
 
 | Command | What it does |
 |---|---|
-| `make test-env-up TARGET=eks-oss` | Idempotent. Starts Minikube if it is stopped, starts the emulator if it is not running, runs `terraform init` and `apply -var-file=test.tfvars` (auto-approve exists only here, in the test script), renders the outputs, puts the emulator CA and key pair into the cluster (`emulator-prepare.sh`), writes the Secrets Manager values from `.env` (and `~/crs-lab.env`, `~/crs-serving.env`) with `put_secrets.py --apply`, applies the overlay (`make k8s-target-eks-oss ENV=test`), runs the `feast-apply` Job again if the registry bucket is empty, waits for Triton, the promoter, the API and the Feast stream, then prints a status table. |
-| `make test-env-up TARGET=aws-managed` | Same flow for Target B. If `infra/terraform/targets/aws-managed` or `platform/targets/aws-managed` is missing, it stops with a message before touching anything. |
+| `make test-env-up TARGET=eks-oss` | Idempotent. Starts Minikube if it is stopped, starts the emulator if it is not running, runs `terraform init` and `apply -var-file=test.tfvars` (auto-approve is limited to test), renders the outputs, puts the emulator CA and key pair into the cluster (`emulator-prepare.sh`), writes the Secrets Manager values from `.env` (and `~/crs-lab.env`, `~/crs-serving.env`) with `put_secrets.py --apply`, applies the overlay (`make k8s-target-eks-oss ENV=test`), waits for the platform and checks both Flink jobs before reporting success. |
+| `make test-env-up TARGET=aws-managed CONFIRM_KAFKA_SWITCH=1` | Switches the platform to the emulator MSK broker. Uses the same Terraform apply and emulator CA as the direct managed command. Registers Debezium and waits for its tasks. Reapplies the Feast registry Job if the registry bucket is empty. |
 | `make test-env-e2e` | `api_flow_identity.sh up`, `scripts/e2e/api_flow.py`, then the checks below. `api_flow_identity.sh down` always runs (trap). JSON summary on stdout, non-zero exit on any failed check. |
 | `make test-env-status` | Read-only table: Minikube, emulator, key deployments, running Flink jobs, applications with PII wrapped by an emulator key. |
 | `make test-env-down` | Stops the emulator (every resource, key and secret in it is gone). Minikube keeps running unless `STOP_MINIKUBE=1`. |
 
-`TEST_ENV_RESET_PII=1 make test-env-up` deletes the test applications whose PII was wrapped by an earlier emulator (see below). `TRITON_DEVICE=gpu` and `SKIP_ESO=1` pass through to the target.
+Kubernetes operations use the selected Minikube profile in an isolated kubeconfig. Startup refuses an API server mismatch. `TRITON_DEVICE=gpu` and `SKIP_ESO=1` pass through to the target.
+
+The Feast rollout requires the `feast-repo:v19` image. Publish it through the existing image release process before applying the overlays.
 
 Requirements: `PYTHON` must point at an interpreter with `boto3` (on the lab: `PYTHON=~/crs-train-venv/bin/python
 make -s test-env-up TARGET=eks-oss`); `up.sh` stops early with a clear message otherwise. Kubernetes on the lab is
@@ -27,9 +29,10 @@ Service on the lab needs an external IP (kourier stays `<pending>`).
 3. `hc.feature_ready` grew by exactly the number of applications (edge-triggered readiness, no duplicates).
 4. `hc.enrichment.dlq` did not grow.
 5. The application read back through the API carries the applicant's name decrypted (KMS unwrap works) and the citizen id masked.
-6. Triton's model repository is an `s3://` URL and at least one model is READY.
+6. The synthetic application appears on the feature readiness and scoring topics.
+7. Triton's model repository is an `s3://` URL and at least one model is READY.
 
-Exit codes of the e2e script: 0 passed, 1 a check failed, 3 Flink has no running jobs (nothing was submitted).
+Exit codes of the e2e script are 0 for success, 1 for a failed check, and 3 when either required Flink job is unavailable.
 
 For the `eks-oss` lab that uses in-cluster MinIO for documents, the presigned upload URL may name a Kubernetes-only service. From the lab host, forward that service to loopback before running the smoke:
 
@@ -41,22 +44,24 @@ In a second terminal run `UPLOAD_BASE=http://127.0.0.1:19000 make test-env-e2e T
 
 The same smoke entry point supports both targets. Run `make test-env-e2e TARGET=eks-oss ENV=test` or `make test-env-e2e TARGET=aws-managed ENV=test` after the selected overlay is active. Export the lab applicant portal client secret before running. The check reads Kafka offsets through the deployed feature consumer, refuses a mismatched broker, and records runtime image IDs and ready Triton model versions in the JSON. Save each result separately and compare image IDs and model versions before comparing behavior. In the managed emulator run, PostgreSQL and Redis remain in-cluster.
 
-## Flink is a user step
+## Flink recovery
 
-The scripts never submit Flink jobs. When there are none running, `test-env-up` prints a notice and `test-env-e2e` stops with exit 3. Run on the lab, then repeat the make target:
+Startup and the smoke test require both the CDC application ETL and bureau aggregation jobs in `RUNNING` state. Run `make build-flink MINIKUBE_PROFILE=mlops` after updating the Flink source. If either job is unavailable, stop any remaining old Flink jobs and run the recovery target for the selected broker.
 
+```bash
+make test-env-flink-recover TARGET=eks-oss
+make test-env-flink-recover TARGET=aws-managed
 ```
-bash ~/crs-logs/lt2/flink-resubmit.sh
-```
 
-It resubmits both jobs with `FLINK_SCAN_STARTUP_MODE=latest-offset`, so nothing is replayed.
+Run only the command for your active target. The repository checkpoint target restores the latest checkpoint for each job. With no checkpoint, the default is `earliest-offset`. Use only checkpoints from the current broker generation. If the broker was recreated, review and retire its previous checkpoint prefix before submitting jobs. To deliberately discard older events on a disposable test broker, use `FLINK_COLD_START_MODE=latest-offset` on the recovery target after confirming that no compatible checkpoint should be restored.
+
+After switching to a fresh managed broker, run `make test-env-e2e TARGET=aws-managed ENV=test` with both jobs submitted to that broker. Check the feature readiness events, scoring events, and the recorded automated decision for the synthetic smoke application.
 
 ## Recovery after a reboot
 
-1. `make test-env-up TARGET=eks-oss`. Minikube and the emulator come back, Terraform recreates the resources the emulator lost, secrets are written again, the overlay and the Feast registry are reapplied.
-2. Read the notice about earlier PII. The emulator keeps keys in memory: after a restart the old KMS keys are gone and PII wrapped by them (rows of `applicant_identity` with `key_id` `kms*`) cannot be decrypted. It is disposable test data. The script lists the rows (dry run). `TEST_ENV_RESET_PII=1 make test-env-up TARGET=eks-oss` deletes exactly those applications, and their status rows, never anything else.
-3. Redis has no persistence, so the Feast online store is empty after a reboot, and the Flink jobs are gone. Run the Flink step above.
-4. `make test-env-status`, then `make test-env-e2e`.
+1. Run `make test-env-up` with the intended target. The emulator creates new keys after a restart. Earlier PII can remain unreadable.
+2. Review the count of applications with KMS-wrapped PII in the status table. The count includes both current and earlier keys. Startup refuses `TEST_ENV_RESET_PII=1` because the stored key alias cannot prove which rows are stale.
+3. Restore the Flink jobs using the commands above and continue with `make test-env-status` and `make test-env-e2e`.
 
 ## What the test environment proves
 

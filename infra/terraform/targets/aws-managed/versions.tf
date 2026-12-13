@@ -12,14 +12,6 @@ terraform {
     }
   }
 
-  # Test: local state (terraform.tfstate in this folder, ignored by git through the repository's tfstate rules).
-  # Prod: remote state in S3 with locking, encrypted with a CMK; the state holds the ElastiCache auth token, so restrict
-  # the bucket and the key to the deployment role. Uncomment and fill in, then `terraform init -migrate-state`.
-  # backend "s3" {
-  #   bucket       = "<state bucket, versioned, SSE-KMS>"
-  #   key          = "credit-risk/aws-managed/terraform.tfstate"
-  #   region       = "us-east-1"
-  #   use_lockfile = true
-  #   encrypt      = true
-  # }
+  # The test root uses local state. scripts/prod-terraform.sh stages this root
+  # with a separate S3 backend configured for locking and encryption.
 }

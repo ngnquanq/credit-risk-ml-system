@@ -9,14 +9,14 @@ data:
     #!/bin/sh
     set -eu
     echo "Waiting for Debezium Connect to be ready..."
-    until curl -sf http://debezium-connect:8083/connector-plugins >/dev/null 2>&1; do
+    until curl --max-time 5 -sf http://debezium-connect:8083/connector-plugins >/dev/null 2>&1; do
       echo "  Debezium not ready yet, retrying in 5s..."
       sleep 5
     done
 
     echo "Debezium is ready. Creating PostgreSQL connector..."
 
-    curl --fail --silent --show-error --output /dev/null -X PUT "http://debezium-connect:8083/connectors/${CDC_CONNECTOR_NAME}/config" \
+    curl --max-time 30 --fail --silent --show-error --output /dev/null -X PUT "http://debezium-connect:8083/connectors/${CDC_CONNECTOR_NAME}/config" \
       -H "Content-Type: application/json" \
       -d "{
         \"connector.class\": \"io.debezium.connector.postgresql.PostgresConnector\",
@@ -39,7 +39,7 @@ data:
       }"
 
     echo ""
-    echo "✅ Debezium connector setup completed!"
+    echo "Debezium connector setup completed!"
 ---
 apiVersion: batch/v1
 kind: Job
@@ -49,6 +49,7 @@ metadata:
   labels:
     app: cdc-connector-init
 spec:
+  activeDeadlineSeconds: 170
   backoffLimit: 5
   template:
     metadata:

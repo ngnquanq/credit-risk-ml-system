@@ -38,7 +38,7 @@ images:
     newName: redis
     newTag: 7-alpine
   - name: ngnquanq/feast-repo
-    newTag: v18
+    newTag: v19
 
 # Resource name prefix (optional)
 # namePrefix: hc-

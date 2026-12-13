@@ -59,7 +59,7 @@ def test_keycloak_mounts_the_blocklist_where_keycloak_looks_for_it():
     assert mount["mountPath"] == "/opt/keycloak/data/password-blacklists" and mount["readOnly"] is True
     volume = next(v for v in sts["spec"]["template"]["spec"]["volumes"] if v["name"] == "password-blocklist")
     assert volume["configMap"]["name"] == "keycloak-password-blocklist"
-    assert "keycloak-password-blocklist" in (ROOT / "Makefile").read_text()
+    assert "keycloak-password-blocklist" in (ROOT / "make/security.mk").read_text()
 
 
 def test_apply_script_defaults_to_dry_run():

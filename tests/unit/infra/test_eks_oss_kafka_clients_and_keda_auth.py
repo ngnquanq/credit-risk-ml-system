@@ -5,7 +5,10 @@ import re
 import pytest
 import yaml
 
-from test_irsa_and_kafka_security import AWS, EKS, ROOT, _build, aws_rendered, prod_rendered  # noqa: F401  (fixtures)
+from test_irsa_and_kafka_security import ROOT, _build, aws_rendered, prod_rendered  # noqa: F401  (fixtures)
+
+EKS = ROOT / "platform/targets/eks-oss"
+AWS = ROOT / "platform/targets/aws-managed"
 
 KEDA = ROOT / "platform/foundation/keda"
 CLIENT_OVERLAYS = ("consumers/prod", "decision-recorder/prod", "feast/prod", "flink")
@@ -26,9 +29,8 @@ def _security(docs):
 
 
 @pytest.mark.parametrize("overlay", CLIENT_OVERLAYS)
-@pytest.mark.usefixtures("prod_rendered")
-def test_every_eks_oss_prod_client_overlay_has_tls_scram_clients(overlay):
-    docs = _build(EKS / overlay)
+def test_every_eks_oss_prod_client_overlay_has_tls_scram_clients(overlay, prod_rendered):
+    docs = _build(prod_rendered / overlay)
     security = _security(docs)
     assert security, overlay
     assert all(data == CLIENT_ENV for data in security.values())
@@ -42,28 +44,25 @@ def test_every_eks_oss_prod_client_overlay_has_tls_scram_clients(overlay):
     assert "PLAINTEXT" not in yaml.safe_dump(docs).replace("PLAINTEXT_", "") or overlay == "flink"
 
 
-@pytest.mark.usefixtures("prod_rendered")
-def test_the_bootstrap_is_the_sasl_ssl_listener_the_certificate_names():
+def test_the_bootstrap_is_the_sasl_ssl_listener_the_certificate_names(prod_rendered):
     endpoints = (ROOT / "platform/config/endpoints/endpoints.env").read_text()
     bootstrap = re.search(r"^KAFKA_BOOTSTRAP_SERVERS=(.+)$", endpoints, re.M).group(1)
     host, port = bootstrap.rsplit(":", 1)
-    cert = next(d for d in _build(EKS / "messaging/prod") if d["kind"] == "Certificate")
+    cert = next(d for d in _build(prod_rendered / "messaging/prod") if d["kind"] == "Certificate")
     assert host in cert["spec"]["dnsNames"] and port == "9092"
 
 
-@pytest.mark.usefixtures("prod_rendered")
-def test_credentials_secret_exists_for_each_client_namespace():
+def test_credentials_secret_exists_for_each_client_namespace(prod_rendered):
     secrets = {}
     for overlay in ("messaging/prod", "decision-recorder/prod", "feast/prod"):
-        for d in _build(EKS / overlay):
+        for d in _build(prod_rendered / overlay):
             if d["kind"] == "ExternalSecret" and d["metadata"]["name"] == "kafka-client-credentials":
                 secrets[d["metadata"]["namespace"]] = True
     assert set(secrets) == {"data-services", "api-gateway", "feature-registry"}
 
 
-@pytest.mark.usefixtures("prod_rendered")
-def test_eks_oss_flink_state_is_minio_and_carries_no_irsa():
-    docs = _build(EKS / "flink")
+def test_eks_oss_flink_state_is_minio_and_carries_no_irsa(prod_rendered):
+    docs = _build(prod_rendered / "flink")
     text = yaml.safe_dump(docs)
     assert "flink-state-minio" in text and "WebIdentityTokenCredentialsProvider" not in text
     assert any(d["kind"] == "PersistentVolumeClaim" for d in docs)
@@ -71,16 +70,14 @@ def test_eks_oss_flink_state_is_minio_and_carries_no_irsa():
     assert all("eks.amazonaws.com/role-arn" not in (d["metadata"].get("annotations") or {}) for d in sa)
 
 
-@pytest.mark.usefixtures("aws_rendered")
-def test_aws_managed_flink_keeps_s3_with_irsa():
-    managed = yaml.safe_dump(_build(AWS / "flink/prod"))
+def test_aws_managed_flink_keeps_s3_with_irsa(aws_rendered):
+    managed = yaml.safe_dump(_build(aws_rendered / "flink/prod"))
     assert "WebIdentityTokenCredentialsProvider" in managed and "s3://flink-state/checkpoints" in managed and "flink-state-minio" not in managed
     assert "eks.amazonaws.com/role-arn" in managed
 
 
-@pytest.mark.usefixtures("aws_rendered")
-def test_aws_managed_prod_clients_use_msk_settings_without_a_ca():
-    docs = _build(AWS / "feast/prod")
+def test_aws_managed_prod_clients_use_msk_settings_without_a_ca(aws_rendered):
+    docs = _build(aws_rendered / "feast/prod")
     security = _security(docs)
     assert list(security) == ["feature-registry"]
     assert security["feature-registry"] == {"KAFKA_SECURITY_PROTOCOL": "SASL_SSL", "KAFKA_SASL_MECHANISM": "SCRAM-SHA-512"}

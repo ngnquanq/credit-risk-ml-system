@@ -12,7 +12,7 @@ script fills them, so values never reach Terraform state.
 Target eks-oss keeps its objects in in-cluster MinIO, so it never passes --emulator-credentials: the S3-style secrets then hold
 the MinIO keys of the env files, one set per bucket owner.
 
-Never prints a value. A secret whose source variables are missing is skipped and the variable names are listed.
+Never prints a value. Missing variables are listed. Production requires all active secret inputs.
 Endpoint and CA: AWS_ENDPOINT_URL and AWS_CA_BUNDLE (boto3 reads both); unset means real AWS.
 """
 from __future__ import annotations
@@ -21,6 +21,7 @@ import argparse
 import configparser
 import json
 import os
+import re
 import secrets
 import sys
 from pathlib import Path
@@ -123,7 +124,14 @@ def generate_value(kind: str) -> str:
     return f"{kind.split(':', 1)[1]}-{secrets.token_hex(3)}"
 
 
-def build_payloads(env: dict[str, str], emulator_keys: tuple[str, str] | None = None, existing: dict[str, dict[str, str]] | None = None):
+def build_payloads(
+    env: dict[str, str],
+    emulator_keys: tuple[str, str] | None = None,
+    existing: dict[str, dict[str, str]] | None = None,
+    *,
+    excluded: frozenset[str] = frozenset(),
+    production: bool = False,
+):
     """Return ({secret: json text}, {secret: [missing variable names]}). Values stay inside the JSON text.
 
     `existing` is what Secrets Manager already holds per secret; generated keys found there are kept.
@@ -135,7 +143,13 @@ def build_payloads(env: dict[str, str], emulator_keys: tuple[str, str] | None = 
     sources: dict[str, dict[str, str]] = {**SOURCES, **EXTRA_SOURCES}
     for secret in GENERATED.keys() - sources.keys():
         sources[secret] = {}
+    if production:
+        excluded = excluded | S3_SECRETS_ALL_KEYS | {"data-services/minio-root-credentials"}
     for secret, mapping in sources.items():
+        if secret in excluded:
+            continue
+        if production and secret == "api-gateway/api-secrets":
+            mapping = {key: var for key, var in mapping.items() if not key.startswith("MINIO_")}
         obj: dict[str, str] = {}
         absent: list[str] = []
         for key, var in mapping.items():
@@ -162,15 +176,17 @@ def build_payloads(env: dict[str, str], emulator_keys: tuple[str, str] | None = 
     return payloads, missing
 
 
-def read_existing(client) -> dict[str, dict[str, str]]:
+def read_existing(client, secrets_to_write: set[str], *, production: bool) -> dict[str, dict[str, str]]:
     """Current values of the secrets that hold generated keys (empty on a dry run or when a secret has no value yet)."""
     found: dict[str, dict[str, str]] = {}
     if client is None:
         return found
-    for secret in GENERATED:
+    for secret in GENERATED.keys() & secrets_to_write:
         try:
             found[secret] = json.loads(client.get_secret_value(SecretId=f"crs/{secret}")["SecretString"])
-        except Exception:  # no value yet (ResourceNotFoundException) or not JSON: generate
+        except Exception as error:
+            if production and not isinstance(error, client.exceptions.ResourceNotFoundException):
+                raise
             continue
     return found
 
@@ -193,11 +209,12 @@ def apply_s3_secrets_to_cluster(payloads: dict[str, str]) -> None:
         print(f"applied  {secret}")
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, *, excluded: frozenset[str] = frozenset()) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--env", choices=("test", "prod"), default=os.environ.get("ENV", "test"))
     parser.add_argument("--env-file", action="append", default=[], help="KEY=VALUE file; repeatable; the process environment fills the rest")
     parser.add_argument("--emulator-credentials", help="target aws-managed, test only: emulator credentials file; S3 key pairs use it (never for eks-oss, whose objects are in MinIO)")
-    parser.add_argument("--region", default=os.environ.get("AWS_DEFAULT_REGION", "us-east-1"))
+    parser.add_argument("--region", default=os.getenv("AWS_REGION") or os.getenv("AWS_DEFAULT_REGION", "us-east-1"))
     parser.add_argument("--apply", action="store_true", help="write (default is a dry run)")
     parser.add_argument(
         "--s3-secrets-to-cluster", action="store_true",
@@ -206,16 +223,41 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
+    if args.env not in ("test", "prod"):
+        parser.error("--env must be test or prod")
+    production = args.env == "prod"
+    if production and (args.emulator_credentials or args.s3_secrets_to_cluster):
+        parser.error("emulator credentials and direct Kubernetes writes require --env test")
+
     env = dict(os.environ)
     for item in args.env_file:
         env.update(parse_env_file(Path(item).expanduser()))
     emulator_keys = read_emulator_credentials(Path(args.emulator_credentials).expanduser()) if args.emulator_credentials else None
+    payloads, missing = build_payloads(env, emulator_keys, excluded=excluded, production=production)
+    if production and missing:
+        for secret, names in sorted(missing.items()):
+            print(f"missing  crs/{secret}: {', '.join(names)}", file=sys.stderr)
+        return 2
+
     client = None
     if args.apply:
         import boto3
 
+        if production:
+            expected = os.environ.get("AWS_PROD_ACCOUNT_ID", "")
+            if not re.fullmatch(r"[0-9]{12}", expected):
+                parser.error("set AWS_PROD_ACCOUNT_ID to the expected production account")
+            # Ensure both STS and Secrets Manager use the AWS endpoints.
+            os.environ["AWS_IGNORE_CONFIGURED_ENDPOINT_URLS"] = "true"
+            sts = boto3.client("sts", region_name=args.region)
+            if sts.get_caller_identity()["Account"] != expected:
+                parser.error("AWS caller identity does not match AWS_PROD_ACCOUNT_ID")
         client = boto3.client("secretsmanager", region_name=args.region)
-    payloads, missing = build_payloads(env, emulator_keys, read_existing(client))
+        existing = read_existing(client, set(payloads), production=production)
+        if existing:
+            payloads, missing = build_payloads(
+                env, emulator_keys, existing, excluded=excluded, production=production
+            )
 
     if args.s3_secrets_to_cluster:
         if not (args.apply and emulator_keys):

@@ -32,5 +32,5 @@ def test_every_alert_matches_a_route_with_a_queue_the_receiver_knows():
 def test_routes_are_not_limited_to_one_namespace_and_a_make_target_installs_them():
     values = yaml.safe_load((MON / "kube-prometheus-stack/values.custom.yaml").read_text())
     assert values["alertmanager"]["alertmanagerSpec"]["alertmanagerConfigMatcherStrategy"] == {"type": "None"}
-    target = (ROOT / "Makefile").read_text().split("\nk8s-alerting:")[1].split("\nk8s-observability:")[0]
+    target = (ROOT / "make/observability-rules.mk").read_text().split("\nk8s-alerting:")[1].split("\nk8s-observability:")[0]
     assert all(f"monitoring/{d}/" in target for d in ("rules", "kafka-exporter", "alert-routing"))

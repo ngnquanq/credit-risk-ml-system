@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
-# TEST ONLY. Short status table of the test environment. Read-only; always exits 0.
+# TEST ONLY. Read-only status table for the pinned test cluster.
 set -uo pipefail
 . "$(dirname "$0")/lib.sh"
+require_test_env
+target_dirs
+trap unpin_test_cluster EXIT
+pin_test_cluster
 row() { printf '%-26s %s\n' "$1" "$2"; }
 
 row "minikube ($MINIKUBE_PROFILE)" "$(minikube status -p "$MINIKUBE_PROFILE" --format '{{.Host}}/{{.APIServer}}' 2>/dev/null || echo unknown)"
@@ -11,12 +15,11 @@ for d in model-serving/triton model-serving/promoter api-gateway/api-service fea
   ready="$(kubectl -n "${d%%/*}" get deploy "${d##*/}" -o jsonpath='{.status.readyReplicas}/{.spec.replicas}' 2>/dev/null || echo missing)"
   row "$d" "${ready:-0/?}"
 done
-jobs="$(flink_running_jobs)"
-case "$jobs" in
-  -1) row "flink running jobs" "unknown (job manager not reachable)" ;;
-  0)  row "flink running jobs" "0  -> run: $FLINK_RESUBMIT_CMD" ;;
-  *)  row "flink running jobs" "$jobs" ;;
-esac
-stale="$(ops_sql "select count(*) from applicant_identity where key_id like 'kms%'" 2>/dev/null || echo "?")"
-row "applications with kms* PII" "$stale"
+if "${PYTHON:-python3}" "$ROOT/scripts/test-env/flink_jobs.py" --target "$TARGET" >/dev/null 2>&1; then
+  row "required Flink jobs" "running"
+else
+  row "required Flink jobs" "not ready (make test-env-flink-recover)"
+fi
+kms_rows="$(ops_sql "select count(*) from applicant_identity where key_id like 'kms%'" 2>/dev/null || echo "?")"
+row "applications with kms* PII" "$kms_rows"
 exit 0

@@ -147,6 +147,10 @@ Two AWS targets share one trunk of manifests and services. Identify a deployment
 
 Shared Terraform modules are in [`infra/terraform/modules`](infra/terraform/modules). Make targets: `target-eks-oss-render`, `target-eks-oss-put-secrets`, `k8s-target-eks-oss`, `k8s-target-eks-oss-eso`, `target-aws-managed-plan`, `target-aws-managed-apply`, `target-aws-managed-render`, `target-aws-managed-put-secrets`, `k8s-target-aws-managed`.
 
+For production, supply `AWS_PROD_ACCOUNT_ID`, `TF_PROD_STATE_BUCKET`, and the intended AWS credentials. Set `TF_PROD_STATE_REGION` if the versioned state bucket is in a different region. Copy the target's `prod.tfvars.example` to `prod.tfvars` and set the production values. Run `bash scripts/prod-terraform.sh <target> plan` and use `apply` through the release checklist. Each target uses its own encrypted S3 state key with lockfiles enabled. Existing production state must already be in that key before using the wrapper.
+
+Run `make target-<target>-put-secrets ENV=prod APPLY=1` with the required values exported or with explicit `PROD_ENV_FILES`. The command checks the state backend and the AWS caller account. Omit `APPLY=1` to validate the required inputs without writing. Overlay application waits for ExternalSecrets before restarting dependent services.
+
 Environments ([ADR-0021](docs/adr/0021-environments-dev-test-on-aws-emulator-prod-on-aws.md), [matrix](docs/architecture/environments.md)): dev and test are the same environment, one lab machine with Minikube and the AWS Emulator. Prod is real AWS, created on demand; nothing in this repository applies to real AWS automatically. The emulator cannot show IAM and key-policy enforcement, multi-broker MSK, RDS logical replication or performance; the matrix lists the checks done statically instead. Emulator compatibility: [aws-emulator-compatibility.md](docs/03-handoff/aws-emulator-compatibility.md), image and probes: [`infra/emulator/`](infra/emulator/README.md).
 
 ## Security

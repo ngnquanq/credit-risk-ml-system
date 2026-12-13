@@ -13,7 +13,7 @@ A real-time-only cut (`Deploy-Minikube-RealTime`) leaves out training, observabi
 | Cluster | Minikube profile `mlops`, Docker driver, Kubernetes v1.28.3, a single node |
 | Resources | 20 CPU, 24 GB RAM, 80 GB disk (`make k8s-up`) |
 | Addons | ingress (ingress-nginx), metallb, metrics-server |
-| Image strategy | App images are built into Minikube's Docker daemon (`make build-*`). Scoring images are built in-cluster by the serving watcher and pushed to `docker-registry.model-serving:5000`. Feast uses `ngnquanq/feast-repo:v18` from Docker Hub. |
+| Image strategy | App images are built into Minikube's Docker daemon (`make build-*`). Scoring images are built in-cluster by the serving watcher and pushed to `docker-registry.model-serving:5000`. Feast uses `ngnquanq/feast-repo:v19` from Docker Hub. |
 | Host coupling | The InferenceService template adds `hostAliases` for `192.168.49.1 → host.minikube.internal, broker, kafka`. OTLP exports go to `host.minikube.internal:30317`. |
 
 ## 6.2 Namespaces and workloads

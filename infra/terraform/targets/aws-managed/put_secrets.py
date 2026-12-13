@@ -3,7 +3,7 @@
 
 Target eks-oss's put_secrets.py, unchanged, minus the entries Terraform of this target writes itself (the SCRAM credentials of
 the Kafka users, the Knative Kafka secret, the Redis auth token). Same options and behaviour: dry run unless --apply, no value is
-ever printed, a secret whose source variables are missing is skipped.
+ever printed. Production requires all active secret inputs.
 
   put_secrets.py --env-file ~/crs-lab.env --apply
 
@@ -41,8 +41,11 @@ SOURCES = {name: keys for name, keys in eks_oss.SOURCES.items() if name not in T
 
 
 def main(argv: list[str] | None = None) -> int:
-    eks_oss.SOURCES = SOURCES  # build_payloads reads the module-level dict
-    return eks_oss.main(argv)
+    excluded = frozenset(TERRAFORM_OWNED) | {
+        "knative-eventing/knative-channel-kafka-auth",
+        "kserve/model-monitoring-kafka-credentials",
+    }
+    return eks_oss.main(argv, excluded=excluded)
 
 
 if __name__ == "__main__":

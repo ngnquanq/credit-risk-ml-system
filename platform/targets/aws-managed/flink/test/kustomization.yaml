@@ -1,11 +1,45 @@
-# Test: the Flink deployment and the two submit jobs of the repository (state stays on the pod volume) with Kafka on MSK.
-# Not applied on the lab: the running jobs are not resubmitted.
+# Test: emulator MSK with checkpoints on the test cluster MinIO.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: data-services
 resources:
-  - ../../../../../services/stream-features/deploy
+  - ../../../../../services/stream-features/overlays/checkpoints-minio
 components:
   - ../../rendered/managed-endpoints
   - ../../components/kafka-client-security
   - ../../components/kafka-emulator-ca
+
+# Broker offsets from the in-cluster Kafka target cannot be restored onto MSK.
+patches:
+  - target: {kind: Job, name: flink-submit-pii}
+    patch: |-
+      apiVersion: batch/v1
+      kind: Job
+      metadata: {name: flink-submit-pii}
+      spec:
+        template:
+          spec:
+            containers:
+              - name: submit-pii
+                env:
+                  - {name: FLINK_CHECKPOINT_DIR, value: s3://flink-state/checkpoints-aws-managed}
+  - target: {kind: Job, name: flink-submit-bureau}
+    patch: |-
+      apiVersion: batch/v1
+      kind: Job
+      metadata: {name: flink-submit-bureau}
+      spec:
+        template:
+          spec:
+            containers:
+              - name: submit-bureau
+                env:
+                  - {name: FLINK_CHECKPOINT_DIR, value: s3://flink-state/checkpoints-aws-managed}
+  - target: {kind: ConfigMap, name: flink-config}
+    patch: |-
+      - op: replace
+        path: /data/FLINK_CHECKPOINT_DIR
+        value: s3://flink-state/checkpoints-aws-managed
+      - op: add
+        path: /data/FLINK_JOB_TARGET
+        value: aws-managed

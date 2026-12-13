@@ -17,14 +17,15 @@ cleanup() {
     bash "$ROOT/scripts/lab/api_flow_identity.sh" down >&2 || warn "api_flow_identity.sh down failed: run it by hand"
   fi
   rm -rf "$WORK"
+  unpin_test_cluster
 }
 trap cleanup EXIT
+pin_test_cluster
 exec 3>&1; exec 1>&2   # progress to stderr, JSON to fd 3
 
-jobs="$(flink_running_jobs)"
-if [ "$jobs" = 0 ]; then
+if ! "$PYTHON" "$ROOT/scripts/test-env/flink_jobs.py" --target "$TARGET"; then
   flink_user_step
-  echo '{"passed": false, "reason": "flink has no running jobs", "checks": []}' >&3
+  echo '{"passed": false, "reason": "required Flink jobs are not running", "checks": []}' >&3
   exit 3
 fi
 
@@ -32,9 +33,12 @@ log "api_flow_identity.sh up"
 # Topic names come from the contract file (tests/unit/infra/test_topics.py forbids writing them out here).
 topic() { sed -n "s/^$1=//p" "$ROOT/contracts/topics/topics.env"; }
 TOPIC_READY="$(topic TOPIC_FEATURE_READY)"; TOPIC_DLQ="$(topic TOPIC_ENRICHMENT_DLQ)"
-[ -n "$TOPIC_READY" ] && [ -n "$TOPIC_DLQ" ] || die "topic names not found in contracts/topics/topics.env"
+TOPIC_SCORING="$(topic TOPIC_SCORING)"
+[ -n "$TOPIC_READY" ] && [ -n "$TOPIC_DLQ" ] && [ -n "$TOPIC_SCORING" ] || die "topic names not found in contracts/topics/topics.env"
 
-FR0="$(topic_end_offset "$TOPIC_READY")" || die "cannot read ready topic offsets on $TARGET"
+FR_START="$(topic_probe offsets "$TOPIC_READY")" || die "cannot read ready topic offsets on $TARGET"
+SCORING_START="$(topic_probe offsets "$TOPIC_SCORING")" || die "cannot read scoring topic offsets on $TARGET"
+FR0="$("$PYTHON" -c 'import json,sys; print(sum(json.loads(sys.argv[1]).values()))' "$FR_START")"
 DLQ0="$(topic_end_offset "$TOPIC_DLQ")" || die "cannot read dlq topic offsets on $TARGET"
 
 : "${APPLICANT_PORTAL_CLIENT_SECRET:?Set the lab applicant portal client secret before running this smoke test}"
@@ -68,6 +72,10 @@ echo "$((DLQ1 - DLQ0))" > "$WORK/dlq.txt"
 log "PII readable through the API"
 APP_ID="$("$PYTHON" "$HERE/e2e_summary.py" app-id < "$WORK/api_flow.out" || true)"
 if [ -n "$APP_ID" ]; then
+  if topic_probe find "$TOPIC_READY" "$FR_START" "$APP_ID" &&
+     topic_probe find "$TOPIC_SCORING" "$SCORING_START" "$APP_ID"; then
+    echo "ok" > "$WORK/stream_events.txt"
+  fi
   API_URL=http://127.0.0.1:18000 TOKEN="$(cat "$TOKEN_FILE")" "$PYTHON" "$HERE/e2e_summary.py" pii "$APP_ID" > "$WORK/pii.txt" || echo "error" > "$WORK/pii.txt"
 else
   echo "no application id" > "$WORK/pii.txt"

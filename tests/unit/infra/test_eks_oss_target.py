@@ -11,7 +11,6 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[3]
 TARGET = ROOT / "platform/targets/eks-oss"
-RENDERED = TARGET / "rendered"
 TF = ROOT / "infra/terraform/targets/eks-oss"
 sys.path.insert(0, str(TF))
 
@@ -34,33 +33,23 @@ SAMPLE = {
 
 
 @pytest.fixture(scope="module")
-def rendered():
-    """Render sample Terraform outputs into the (git-ignored) rendered folder, and put it back afterwards."""
-    backup = None
-    if (RENDERED / "target-config.env").exists():
-        backup = RENDERED.parent / "rendered.keep"
-        shutil.copytree(RENDERED, backup, dirs_exist_ok=True)
-    yield
-    for item in RENDERED.iterdir():
-        if item.name != ".gitignore":
-            shutil.rmtree(item) if item.is_dir() else item.unlink()
-    if backup:
-        shutil.copytree(backup, RENDERED, dirs_exist_ok=True)
-        shutil.rmtree(backup)
+def rendered(overlay_targets):
+    return overlay_targets / "eks-oss"
 
 
-def _render(env: str):
+def _render(target: Path, env: str):
+    out = target / "rendered"
     for name, text in render_outputs.render(SAMPLE, env).items():
-        path = RENDERED / name
+        path = out / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
     if env == "test":
         for stale in ("irsa", "ecr-images"):
-            shutil.rmtree(RENDERED / stale, ignore_errors=True)
+            shutil.rmtree(out / stale, ignore_errors=True)
 
 
-def _build(path: str, *extra: str) -> list[dict]:
-    out = subprocess.run(["kubectl", "kustomize", *extra, str(TARGET / path)], capture_output=True, text=True)
+def _build(target: Path, path: str, *extra: str) -> list[dict]:
+    out = subprocess.run(["kubectl", "kustomize", *extra, str(target / path)], capture_output=True, text=True)
     assert out.returncode == 0, f"{path}: {out.stderr}"
     return [d for d in yaml.safe_load_all(out.stdout) if d]
 
@@ -81,23 +70,23 @@ def _pod_specs(docs):
 
 @pytest.mark.parametrize("env", ["test", "prod"])
 def test_every_overlay_builds_and_pins_every_image(rendered, env):
-    _render(env)
+    _render(rendered, env)
     for service in SERVICES:
-        for name, pod in _pod_specs(_build(f"{service}/{env}")):
+        for name, pod in _pod_specs(_build(rendered, f"{service}/{env}")):
             for container in pod.get("initContainers", []) + pod["containers"]:
                 image = container["image"]
                 tag = image.rsplit("/", 1)[-1]
                 assert ("@sha256:" in image) or (":" in tag and not tag.endswith(":latest")), f"{name}: {image}"
     for path in ["shared-config", f"egress-{env}", "external-secrets-" + env]:
-        assert _build(path)
-    assert _build("stores-prod") if env == "prod" else True
+        assert _build(rendered, path)
+    assert _build(rendered, "stores-prod") if env == "prod" else True
 
 
 def test_eks_oss_keeps_every_object_store_key_at_in_cluster_minio(rendered):
     """Target eks-oss is self-managed: no namespace's shared-endpoints names the emulator or S3 for object storage."""
     for env in ("test", "prod"):
-        _render(env)
-        maps = [d for d in _build("shared-config") if d["kind"] == "ConfigMap" and d["metadata"]["name"] == "shared-endpoints"]
+        _render(rendered, env)
+        maps = [d for d in _build(rendered, "shared-config") if d["kind"] == "ConfigMap" and d["metadata"]["name"] == "shared-endpoints"]
         assert len(maps) >= 6
         for cm in maps:
             assert cm["data"]["SERVING_MINIO_URL"] == "http://serving-minio.model-serving.svc.cluster.local:9000"
@@ -109,16 +98,16 @@ def test_eks_oss_keeps_every_object_store_key_at_in_cluster_minio(rendered):
 
 def test_eks_oss_overlays_reference_no_emulator_or_s3_endpoint_for_object_storage(rendered):
     for env in ("test", "prod"):
-        _render(env)
+        _render(rendered, env)
         for service in SERVICES:
-            text = yaml.safe_dump(_build(f"{service}/{env}"))
+            text = yaml.safe_dump(_build(rendered, f"{service}/{env}"))
             # The emulator stays for KMS and Secrets Manager (an AWS_ENDPOINT_URL value is allowed); no object-store key may name it.
             for forbidden in ("s3.us-east-1.amazonaws.com", "s3.amazonaws.com"):
                 assert forbidden not in text, f"{service}/{env}: {forbidden}"
-            for doc in _build(f"{service}/{env}"):
+            for doc in _build(rendered, f"{service}/{env}"):
                 if doc["kind"] == "ConfigMap" and doc["metadata"]["name"] == "shared-endpoints":
                     assert "192.168.49.50" not in yaml.safe_dump(doc["data"])
-        text = yaml.safe_dump(_build("shared-config"))
+        text = yaml.safe_dump(_build(rendered, "shared-config"))
         assert "192.168.49.50" not in text and "s3.us-east-1.amazonaws.com" not in text
 
 
@@ -135,17 +124,17 @@ def test_aws_managed_rendering_points_the_same_overlays_at_s3(rendered):
 
 
 def test_s3_users_trust_the_emulator_ca_in_test_only(rendered):
-    _render("test")
+    _render(rendered, "test")
     for service in ("promoter", "monitoring", "feast", "api", "scoring"):
-        pods = dict(_pod_specs(_build(f"{service}/test")))
+        pods = dict(_pod_specs(_build(rendered, f"{service}/test")))
         for name, pod in pods.items():
             if name in ("feast-redis",):
                 continue
             envs = {e["name"]: e.get("value") for c in pod["containers"] for e in c.get("env", [])}
             assert envs.get("AWS_CA_BUNDLE") == "/etc/emulator-ca/ca.crt", f"{service}/{name}"
-    _render("prod")
+    _render(rendered, "prod")
     for service in SERVICES:
-        text = json.dumps(_build(f"{service}/prod"))
+        text = json.dumps(_build(rendered, f"{service}/prod"))
         assert "emulator" not in text and "AWS_CA_BUNDLE" not in text, service
 
 
@@ -158,8 +147,8 @@ def test_s3_clients_are_path_style_and_signed_with_v4_by_the_shared_builder():
 
 
 def test_api_uses_kms_for_personal_data_and_keeps_documents_in_minio(rendered):
-    _render("test")
-    docs = _build("api/test")
+    _render(rendered, "test")
+    docs = _build(rendered, "api/test")
     config = next(d for d in docs if d["kind"] == "ConfigMap" and d["metadata"]["name"] == "api-config")["data"]
     assert config["APP_PII_KEY_PROVIDER"] == "kms"
     assert config["APP_PII_KMS_KEYS"] == "kms1:alias/crs-pii-kek"
@@ -167,29 +156,29 @@ def test_api_uses_kms_for_personal_data_and_keeps_documents_in_minio(rendered):
 
 
 def test_prod_pods_carry_no_static_aws_keys(rendered):
-    _render("prod")
+    _render(rendered, "prod")
     for service in SERVICES:
-        docs = _build(f"{service}/prod")
+        docs = _build(rendered, f"{service}/prod")
         for name, pod in _pod_specs(docs):
             for container in pod["containers"]:
                 for var in container.get("env", []):
                     assert var["name"] not in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "SCORING_BUNDLE_ACCESS_KEY_ID",
                                                "SCORING_BUNDLE_SECRET_ACCESS_KEY"), f"{service}/{name}: {var['name']}"
-    mappings = _build("secret-mappings-prod")
+    mappings = _build(rendered, "secret-mappings-prod")
     keys = {d["metadata"]["name"]: {x["secretKey"] for x in d["spec"]["data"]} for d in mappings}
     assert "minio-root-credentials" not in keys and "triton-models-reader" not in keys
     assert not {"MINIO_ACCESS_KEY", "MINIO_SECRET_KEY"} & keys["api-secrets"]
 
 
 def test_prod_service_accounts_that_call_aws_are_annotated(rendered):
-    _render("prod")
+    _render(rendered, "prod")
     annotated = {}
     for service in ("promoter", "triton"):
-        for d in _build(f"{service}/prod"):
+        for d in _build(rendered, f"{service}/prod"):
             if d["kind"] == "ServiceAccount":
                 annotated[d["metadata"]["name"]] = d["metadata"].get("annotations", {}).get("eks.amazonaws.com/role-arn")
     assert annotated["promoter"].endswith("role/crs-promoter") and annotated["triton"].endswith("role/crs-triton")
-    cluster = next(d for d in _build("cnpg", "--load-restrictor", "LoadRestrictionsNone") if d["kind"] == "Cluster")
+    cluster = next(d for d in _build(rendered, "cnpg", "--load-restrictor", "LoadRestrictionsNone") if d["kind"] == "Cluster")
     assert cluster["spec"]["serviceAccountTemplate"]["metadata"]["annotations"]["eks.amazonaws.com/role-arn"].endswith("crs-ops-db")
 
 
@@ -218,8 +207,8 @@ def test_scoring_prod_patch_removes_exactly_the_key_pair_entries():
 
 
 def test_flink_target_repeats_the_base_properties_and_sets_group_offsets(rendered):
-    _render("prod")
-    docs = _build("flink")
+    _render(rendered, "prod")
+    docs = _build(rendered, "flink")
     config = next(d for d in docs if d["kind"] == "ConfigMap" and d["metadata"]["name"] == "flink-config")
     assert config["data"]["FLINK_SCAN_STARTUP_MODE"] == "group-offsets"
     base = (ROOT / "services/stream-features/deploy/01-flink.yaml").read_text()
@@ -236,8 +225,8 @@ def test_flink_target_repeats_the_base_properties_and_sets_group_offsets(rendere
 
 
 def test_redis_persists_to_a_pvc(rendered):
-    _render("test")
-    docs = _build("feast/test")
+    _render(rendered, "test")
+    docs = _build(rendered, "feast/test")
     assert any(d["kind"] == "PersistentVolumeClaim" and d["metadata"]["name"] == "feast-redis-data" for d in docs)
     redis = next(d for d in docs if d["kind"] == "Deployment" and d["metadata"]["name"] == "feast-redis")
     command = redis["spec"]["template"]["spec"]["containers"][0]["command"]
@@ -246,8 +235,8 @@ def test_redis_persists_to_a_pvc(rendered):
 
 
 def test_triton_test_overlay_trusts_the_extra_ca(rendered):
-    _render("test")
-    deployment = next(d for d in _build("triton/test") if d["kind"] == "Deployment")
+    _render(rendered, "test")
+    deployment = next(d for d in _build(rendered, "triton/test") if d["kind"] == "Deployment")
     pod = deployment["spec"]["template"]["spec"]
     assert [c["name"] for c in pod["initContainers"]] == ["publish-models", "extra-ca"]
     publish = pod["initContainers"][0]
@@ -258,15 +247,15 @@ def test_triton_test_overlay_trusts_the_extra_ca(rendered):
 
 
 def test_triton_liveness_follows_the_repository_not_only_the_process(rendered):
-    _render("test")
-    deployment = next(d for d in _build("triton/test") if d["kind"] == "Deployment")
+    _render(rendered, "test")
+    deployment = next(d for d in _build(rendered, "triton/test") if d["kind"] == "Deployment")
     probe = deployment["spec"]["template"]["spec"]["containers"][0]["livenessProbe"]
     assert probe["exec"]["command"][-1].endswith("/v2/repository/index") and "POST" in probe["exec"]["command"]
 
 
 def test_triton_prod_init_container_has_no_static_keys(rendered):
-    _render("prod")
-    deployment = next(d for d in _build("triton/prod") if d["kind"] == "Deployment")
+    _render(rendered, "prod")
+    deployment = next(d for d in _build(rendered, "triton/prod") if d["kind"] == "Deployment")
     publish = deployment["spec"]["template"]["spec"]["initContainers"][0]
     assert publish["name"] == "publish-models"
     assert not {"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"} & {e["name"] for e in publish["env"]}
@@ -275,13 +264,13 @@ def test_triton_prod_init_container_has_no_static_keys(rendered):
 @pytest.mark.parametrize("env", ["test", "prod"])
 def test_egress_policies_select_only_pods_that_already_have_one(rendered, env):
     """A NetworkPolicy that selects a pod with no egress policy cuts its DNS: only promoter, triton and scoring may be selected."""
-    policies = [d for d in _build(f"egress-{env}") if d["kind"] == "NetworkPolicy"]
+    policies = [d for d in _build(rendered, f"egress-{env}") if d["kind"] == "NetworkPolicy"]
     assert {p["metadata"]["namespace"] for p in policies} == {"model-serving", "kserve"}
     for policy in policies:
         assert policy["spec"]["podSelector"], "an empty selector would take every pod of the namespace"
 
 
 def test_triton_recreates_its_pod_because_the_gpu_is_single(rendered):
-    _render("test")
-    deployment = next(d for d in _build("triton/test") if d["kind"] == "Deployment")
+    _render(rendered, "test")
+    deployment = next(d for d in _build(rendered, "triton/test") if d["kind"] == "Deployment")
     assert deployment["spec"]["strategy"] == {"type": "Recreate"}
