@@ -287,7 +287,7 @@ def test_local_initdb_states_which_migrations_it_applies():
 ])
 def test_both_application_forms_send_an_idempotency_key_derived_from_the_payload(path):
     text = (ROOT / path).read_text()
-    assert 'headers: { "Idempotency-Key": submissionKey(payload)' in text.replace("\n", " ").replace("  ", " ") or "submissionKey(payload)" in text
+    assert re.search(r'"Idempotency-Key": submissionKey\("(customers|staff)", payload\)', text)
     assert "body: payload" in text
 
 
