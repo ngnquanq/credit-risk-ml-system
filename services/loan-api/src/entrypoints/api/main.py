@@ -55,6 +55,7 @@ from loguru import logger
 # Tracing
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import or_
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
@@ -603,13 +604,14 @@ async def get_explanation(
     if decided is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No automated decision recorded yet")
     meta = decided.event_metadata or {}
-    # The human decision comes from the committed status row (event id "review:..."), never from an audit attempt:
+    # The human decision comes from the committed status row (event id "review:..." or a senior override "override:..."),
+    # never from an audit attempt:
     # an allowed attempt can still fail on the lease check or the commit.
     reviewed = (
         await db.execute(
             select(DbApplicationStatusLog)
             .where(DbApplicationStatusLog.sk_id_curr == row.sk_id_curr,
-                   DbApplicationStatusLog.event_id.like("review:%"))
+                   or_(DbApplicationStatusLog.event_id.like("review:%"), DbApplicationStatusLog.event_id.like("override:%")))
             .order_by(DbApplicationStatusLog.id.desc())
             .limit(1)
         )

@@ -440,6 +440,19 @@ async def test_override_is_role_scoped_idempotent_and_audited(api_client, act_as
     assert (await api_client.post(path, json={**body, "event_id": "another-event"})).status_code == 409
 
 
+async def test_explanation_names_the_senior_who_overrode(api_client, act_as, db_session):
+    row = await _application(db_session, "OVR4", channel="self", created_by_sub="cust-b")
+    await _status(db_session, "OVR4", "rejected", score=0.42, score_orientation="higher_is_riskier")
+    act_as("senior", "staff", {"senior_underwriter"})
+    done = await api_client.post(f"/api/v1/applications/{row.public_id}/override", json={
+        "direction": "low_side", "reason_code": "OVR_DOCUMENTS_VERIFIED", "event_id": "override-ovr4-id"})
+    assert done.status_code == 201, done.text
+    act_as("aud-1", "staff", {"auditor"})
+    review = (await api_client.get(f"/api/v1/applications/{row.public_id}/explanation")).json()["review"]
+    assert review["reviewer"] == "senior" and review["event_id"].startswith("override:")
+    assert review["reason_code"] == "OVR_DOCUMENTS_VERIFIED" and review["superseded"] is False
+
+
 @pytest.mark.parametrize("score", [0.46, "NaN"])
 async def test_override_refuses_unusable_or_above_floor(api_client, act_as, db_session, score):
     row = await _application(db_session, "OVR2", channel="self")
