@@ -39,7 +39,7 @@ async function submit(form: FormData) {
     // the customer key comes from the citizen ID, so returning customers keep their history.
     const payload = JSON.stringify(body);
     created = await api<{ id: string }>("staff", session, paths.applications, {
-      method: "POST", body: payload, headers: { "Idempotency-Key": submissionKey(payload) },
+      method: "POST", body: payload, headers: { "Idempotency-Key": submissionKey("staff", payload) },
     });
   } catch (error) {
     if (error instanceof ApiError && error.status === 409) redirect("/applications/new/exists");

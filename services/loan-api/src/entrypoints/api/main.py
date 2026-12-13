@@ -94,8 +94,12 @@ async def lifespan(app: FastAPI):
         # ADR-0014: never accept personal data without the keys to encrypt it.
         if settings.pii_keks is None or settings.pii_hmac_key is None:
             raise RuntimeError("APP_PII_KEKS and APP_PII_HMAC_KEY are required")
-    await init_db()
-    await check_schema(settings.schema_check_strict)
+    if settings.schema_check_strict:
+        # Migrations own the schema: create_all would hide a missing table or index the check must report.
+        await check_schema(True)
+    else:
+        await init_db()
+        await check_schema(False)
     await asyncio.to_thread(_document_store().ensure_bucket)
     yield
     logger.info("Shutting down Home Credit Loan API...")

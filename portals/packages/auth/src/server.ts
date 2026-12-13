@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHmac } from "node:crypto";
 import { Redis } from "ioredis";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -102,8 +102,10 @@ export class ApiError extends Error {
  * key and gets the original application back; a material edit changes the body, so it gets a new key. The API scopes
  * keys to the caller, so the body digest is enough.
  */
-export function submissionKey(body: string): string {
-  return createHash("sha256").update(body).digest("hex");
+export function submissionKey(realm: Realm, body: string): string {
+  // Keyed with the portal's client secret: the body holds a citizen ID and a phone number, and a bare digest of a
+  // low-entropy payload could be guessed offline from the stored key.
+  return createHmac("sha256", portal(realm).config.clientSecret).update(body).digest("hex");
 }
 
 /** Calls the Loan API with the user's access token (token relay). Never exposes the token to the browser. */

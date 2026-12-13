@@ -79,7 +79,7 @@ export async function submitApplication(form: FormData): Promise<void> {
     created = await api<{ id: string }>("customers", session, paths.applications, {
       method: "POST",
       body: payload,
-      headers: { "Idempotency-Key": submissionKey(payload) },
+      headers: { "Idempotency-Key": submissionKey("customers", payload) },
     });
   } catch (error) {
     const flash = !(error instanceof ApiError) ? "failed"
