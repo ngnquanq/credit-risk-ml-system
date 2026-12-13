@@ -21,7 +21,7 @@ PYTHONPATH=. pytest tests/unit tests/integration -q
 PYTHONPATH=. pytest tests/test_load/test_prediction_monitor_parsing.py -q
 ```
 
-Install the locked test environment with `uv sync --locked --extra test`, then run `make check` for the lint and boundary checks. Load tests need a running stack with Triton scoring; see `tests/test_load/`. CI is defined in [.github/workflows/test.yml](../.github/workflows/test.yml).
+Install the locked test environment with `uv sync --locked --extra test`, then run `make check` for the lint and boundary checks. `make check` stays offline, so it leaves out three CI gates: `make check-portal-types` (needs npm), `make check-release-digests` (release tags only) and the `kubectl kustomize` renders of the Triton overlays. Load tests need a running stack with Triton scoring; see `tests/test_load/`. CI is defined in [.github/workflows/test.yml](../.github/workflows/test.yml).
 
 Two directories have similar names and different jobs:
 
