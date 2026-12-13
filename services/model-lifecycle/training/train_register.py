@@ -52,15 +52,15 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # services/model-lifecycle: the validation package
     from feature_catalog.catalog import Catalog, load_set_status
     from feature_preprocessing import build_preprocessor, ece_score, load_feature_set, select_training_data
-    from lineage import stage_frame, stage_holdout
     from registration_artifacts import registration_signature
     from serving_export import export_serving_artifacts
 else:
     from feature_catalog.catalog import Catalog, load_set_status
     from .feature_preprocessing import build_preprocessor, ece_score, load_feature_set, select_training_data
-    from .lineage import stage_frame, stage_holdout
     from .registration_artifacts import registration_signature
     from .serving_export import export_serving_artifacts
+
+from lineage_digest import stage_frame, stage_holdout
 
 
 try:

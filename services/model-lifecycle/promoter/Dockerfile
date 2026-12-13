@@ -12,12 +12,11 @@ FROM python:3.11-slim
 ENV PYTHONPATH=/app PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PATH="/opt/venv/bin:$PATH"
 COPY --from=builder /opt/venv /opt/venv
 WORKDIR /app
-# The promoter, and the two shared libraries it imports. Nothing else from the repository.
+# The promoter and its shared libraries.
 COPY services/model-lifecycle/promoter/*.py /app/promoter/
-# Same canonical digest implementation used by the training entrypoint.
-COPY services/model-lifecycle/training/lineage.py /app/training/lineage.py
 # The champion validation gate (pure function, no third-party imports); must exist at build time.
 COPY services/model-lifecycle/validation/*.py /app/validation/
+COPY libs/lineage_digest /app/lineage_digest
 COPY libs/serving_bundle /app/serving_bundle
 COPY libs/preprocessing /app/preprocessing
 COPY libs/observability /app/observability

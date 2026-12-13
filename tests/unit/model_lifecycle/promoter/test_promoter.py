@@ -12,6 +12,7 @@ import pandas as pd
 import pytest
 
 import preprocessing
+from lineage_digest import dataset_digest
 from promoter.bundle import MANIFEST, BundleError, sha256_bytes
 from promoter.config import Settings
 from promoter.mlflow_source import Desired, ModelVersion
@@ -19,7 +20,6 @@ from promoter.reconcile import Reconciler, default_gate, missing_gate
 from promoter.routing import Routing, plan
 from promoter.storage import ConflictError, S3Storage
 from promoter.triton import TritonError, render_config
-from training.lineage import dataset_digest
 
 SPEC = {"num_other": ["A", "B"], "num_prev_ratio": [], "num_prev_other": [], "cat": ["K"]}
 
@@ -798,10 +798,9 @@ def test_restart_restores_missing_storage_from_exact_routed_version(world):
     assert world.versions_in_config() == ["1"]
 
 
-def test_promoter_imports_the_shared_lineage_module_under_one_name():
-    """The image ships training/lineage.py at the path the code imports, with no fallback import name."""
+@pytest.mark.parametrize(("image", "pythonpath"), [("promoter", "/app"), ("pipeline", "/opt/credit-risk")])
+def test_images_using_lineage_digest_copy_the_package(image, pythonpath):
     root = Path(__file__).resolve().parents[4]
-    dockerfile = (root / "services/model-lifecycle/promoter/Dockerfile").read_text()
-    assert "training/lineage.py /app/training/lineage.py" in dockerfile
-    storage = (root / "services/model-lifecycle/promoter/storage.py").read_text()
-    assert "from lineage import" not in storage
+    lines = (root / "services" / "model-lifecycle" / image / "Dockerfile").read_text().splitlines()
+    assert f"COPY libs/lineage_digest {pythonpath}/lineage_digest" in lines
+    assert any(line.startswith("ENV ") and f"PYTHONPATH={pythonpath}" in line.split() for line in lines)

@@ -162,7 +162,7 @@ source_modules = ["scoring"]
 forbidden_modules = ["audit", "authz", "core", "decisions", "domain", "entrypoints", "identity", "infrastructure", "workflows", "training", "flink", "feast_repo", "promoter"]
 
 [[tool.importlinter.contracts]]
-name = "training does not import the other services (promoter, validation and monitoring have their own contracts)"
+name = "the training package does not import loan-api, scoring, streaming services or promoter"
 type = "forbidden"
 source_modules = ["training"]
 forbidden_modules = ["audit", "authz", "core", "decisions", "domain", "entrypoints", "identity", "infrastructure", "workflows", "scoring", "flink", "feast_repo", "promoter"]
@@ -202,9 +202,6 @@ name = "the promoter depends on shared libraries only"
 type = "forbidden"
 source_modules = ["promoter"]
 forbidden_modules = ["audit", "authz", "core", "decisions", "domain", "entrypoints", "identity", "infrastructure", "workflows", "scoring", "training", "flink", "feast_repo", "feature_catalog"]
-# The one shared module: the Dockerfile ships training/lineage.py as /app/training/lineage.py so the promoter
-# and the trainer compute the same dataset digest under the same import name.
-ignore_imports = ["promoter.storage -> training.lineage"]
 
 [[tool.importlinter.contracts]]
 name = "the validation library depends on no service"

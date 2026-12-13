@@ -290,7 +290,7 @@ def train_and_register(
     from serving_export import export_serving_artifacts
     from pipeline_splits import validation_evidence_tags, verify_split_lineage
     from registration_artifacts import registration_signature
-    from lineage import stage_frame, stage_holdout
+    from lineage_digest import stage_frame, stage_holdout
     import sklearn
     import xgboost
 

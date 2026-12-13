@@ -98,7 +98,7 @@ class S3Storage:
     def freeze_training_data(self, version: str, path: Path, expected_digest: str) -> str:
         """Write the verified Parquet extract once beside the immutable serving bundle."""
         import pandas as pd
-        from training.lineage import dataset_digest
+        from lineage_digest import dataset_digest
 
         frame = pd.read_parquet(path)
         actual = dataset_digest(frame)

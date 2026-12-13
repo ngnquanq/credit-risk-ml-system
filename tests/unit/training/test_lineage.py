@@ -3,7 +3,7 @@ import json
 import pandas as pd
 import pytest
 
-from training.lineage import LineageError, dataset_digest, freeze_staged_frame, stage_frame
+from lineage_digest import LineageError, dataset_digest, freeze_staged_frame, stage_frame, stage_holdout
 
 
 def test_digest_is_independent_of_row_order_and_changes_with_values():
@@ -31,8 +31,6 @@ def test_staging_rejects_direct_identifiers(tmp_path):
 
 
 def test_holdout_is_staged_with_target_and_its_own_digest_and_never_with_ids(tmp_path):
-    from training.lineage import stage_holdout
-
     frame = pd.DataFrame({"A": [2.0, 1.0, 3.0], "B": ["y", "x", "y"], "TARGET": [0, 1, 0]})
     entry = stage_holdout(frame, tmp_path / "stage")
     staged = pd.read_parquet(tmp_path / "stage" / "holdout.parquet")
