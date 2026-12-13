@@ -13,6 +13,7 @@ k8s-flink-state-secret: ## Create Secret flink-state-credentials (random keys, n
 
 .PHONY: k8s-flink-checkpoints
 k8s-flink-checkpoints: k8s-flink-state-secret ## Apply Flink with checkpoints on MinIO and wait for both jobs (stop any running jobs before recovery)
+	@echo "Flink cold-start mode: $(FLINK_COLD_START_MODE) (applies when no checkpoint exists; set FLINK_COLD_START_MODE=latest-offset to skip the Kafka history)"
 	$(PYTHON) scripts/test-env/flink_recover.py "$(FLINK_CHECKPOINT_OVERLAY)" "$(FLINK_COLD_START_MODE)"
 	$(MAKE) k8s-flink-wait
 
