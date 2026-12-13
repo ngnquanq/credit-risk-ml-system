@@ -353,11 +353,24 @@ def publish_candidate(snapshot: Snapshot, client: ClickHouseHTTP) -> None:
         "SELECT snapshot_id, database_name, manifest_key, manifest_sha256, published_at_utc "
         "FROM application_mart_control.publication_events ORDER BY published_at_utc DESC LIMIT 1"
     )
-    published_at = datetime.now(timezone.utc)
-    clickhouse_time = published_at.replace(tzinfo=None).isoformat(sep=" ", timespec="milliseconds")
-    values = "\t".join((snapshot.snapshot_id, candidate, snapshot.manifest_key, snapshot.manifest_sha256, clickhouse_time))
-    client.execute("INSERT INTO application_mart_control.publication_events FORMAT TabSeparated", values.encode())
-    _publish_snapshot_pointer(snapshot, published_at.isoformat(timespec="milliseconds"))
+    existing = client.execute(
+        "SELECT database_name, manifest_key, manifest_sha256, published_at_utc "
+        "FROM application_mart_control.publication_events WHERE snapshot_id = {snapshot_id:String} "
+        "ORDER BY published_at_utc DESC LIMIT 1 FORMAT TabSeparated",
+        parameters={"snapshot_id": snapshot.snapshot_id},
+    ).strip()
+    identity = (candidate, snapshot.manifest_key, snapshot.manifest_sha256)
+    if existing:
+        *recorded_identity, clickhouse_time = existing.split("\t")
+        if tuple(recorded_identity) != identity:
+            raise ValueError("snapshot_id has already been published with a different candidate or manifest")
+        published_at = datetime.fromisoformat(clickhouse_time).replace(tzinfo=timezone.utc)
+    else:
+        published_at = datetime.now(timezone.utc)
+        clickhouse_time = published_at.replace(tzinfo=None).isoformat(sep=" ", timespec="milliseconds")
+        values = "\t".join((snapshot.snapshot_id, *identity, clickhouse_time))
+        client.execute("INSERT INTO application_mart_control.publication_events FORMAT TabSeparated", values.encode())
+    _publish_snapshot_pointer(snapshot, published_at.isoformat(timespec="milliseconds"), client)
     try:
         _push_publish_metric()
     except requests.RequestException:
@@ -365,11 +378,10 @@ def publish_candidate(snapshot: Snapshot, client: ClickHouseHTTP) -> None:
         pass
 
 
-def _publish_snapshot_pointer(snapshot: Snapshot, published_at: str) -> None:
+def _publish_snapshot_pointer(snapshot: Snapshot, published_at: str, client: ClickHouseHTTP) -> None:
     s3 = boto3.client("s3", endpoint_url=os.getenv("TRAINING_SNAPSHOT_S3_ENDPOINT"))
     root = f"{snapshot.prefix}/" if snapshot.prefix else ""
     history_key = f"{root}published/history/{snapshot.snapshot_id}.json"
-    latest_key = f"{root}published/latest.json"
     pointer = {
         "schema_version": 1,
         "snapshot_id": snapshot.snapshot_id,
@@ -379,7 +391,16 @@ def _publish_snapshot_pointer(snapshot: Snapshot, published_at: str) -> None:
     }
     body = json.dumps(pointer, sort_keys=True).encode("utf-8")
     s3.put_object(Bucket=snapshot.bucket, Key=history_key, Body=body, ContentType="application/json")
-    s3.put_object(Bucket=snapshot.bucket, Key=latest_key, Body=body, ContentType="application/json")
+    _write_latest_pointer_if_current(snapshot, client, s3, body)
+
+
+def _write_latest_pointer_if_current(snapshot: Snapshot, client: ClickHouseHTTP, s3: Any, body: bytes) -> None:
+    current = client.execute(
+        "SELECT snapshot_id, manifest_sha256 FROM application_mart_control.current_publication FORMAT TabSeparated"
+    ).strip()
+    if current == f"{snapshot.snapshot_id}\t{snapshot.manifest_sha256}":
+        latest_key = f"{snapshot.prefix}/published/latest.json" if snapshot.prefix else "published/latest.json"
+        s3.put_object(Bucket=snapshot.bucket, Key=latest_key, Body=body, ContentType="application/json")
 
 
 def matches_warehouse_publication(pointer: dict, timestamp: str) -> bool:
@@ -413,8 +434,7 @@ def publish_snapshot_pointers(snapshot: Snapshot) -> None:
         raise ValueError("published history does not match the selected snapshot")
     timestamp = publication_time(history, verify_legacy=lambda raw: matches_warehouse_publication(history, raw))
     history["published_at_utc"] = timestamp.isoformat()
-    latest_key = f"{snapshot.prefix}/published/latest.json" if snapshot.prefix else "published/latest.json"
-    s3.put_object(Bucket=snapshot.bucket, Key=latest_key, Body=json.dumps(history, sort_keys=True).encode(), ContentType="application/json")
+    _write_latest_pointer_if_current(snapshot, ClickHouseHTTP(), s3, json.dumps(history, sort_keys=True).encode())
 
 
 def compare_publication_pointers(snapshot: Snapshot, client: ClickHouseHTTP) -> dict[str, Any]:

@@ -109,11 +109,11 @@ def test_warehouse_publication_passes_the_retraining_gate(monkeypatch):
     snapshot = load_snapshot(s3, "bucket", "snapshots")
     monkeypatch.setattr(warehouse_refresh.boto3, "client", lambda *a, **kw: s3)
     monkeypatch.setattr(warehouse_refresh, "_push_publish_metric", lambda: None)
-    client = Mock()
+    client = _LedgerClient()
     warehouse_refresh.publish_candidate(snapshot, client)
 
     pointer = json.loads(s3.objects["snapshots/published/latest.json"])
-    ledger_time = client.execute.call_args.args[1].decode().split("\t")[-1]
+    ledger_time = client.events[0][-1]
     assert pointer["published_at_utc"] == ledger_time.replace(" ", "T") + "+00:00"
     assert s3.objects["snapshots/published/latest.json"] == s3.objects["snapshots/published/history/snap-001.json"]
     checked, manifest = verify_published_manifest(pointer, s3.objects[snapshot.manifest_key], prefix="snapshots")
@@ -156,6 +156,9 @@ def test_legacy_publication_requires_matching_ledger_and_keeps_its_original_time
             legacy, objects[snapshot.manifest_key], prefix="snapshots",
             now=now + timedelta(days=15), verify_legacy=verify,
         )
+    ledger.execute.side_effect = lambda sql, **kwargs: (
+        f"{snapshot.snapshot_id}\t{snapshot.manifest_sha256}\n" if "current_publication" in sql else "1\n"
+    )
     warehouse_refresh.publish_snapshot_pointers(snapshot)
     repaired = json.loads(objects["snapshots/published/latest.json"])
     assert repaired["published_at_utc"] == "2026-11-30T12:00:00.123000+00:00"
@@ -250,15 +253,23 @@ class _LedgerClient:
     """Records ClickHouse writes; the current publication is the last inserted event."""
 
     def __init__(self):
-        self.event = None
+        self.events = []
+        self.fail_after_insert = False
 
     def execute(self, sql, data=None, *, parameters=None):
         if sql.startswith("INSERT INTO application_mart_control.publication_events"):
-            snapshot_id, _, manifest_key, sha, _ = data.decode().split("\t")
-            self.event = (snapshot_id, sha)
+            self.events.append(data.decode().split("\t"))
+            if self.fail_after_insert:
+                raise RuntimeError("injected ledger failure")
             return ""
         if "FROM application_mart_control.current_publication" in sql:
-            return "\t".join(self.event) + "\n" if self.event else ""
+            if self.events:
+                snapshot_id, _, _, sha, _ = max(self.events, key=lambda event: event[-1])
+                return f"{snapshot_id}\t{sha}\n"
+        if sql.startswith("SELECT database_name") and parameters:
+            events = [event for event in self.events if event[0] == parameters["snapshot_id"]]
+            if events:
+                return "\t".join(max(events, key=lambda event: event[-1])[1:]) + "\n"
         return ""
 
 
@@ -269,31 +280,67 @@ class _FailingS3(FakeS3):
         self.puts = 0
 
     def put_object(self, Bucket, Key, Body, ContentType):
+        super().put_object(Bucket, Key, Body, ContentType)
         self.puts += 1
         if self.puts == self.fail_on_put:
             raise RuntimeError("injected S3 failure")
-        super().put_object(Bucket, Key, Body, ContentType)
 
 
-@pytest.mark.parametrize("fail_on_put", [1, 2])
-def test_a_failure_after_the_ledger_write_is_detected_and_repaired(monkeypatch, fail_on_put):
-    s3 = _FailingS3(snapshot_objects(training_rows=100), fail_on_put)
+@pytest.mark.parametrize("failed_write", ["ledger", "history", "latest"])
+def test_retry_resumes_after_each_publication_write(monkeypatch, failed_write):
+    s3 = _FailingS3(snapshot_objects(), {"history": 1, "latest": 2}.get(failed_write))
     snapshot = load_snapshot(s3, "bucket", "snapshots")
     client = _LedgerClient()
+    client.fail_after_insert = failed_write == "ledger"
     monkeypatch.setattr(warehouse_refresh.boto3, "client", lambda *a, **kw: s3)
     monkeypatch.setattr(warehouse_refresh, "_push_publish_metric", lambda: None)
     monkeypatch.setattr(warehouse_refresh, "ClickHouseHTTP", lambda: client)
     with pytest.raises(RuntimeError, match="injected"):
         warehouse_refresh.publish_candidate(snapshot, client)
-    assert client.event is not None  # the ledger write came first and stays the source of truth
-    assert warehouse_refresh.compare_publication_pointers(snapshot, client)["consistent"] is False
+    assert len(client.events) == 1
+    original_event = client.events[0]
+    assert warehouse_refresh.compare_publication_pointers(snapshot, client)["consistent"] is (failed_write == "latest")
+    client.fail_after_insert = False
     s3.fail_on_put = None
-    if fail_on_put == 1:
-        # history was never written, so the retry is a rerun of the whole publication with the same snapshot id
-        warehouse_refresh.publish_candidate(snapshot, client)
+    retry = load_snapshot(s3, "bucket", "snapshots")
+    if retry.published:
+        warehouse_refresh.publish_snapshot_pointers(retry)
     else:
-        warehouse_refresh.publish_snapshot_pointers(snapshot)
-    assert warehouse_refresh.compare_publication_pointers(snapshot, client)["consistent"] is True
+        warehouse_refresh.publish_candidate(retry, client)
+
+    assert client.events == [original_event]
+    assert warehouse_refresh.compare_publication_pointers(retry, client)["consistent"] is True
+    for key in ("snapshots/published/history/snap-001.json", "snapshots/published/latest.json"):
+        assert datetime.fromisoformat(json.loads(s3.objects[key])["published_at_utc"]) == (
+            datetime.fromisoformat(original_event[-1]).replace(tzinfo=timezone.utc)
+        )
+
+
+def test_resolving_an_older_published_snapshot_preserves_the_newer_latest_pointer(monkeypatch):
+    old_objects = snapshot_objects()
+    s3 = FakeS3(old_objects.copy())
+    client = _LedgerClient()
+    clock = Mock(wraps=datetime)
+    clock.now.side_effect = [datetime(2026, 11, day, tzinfo=timezone.utc) for day in (29, 30)]
+    monkeypatch.setattr(warehouse_refresh, "datetime", clock)
+    monkeypatch.setattr(warehouse_refresh.boto3, "client", lambda *a, **kw: s3)
+    monkeypatch.setattr(warehouse_refresh, "_push_publish_metric", lambda: None)
+    monkeypatch.setattr(warehouse_refresh, "ClickHouseHTTP", lambda: client)
+    warehouse_refresh.publish_candidate(load_snapshot(s3, "bucket", "snapshots"), client)
+    s3.objects.update(snapshot_objects(snapshot_id="snap-002"))
+    newer_snapshot = load_snapshot(s3, "bucket", "snapshots")
+    warehouse_refresh.publish_candidate(newer_snapshot, client)
+    published_key = "snapshots/published/latest.json"
+    newer_pointer = s3.objects[published_key]
+
+    s3.objects["snapshots/latest.json"] = old_objects["snapshots/latest.json"]
+    older_snapshot = load_snapshot(s3, "bucket", "snapshots")
+    assert older_snapshot.published
+    warehouse_refresh.publish_snapshot_pointers(older_snapshot)
+
+    assert s3.objects[published_key] == newer_pointer
+    assert len(client.events) == 2
+    assert warehouse_refresh.compare_publication_pointers(newer_snapshot, client)["consistent"] is True
 
 
 def test_compare_command_reports_and_sets_the_exit_code(monkeypatch, capsys):

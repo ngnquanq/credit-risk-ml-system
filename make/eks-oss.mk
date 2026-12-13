@@ -19,6 +19,7 @@ verify_prod_backend = $(if $(and $(filter prod,$(ENV)),$(SECRET_APPLY)),bash scr
 
 ESO_STORES = $(if $(filter prod,$(ENV)),$(EKS_OSS)/stores-prod,platform/foundation/external-secrets/stores)
 ESO_MAPPINGS = $(if $(filter prod,$(ENV)),$(EKS_OSS)/secret-mappings-prod,platform/foundation/external-secrets/secret-mappings)
+ESO_RENDER_TARGET ?= eks-oss
 WAIT_EXTERNAL_SECRET = kubectl wait --for=condition=Ready --timeout=180s
 
 .PHONY: target-eks-oss-render
@@ -39,6 +40,7 @@ k8s-target-eks-oss-eso: ## External Secrets Operator, the store and the External
 
 .PHONY: apply-target-eso
 apply-target-eso:
+	$(if $(filter prod,$(ENV)),@$(PYTHON) scripts/check-render-provenance.py $(EKS_OSS)/rendered --target $(ESO_RENDER_TARGET) --env $(ENV) --object-store $(if $(filter aws-managed,$(ESO_RENDER_TARGET)),s3,minio))
 	@echo "-- External Secrets Operator, stores, mappings"
 	kubectl kustomize $(EKS_OSS)/external-secrets-$(ENV) | kubectl apply --server-side --force-conflicts -f -
 	kubectl wait --for=condition=established --timeout=120s crd/clustersecretstores.external-secrets.io crd/externalsecrets.external-secrets.io

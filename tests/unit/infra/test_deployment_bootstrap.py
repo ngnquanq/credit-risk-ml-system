@@ -230,6 +230,47 @@ def test_render_provenance_blocks_an_apply_from_another_target_environment_or_st
     assert len(problems) == 3 and any("rendered_for" in p for p in problems) and any("env" in p for p in problems)
 
 
+def test_apply_recipes_check_render_provenance_first():
+    # These overlays reference generated inputs through Kustomize.
+    indirect_inputs = {
+        "apply-aws-managed-overlay": {"$(AWS_MANAGED)/rendered", "$(EKS_OSS)/rendered"},
+        "apply-eks-oss-overlay": {"$(EKS_OSS)/rendered"},
+        "apply-target-eso": {"$(EKS_OSS)/rendered"},
+        "k8s-ops-db-ha-prod": {"platform/targets/eks-oss/rendered"},
+    }
+    recipes = re.compile(r"^([\w.-]+(?:[ \t]+[\w.-]+)*):(?!=)[^\n]*\n((?:\t[^\n]*\n?)*)", re.M)
+    rendered_path = re.compile(r"[^\s\"'=;,|]+/rendered(?=[/\s\"',;|)]|$)")
+    apply = re.compile(r"\b(?:kubectl|terraform)\s+apply\b")
+    checked_targets = set()
+    missing = []
+    for path in (ROOT / "Makefile", *sorted((ROOT / "make").glob("*.mk"))):
+        for targets, body in recipes.findall(path.read_text().replace("\\\n", " ")):
+            commands = "\n".join(line for line in body.splitlines() if not line.lstrip().startswith("#"))
+            first_apply = apply.search(commands)
+            if first_apply is None:
+                continue
+            earlier_checks = set(re.findall(
+                r"\bcheck-render-provenance\.py\s+[\"']?([^\s\"']+)", commands[:first_apply.start()]
+            ))
+            for target in targets.split():
+                inputs = set(rendered_path.findall(commands)) | indirect_inputs.get(target, set())
+                if inputs:
+                    checked_targets.add(target)
+                for render_dir in sorted(inputs - earlier_checks):
+                    missing.append(f"{path.relative_to(ROOT)}:{target} needs a check for {render_dir}")
+
+    assert indirect_inputs.keys() <= checked_targets
+    assert not missing, "\n".join(missing)
+
+
+@pytest.mark.parametrize(("target", "store"), [("eks-oss", "minio"), ("aws-managed", "s3")])
+def test_prod_eso_checks_provenance_for_the_rendering_target(target, store):
+    args = [f"ESO_RENDER_TARGET={target}"] if target == "aws-managed" else []
+    commands = subprocess.check_output(["make", "-n", "apply-target-eso", "ENV=prod", *args], cwd=ROOT, text=True)
+    check = f"scripts/check-render-provenance.py platform/targets/eks-oss/rendered --target {target} --env prod --object-store {store}"
+    assert commands.index(check) < commands.index("kubectl apply")
+
+
 def test_both_renderers_stamp_their_output_with_provenance(tmp_path):
     outputs = json.dumps({"region": {"value": "us-east-1"}, "emulator_endpoint": {"value": "https://192.168.49.50:9297"},
                           "cluster_name": {"value": "crs"}, "bucket_names": {"value": {"loan-documents": "loan-documents"}},
