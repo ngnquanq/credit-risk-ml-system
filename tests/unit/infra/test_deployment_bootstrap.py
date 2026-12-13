@@ -268,3 +268,14 @@ def test_every_lab_emulator_address_in_config_matches_the_one_the_launcher_uses(
 def test_production_only_stages_refuse_to_run_outside_prod(target):
     result = subprocess.run(["make", target, "ENV=test", "TARGET=eks-oss"], cwd=ROOT, capture_output=True, text=True)
     assert result.returncode == 2 and "ENV=prod" in result.stderr
+
+
+def test_local_initdb_states_which_migrations_it_applies():
+    """The local initializer is a reduced schema; its header must name the real last migration it includes."""
+    text = (ROOT / "scripts/local/initdb/01-operations.sql").read_text()
+    applied = sorted(int(m) for m in re.findall(r"^\\i /schemas/(\d{3})_", text, re.M))
+    schema = sorted(int(p.name[:3]) for p in (ROOT / "services/loan-api/schema").glob("[0-9][0-9][0-9]_*.sql"))
+    header = text.split("\\i", 1)[0]
+    if applied != schema:
+        assert "Reduced demo schema" in header
+        assert f"001 to {applied[-1]:03d}" in header
