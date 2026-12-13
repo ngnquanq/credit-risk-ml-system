@@ -29,7 +29,7 @@ Each outcome has a code ([O1 Fast answer](#o1-applicants-get-an-answer-fast) to 
 
 An applicant, or a loan officer with a customer at the desk, should not wait days. A decision that arrives in seconds is the product's main advantage over a manual process.
 
-- **How we know:** 95% of applications show a final status within 15 seconds.
+- **How we know:** In each release portal journey, at least 95% of accepted applications show their first decision status within 15 seconds of submitting. Accepted applications with a late or missing visible status count against the target. [Release acceptance evidence](../03-handoff/delivery-reconciliation.md#o1-portal-visible-release-acceptance)
 - **Reached by:** [E1 Intake](../02-product/epics.md#e1-application-intake-and-document-capture), [E3 Exactly-once readiness](../02-product/epics.md#e3-exactly-once-application-readiness), [E4 Real-time scoring](../02-product/epics.md#e4-real-time-scoring), [E12 Portals](../02-product/epics.md#e12-staff-and-applicant-portals)
 
 ### O2. Every application ends in a clear decision

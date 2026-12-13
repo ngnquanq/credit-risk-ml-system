@@ -18,7 +18,7 @@ Sources for entry points and prerequisites are the [lab runbook](test-env-runboo
 
 | Outcome | Evidence available | Acceptance evidence still needed |
 |---|---|---|
-| O1 Fast answer | Lab first-decision p95 at 150/s was 4.30 s in run f and 88.51 s in run g. Both 100/s steps were below 4 s p95. The measure ends at the first recorded decision. [Lab run](loadtest-2026-11-29-150.md) | Measure submission to visible status for both portal journeys and verify p95 ≤ 15 s under the release load profile. Capture the rate of applications with a visible status. |
+| O1 Fast answer | Lab first-decision p95 at 150/s was 4.30 s in run f and 88.51 s in run g. Both 100/s steps were below 4 s p95. The measure ends at the first recorded decision. [Lab run](loadtest-2026-11-29-150.md) | Run the [portal-visible acceptance check](#o1-portal-visible-release-acceptance) under the release load profile. |
 | O2 Clear decision | Runs f and g each recorded one decision per application over 165,000 submissions. Recorder tests cover duplicate suppression, timeout and scoring DLQ fallback to manual review, and protection against late scores replacing a human decision. [Lab run](loadtest-2026-11-29-150.md), [recorder tests](../../tests/unit/decisions/test_recorder.py) | Reconcile all submitted IDs against visible statuses and stored model, score and reason metadata. Include fault and manual-review cases and specify the applicable metadata for decisions made without a score. |
 | O3 Risk quality | The training pipeline evaluates AUC, estimates threshold costs, and records a feature-set digest. The registration path logs metrics to MLflow. [Training pipeline](../../services/model-lifecycle/training/model_pipeline.py), [registration](../../services/model-lifecycle/training/train_register.py) | Supply the candidate and active model evaluation on the same holdout, golden-record parity, and an approved expected-loss rationale for the active cutoff. Reconcile the outcome's no-regression target with the release checklist's 0.005 tolerance before sign-off. |
 | O4 Fair lending | The governance handoff specifies excluding protected features and reviewing the approval-rate ratio. [E6 handoff](E6-fair-governed-model.md) | Inspect the serving model's actual feature manifest. Capture a per-version model card with group counts, approval-rate ratio, and risk-owner disposition if it falls below 0.80. |
@@ -61,6 +61,14 @@ Approval status follows each ADR. [ADR-0004](../adr/0004-kserve-and-bentoml-for-
 2. Establish the serving model's parity, AUC baseline, threshold rationale, fairness report and data lineage. Have the risk owner review O3 and O4 and attach the evidence to the O6 release record.
 3. Run the agreed load profile and failover and restore drills on the selected real-AWS target. Capture target-specific dependencies and access checks, application counts, latency and recovery times. Repeat on the other target for any comparative claims.
 4. Close the [release checklist](../release/checklist.md) and record the [UAT sign-off](../release/uat-signoff-template.md) for the candidate. Keep test and production evidence labeled with its target, environment and run date.
+
+## O1 portal-visible release acceptance
+
+Run authenticated applicant self-service and staff-assisted submission journeys against the release candidate under the agreed release load profile. Time each journey in the browser from the final submit action to the first displayed decision for that application's public ID. A qualifying status is approved, rejected or referred to manual review. A submission confirmation, a pending status and a status visible only through the API do not qualify.
+
+For each journey, use all unique accepted applications in the measured cohort as the denominator. Count an idempotent retry once, and record rejected or failed submissions separately. The numerator is the number of those accepted applications with a qualifying status visible within 15 seconds. Include late, missing and browser-error outcomes after acceptance in the denominator and keep them out of the numerator. O1 passes when both journeys reach at least 95%, each with a nonempty cohort.
+
+Record the commit, image digests, model version, target, environment, load profile, run interval and per-journey accepted, on-time, late and missing counts in the release evidence. Report observed browser latencies alongside those counts. Use [database deadline reconciliation](../runbooks/decision-latency-burn.md#accepted-submission-reconciliation) to distinguish decision delivery delays from portal delays.
 
 ## Lab follow-up, 2026-11-30
 
