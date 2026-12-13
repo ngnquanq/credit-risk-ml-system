@@ -91,39 +91,42 @@ make local-ui-down                    # stop and wipe
 
 ### Lab cluster (Minikube)
 
-Needs Docker, kubectl and Minikube. The Makefile starts the profile `mlops` with the settings `MINIKUBE_CPUS=20`, `MINIKUBE_MEMORY=24000` (MB), `MINIKUBE_DISK=80g` and Kubernetes `MINIKUBE_K8S_VERSION` (set in the `Makefile`; override on the command line). Secrets come from environment variables (see `.env.example`); no target reads secrets from git. Run `make -n <target>` to see what a target does.
+Use the [staged lab bootstrap](docs/03-handoff/test-env-runbook.md#cold-start-the-lab-base) on an empty Minikube profile. It starts the configured `mlops` profile, establishes the Prometheus `ServiceMonitor` and `PodMonitor` CRDs before `make k8s-core`, and gives each stage a readiness check. The Prometheus and Grafana workloads and ECK logging are optional. Supply deployment credentials through the environment.
+
+Build the serving images before the first scoring deploy, including before `k8s-knative-complete`, which already applies scoring. Run the following against the running lab profile. Set `TRITON_DEVICE=cpu` for both serving targets on a CPU-only profile.
 
 ```bash
-make k8s-up                                        # Minikube as on the lab (GPU, Calico, network mlops) + ingress, metrics-server, storage; MINIKUBE_GPUS= for none
-make build-api build-consumers                     # images into the Minikube Docker daemon
-make k8s-core                                      # PostgreSQL, PgBouncer, Kafka, Debezium, ClickHouse, MinIO, API, decision recorder
-scripts/lab/hostpath_ownership.sh                  # fresh cluster only: run after the StatefulSets exist, so non-root pods can write their hostpath volumes
-make k8s-kafka-topics
-make k8s-streaming                                 # Flink and the bureau and feature consumers
-make k8s-load-dwh                                  # CSVs into ClickHouse, dbt marts (mounts data/)
-make k8s-training-data-storage k8s-export-training-snapshot
-make k8s-model-registry                            # MLflow
-make k8s-knative-complete                          # Knative and KServe CRDs for the scoring service
-make k8s-model-serving k8s-model-buckets           # serving MinIO, buckets
-make k8s-triton k8s-promoter                       # TRITON_DEVICE=gpu|cpu
-make k8s-scoring k8s-model-monitoring
-make k8s-feature-registry                          # Feast + Redis (deploy after k8s-model-serving)
-make k8s-kubeflow k8s-ray                          # training infrastructure
-make k8s-identity k8s-portals                      # Keycloak realms, both portals
-make k8s-monitoring k8s-logging                    # optional: Prometheus/Grafana, ECK
-make pf-clickhouse                                 # also pf-mlflow, pf-minio-training, pf-kafka-ui, pf-postgres, pf-kafka
+minikube -p mlops image load crs/tritonserver-fil:26.10
+make build-triton build-promoter build-scoring
 ```
 
-Every target and its description: `grep '##' Makefile make/*.mk`. The same flow, scripted for the test environment, is in the [runbook](docs/03-handoff/test-env-runbook.md). Flink jobs are submitted by the lab scripts, not by the test-environment targets.
+The Triton import assumes the already composed FIL-only r26.10 image is available locally. `build-triton` verifies it in Minikube. Follow the [serving stages](docs/03-handoff/test-env-runbook.md#serving-and-first-decision) and [first approved champion procedure](docs/architecture/model-serving.md#operator-runbook). Before sending test traffic, verify the routed Triton model version is ready, scoring has loaded that champion, and a new smoke application produces one recorded decision with that version. [Serving checks](docs/runbooks/scoring-down.md#verify-serving-and-the-recorded-outcome)
+
+For the optional training prototype, run `make k8s-kubeflow-lab` after `make k8s-certificates`. The standalone lab install is API-only and omits the KFP UI, visualizations, viewer controller, cache server, and the multi-user and Istio integrations. Ray is optional (`make k8s-ray`). [Vendored dependencies](platform/VENDORED-DEPENDENCIES.md)
+
+To deploy the portals, first bring up Keycloak with `make k8s-identity` and supply both portal client secrets in the environment. Build and load both exact `:dev` images from the repository root, then wait for both Deployments.
+
+```bash
+docker build -f portals/Dockerfile --build-arg APP=applicant-portal -t crs-applicant-portal:dev portals
+docker build -f portals/Dockerfile --build-arg APP=staff-portal -t crs-staff-portal:dev portals
+minikube -p mlops image load crs-applicant-portal:dev
+minikube -p mlops image load crs-staff-portal:dev
+make k8s-portals
+kubectl -n portals rollout status deploy/applicant-portal --timeout=300s
+kubectl -n portals rollout status deploy/staff-portal --timeout=300s
+```
+
+Use the [publish and digest checks](platform/environments/README.md#uat-image-publication) for UAT.
 
 ### Test environment (Minikube plus the AWS Emulator)
 
-One lab machine: Minikube as the cluster, the AWS Emulator container as the AWS API (S3, KMS, Secrets Manager, and the control plane of other services). Terraform and External Secrets run against it. See [environments](docs/architecture/environments.md) and the [runbook](docs/03-handoff/test-env-runbook.md).
+The test environment overlays the running Minikube lab and uses the AWS Emulator for Terraform and External Secrets. Start with the [base dependency inventory](docs/03-handoff/test-env-runbook.md#before-warm-start). Check [both Flink jobs and the recovery policy](docs/runbooks/flink-restore.md#verify-both-jobs) before running E2E.
 
 ```bash
-make test-env-up TARGET=eks-oss ENV=test  # default lab target; TARGET=aws-managed selects target B
-make test-env-e2e                    # API flow plus one decision per application, readiness, DLQ, PII and Triton checks
-make test-env-status
+make test-env-up TARGET=eks-oss ENV=test
+make test-env-status TARGET=eks-oss ENV=test
+# Verify both Flink jobs using the recovery runbook before continuing.
+make test-env-e2e TARGET=eks-oss ENV=test
 make test-env-down                   # stops the emulator; STOP_MINIKUBE=1 also stops Minikube
 ```
 

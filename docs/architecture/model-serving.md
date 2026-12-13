@@ -106,7 +106,9 @@ Triton starts with `--model-repository=s3://http://serving-minio.model-serving.s
 
 ## `routing.json`
 
-ConfigMap `scoring-routing` in namespace `kserve`, key `routing.json`. Only the promoter writes it, and only after the parity gate passes. The ConfigMap is created empty by the scoring manifests, on purpose, so that re-applying them never overwrites what the promoter wrote. Until the first promotion scoring sees no champion and sends every application to manual review. Scoring reads the key from a mounted file (`/etc/scoring/routing/routing.json`, checked every 5 s). The file is a ConfigMap volume, so the kubelet decides when it changes inside the pod. In the lab run the champion switch reached one scoring pod about 35 s after the promoter wrote it and the rollback was still not visible in that pod 45 s after the write. Treat the switch time as the promoter cycle (up to 15 s) plus up to about two minutes of ConfigMap propagation. Both versions stay loaded, so no request fails in between.
+ConfigMap `scoring-routing` in namespace `kserve`, key `routing.json`. Only the promoter writes it after the parity gate passes. The scoring manifests create it empty so reapplying them preserves the promoter's routing. Until scoring loads a champion bundle, its readiness probe returns 503. The Sequence can retry and dead-letter events during this window. Wait for the first ready route before submitting applications. [Startup and delivery behavior](../runbooks/scoring-down.md#startup-and-delivery-failures)
+
+Scoring polls the mounted `/etc/scoring/routing/routing.json` every 5 s. Allow for the promoter cycle (up to 15 s), model load and parity checks, then ConfigMap propagation by the kubelet. In the lab a switch reached one scoring pod about 35 s after the promoter write, and a rollback had yet to reach that pod 45 s after its write. Check the active version in the serving replicas.
 
 ```json
 {
@@ -282,11 +284,11 @@ Limits: the mart holds the current value, not the value at decision time, so a r
 
 | Task | Action |
 |---|---|
-| Review | Open `validation/validation.json` of the run. Check AUC, calibration bins, KS and that `out_of_time.available` is false and why |
-| Approve | Set the model version tag `validation.approved` to `true` |
-| Promote | Set MLflow alias `champion` to the approved version. The promoter does the rest within about 15 s plus load time |
+| Review | Open the run's `validation/validation.json`. Check AUC, calibration bins, KS and out-of-time evidence. Record any missing evidence and its reason. |
+| Approve | The authorized model approver sets the model version tag `validation.approved` to `true` after review. |
+| Promote | Set the MLflow alias `champion` to the approved version. Verify the routed version in Triton, scoring and one recorded decision using the [serving checks](../runbooks/scoring-down.md#verify-serving-and-the-recorded-outcome). |
 | Shadow a candidate | Set alias `challenger`. Compare `shadow` against the decision in the recorded events. Remove the alias to stop |
-| Roll back | Move alias `champion` back to the previous version. It is still loaded, so the switch is immediate |
+| Roll back | Move alias `champion` back to the previous approved version and confirm propagation using the same serving checks. |
 | Check | Promoter log events `model.promotion` and `model.promotion_rejected`. Triton `/v2/health/ready` and `/v2/models/credit_risk/versions/<v>/ready`. Triton metrics on port 8002. Scoring fallback count and missing-feature metrics. Monitoring report or `model_monitoring_*` gauges once a day |
 | Rejected promotion | Read `reason`. Hash mismatch: the bundle changed after export, re-run training. Load error: check Triton logs and `config.pbtxt`. Validation failed: read `reasons` (missing tag, missing metrics, AUC or calibration), then fix the model or the tag. Parity failure: the bundle does not reproduce training, treat as a training bug. Routing is unchanged, so nothing is lost. Fix, re-export, set the alias again |
 

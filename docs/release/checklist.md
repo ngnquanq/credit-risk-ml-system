@@ -48,6 +48,8 @@ Copy this file to `docs/release/<version>.md` for each release candidate, fill e
 
 ## 4. Resilience and operations
 
+For gate 4.3, attach the separate applicant and staff-assisted browser results with the accepted, on-time, late and missing totals. Use the [O1 release acceptance procedure](../03-handoff/delivery-reconciliation.md#o1-portal-visible-release-acceptance).
+
 | # | Gate | Evidence | ✓ |
 |---|---|---|---|
 | 4.1 | Failover drill passed in the last 30 days for scoring, one Kafka broker and the ops DB primary: `lost = 0`, `auto_approved_during_fault = 0` ([E15 Resilience and failover](../02-product/epics.md#e15-resilience-and-failover)) | drill reports | ☐ |

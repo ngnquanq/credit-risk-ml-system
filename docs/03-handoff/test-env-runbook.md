@@ -1,24 +1,98 @@
 # Test environment runbook
 
-The test environment is one Minikube cluster (profile `mlops`) plus the AWS Emulator container (`crs-aws-emulator`, `https://192.168.49.50:9297`). It is also where development runs. Everything below is driven by four make targets; the scripts are in `scripts/test-env/`. They only run with `ENV=test` and refuse anything else.
+The test environment is the Minikube lab (profile `mlops`) plus the AWS Emulator container (`crs-aws-emulator`, `https://192.168.49.50:9297`). The `test-env-*` scripts run only with `ENV=test`. Use the staged lab bootstrap on a fresh profile and the warm start to apply the test overlay or recover it after a reboot.
+
+## Cold-start the lab base
+
+Use Docker, Minikube, kubectl, Helm and a Python interpreter. Start the profile configured by `k8s-up` (Kubernetes v1.32.0 by default, Calico, the `mlops` Docker network, and the ingress and storage add-ons). On a CPU-only machine pass `MINIKUBE_GPUS=` here and use `TRITON_DEVICE=cpu` throughout serving and test startup. Changing the Kubernetes version of an existing profile resets the cluster.
+
+Run each stage only after the previous readiness checks pass.
+
+1. Start Minikube and prepare certificate and Prometheus APIs. The API base contains a ServiceMonitor and the recorder base contains a PodMonitor. Both CRDs must be established before `k8s-core`, even if the full monitoring stack is deferred.
+
+   ```bash
+   make k8s-up
+   kubectl config use-context mlops
+   kubectl wait --for=condition=Ready node --all --timeout=300s
+   make k8s-certificates
+   crds=platform/foundation/observability/monitoring/kube-prometheus-stack/crds
+   kubectl apply -f "$crds/crd-servicemonitors.yaml" -f "$crds/crd-podmonitors.yaml"
+   kubectl wait --for=condition=Established --timeout=120s \
+     crd/servicemonitors.monitoring.coreos.com crd/podmonitors.monitoring.coreos.com
+   ```
+
+2. Export the runtime credentials required by `k8s-core`. Build the API and consumer images, then install the database, PgBouncer, object store, Kafka, Debezium, ClickHouse, API and recorder. While `k8s-core` runs on a fresh profile, run `scripts/lab/hostpath_ownership.sh mlops` in another terminal after the relevant StatefulSet pods and PVC directories appear. Repeat for later PVCs if a non-root workload is blocked on volume ownership.
+
+   ```bash
+   make build-api build-consumers
+   make k8s-core
+   kubectl -n data-services rollout status deploy/debezium-connect --timeout=300s
+   kubectl -n data-services rollout status deploy/data-minio-server --timeout=300s
+   kubectl -n api-gateway rollout status deploy/api-service --timeout=300s
+   kubectl -n api-gateway rollout status deploy/decision-recorder --timeout=300s
+   ```
+
+3. Deploy the streaming base. `k8s-streaming` builds Flink, creates the Kafka topics and applies both submit Jobs. On a fresh disposable broker the jobs start at the earliest retained offsets. Use the [Flink policy and verification steps](../runbooks/flink-restore.md) for existing broker data or durable recovery.
+
+   ```bash
+   make k8s-streaming
+   kubectl -n data-services rollout status deploy/flink-jobmanager --timeout=300s
+   kubectl -n data-services rollout status deploy/flink-taskmanager --timeout=300s
+   kubectl -n data-services rollout status deploy/feature-consumer --timeout=300s
+   kubectl -n data-services rollout status deploy/bureau-consumer --timeout=300s
+   ```
+
+4. If using warehouse or snapshot training data, load it with `make k8s-load-dwh` and install training storage with `make k8s-training-data-storage`. Wait for the data-load jobs and training MinIO before running `make k8s-export-training-snapshot`. Proceed to serving before enabling test submissions.
+
+### Serving and first decision
+
+Use the [serving image commands in the lab quickstart](../../README.md#lab-cluster-minikube) before the Knative step. Match `TRITON_DEVICE` for Triton, the promoter and the subsequent warm start.
+
+1. Run `make k8s-model-registry` and check that MLflow is reachable through `make pf-mlflow`. Run `make k8s-model-serving`, wait for `kubectl -n model-serving rollout status deploy/serving-minio --timeout=300s`, then run `make k8s-model-buckets` to provision the Triton, bundle and Feast storage access.
+2. Run `make k8s-feature-registry` if you can publish the Feast image to Docker Hub. If the checked-in image is already available to the cluster, apply the same manifests with `kubectl apply -k services/feature-store/deploy`. Wait for `kubectl -n feature-registry wait --for=condition=complete job/feast-apply --timeout=300s` and `kubectl -n feature-registry rollout status deploy/feast-stream --timeout=300s`.
+3. Run `make k8s-knative-complete` to install Knative and the scoring pipeline. Run `make k8s-triton k8s-promoter`, then follow the [approval and promotion procedure](../architecture/model-serving.md#operator-runbook). Complete the [version and routing checks](../runbooks/scoring-down.md#verify-serving-and-the-recorded-outcome) before submitting. A running Triton pod can have an empty repository.
+4. For the emulator smoke, apply the warm-start overlay below and verify both Flink jobs. Use a fresh synthetic submission that is eligible for scoring and confirm one recorded automated decision with the expected model version. Use the [lab quickstart](../../README.md#lab-cluster-minikube) for identity and portals, and the [lifecycle instructions](../../services/model-lifecycle/README.md#daily-monitoring-and-reporting) for model monitoring and reporting.
+
+## Before warm start
+
+Start a stopped, previously provisioned profile with `make k8s-up` and select its context. Check this inventory before applying the overlay. Resolve missing resources or rollouts at the corresponding bootstrap stage.
+
+| Area | Required inventory |
+|---|---|
+| Cluster APIs | Minikube node and storage provisioner, cert-manager, Prometheus monitor CRDs, Knative Serving, Eventing and Kafka APIs |
+| Core | PostgreSQL, PgBouncer, Kafka and the topic creation Job, Debezium, ClickHouse and document MinIO in `data-services`. API and decision recorder in `api-gateway`. |
+| Streams | Flink JobManager and TaskManager, bureau and feature consumers, and both Flink jobs ready for the intended broker |
+| Serving | MLflow, serving MinIO and buckets, Triton and promoter, Feast registry and Redis, Feast stream and scoring. Check the active champion before sending traffic. |
+| Smoke identity | Keycloak staff and customer realms and the lab applicant portal client credentials |
+
+```bash
+kubectl get nodes
+kubectl get crd servicemonitors.monitoring.coreos.com podmonitors.monitoring.coreos.com \
+  services.serving.knative.dev sequences.flows.knative.dev kafkasources.sources.knative.dev
+kubectl -n data-services get sts,deploy,job
+kubectl -n api-gateway get deploy
+kubectl -n model-registry get deploy,sts
+kubectl -n model-serving get deploy
+kubectl -n feature-registry get deploy,job
+kubectl -n kserve get ksvc,sequence,kafkasource
+kubectl -n identity get sts
+```
+
+`test-env-up` can start a plain Minikube profile and continue to overlay work without this inventory. Its final rollout checks can emit warnings and still allow a successful exit.
 
 ## Commands
 
 | Command | What it does |
 |---|---|
-| `make test-env-up TARGET=eks-oss` | Idempotent. Starts Minikube if it is stopped, starts the emulator if it is not running, runs `terraform init` and `apply -var-file=test.tfvars` (auto-approve exists only here, in the test script), renders the outputs, puts the emulator CA and key pair into the cluster (`emulator-prepare.sh`), writes the Secrets Manager values from `.env` (and `~/crs-lab.env`, `~/crs-serving.env`) with `put_secrets.py --apply`, applies the overlay (`make k8s-target-eks-oss ENV=test`), runs the `feast-apply` Job again if the registry bucket is empty, waits for Triton, the promoter, the API and the Feast stream, then prints a status table. |
-| `make test-env-up TARGET=aws-managed` | Same flow for Target B. If `infra/terraform/targets/aws-managed` or `platform/targets/aws-managed` is missing, it stops with a message before touching anything. |
+| `make test-env-up TARGET=eks-oss ENV=test` | Warm start. Starts the emulator, applies the test Terraform configuration, renders outputs, configures emulator trust and secrets, and applies the overlay. Feast uses the existing MinIO registry. |
+| `CONFIRM_KAFKA_SWITCH=1 make test-env-up TARGET=aws-managed ENV=test` | Warm start with the managed overlay. The confirmation allows changing the test stack's broker and Kafka CA to emulator MSK. The script can rerun `feast-apply` when the emulator registry bucket is empty. Verify the managed Flink submission separately. |
 | `make test-env-e2e` | `api_flow_identity.sh up`, `scripts/e2e/api_flow.py`, then the checks below. `api_flow_identity.sh down` always runs (trap). JSON summary on stdout, non-zero exit on any failed check. |
 | `make test-env-status` | Read-only table: Minikube, emulator, key deployments, running Flink jobs, applications with PII wrapped by an emulator key. |
 | `make test-env-down` | Stops the emulator (every resource, key and secret in it is gone). Minikube keeps running unless `STOP_MINIKUBE=1`. |
 
 `TEST_ENV_RESET_PII=1 make test-env-up` deletes the test applications whose PII was wrapped by an earlier emulator (see below). `TRITON_DEVICE=gpu` and `SKIP_ESO=1` pass through to the target.
 
-Requirements: `PYTHON` must point at an interpreter with `boto3` (on the lab: `PYTHON=~/crs-train-venv/bin/python
-make -s test-env-up TARGET=eks-oss`); `up.sh` stops early with a clear message otherwise. Kubernetes on the lab is
-v1.32.0 (`MINIKUBE_K8S_VERSION`); changing the version resets the Minikube cluster, so treat it as a rebuild. `make k8s-up` starts the profile with the
-lab flags (`MINIKUBE_GPUS=all`, `MINIKUBE_CNI=calico`, `MINIKUBE_NETWORK=mlops`); metallb is not enabled because no
-Service on the lab needs an external IP (kourier stays `<pending>`).
+Set `PYTHON` to an interpreter with `boto3`. The test startup script checks this before provisioning.
 
 ## e2e checks
 
@@ -29,7 +103,7 @@ Service on the lab needs an external IP (kourier stays `<pending>`).
 5. The application read back through the API carries the applicant's name decrypted (KMS unwrap works) and the citizen id masked.
 6. Triton's model repository is an `s3://` URL and at least one model is READY.
 
-Exit codes of the e2e script: 0 passed, 1 a check failed, 3 Flink has no running jobs (nothing was submitted).
+The current E2E script exits 3 for zero running Flink jobs. It can proceed with only one running job or an unreachable JobManager. Before running E2E, [verify both job names and REST reachability](../runbooks/flink-restore.md#verify-both-jobs).
 
 For the `eks-oss` lab that uses in-cluster MinIO for documents, the presigned upload URL may name a Kubernetes-only service. From the lab host, forward that service to loopback before running the smoke:
 
@@ -41,28 +115,22 @@ In a second terminal run `UPLOAD_BASE=http://127.0.0.1:19000 make test-env-e2e T
 
 The same smoke entry point supports both targets. Run `make test-env-e2e TARGET=eks-oss ENV=test` or `make test-env-e2e TARGET=aws-managed ENV=test` after the selected overlay is active. Export the lab applicant portal client secret before running. The check reads Kafka offsets through the deployed feature consumer, refuses a mismatched broker, and records runtime image IDs and ready Triton model versions in the JSON. Save each result separately and compare image IDs and model versions before comparing behavior. In the managed emulator run, PostgreSQL and Redis remain in-cluster.
 
-## Flink is a user step
+## Flink submission and recovery
 
-The scripts never submit Flink jobs. When there are none running, `test-env-up` prints a notice and `test-env-e2e` stops with exit 3. Run on the lab, then repeat the make target:
-
-```
-bash ~/crs-logs/lt2/flink-resubmit.sh
-```
-
-It resubmits both jobs with `FLINK_SCAN_STARTUP_MODE=latest-offset`, so nothing is replayed.
+Choose a [Flink recovery policy](../runbooks/flink-restore.md#choose-the-recovery-policy) for the active target and use the repository's submit Jobs. Test startup alone can leave the jobs absent. A reset to latest offsets skips pending Kafka input, so reserve it for an intentional discard.
 
 ## Recovery after a reboot
 
-1. `make test-env-up TARGET=eks-oss`. Minikube and the emulator come back, Terraform recreates the resources the emulator lost, secrets are written again, the overlay and the Feast registry are reapplied.
+1. Bring up the existing profile with `make k8s-up`, check the base inventory, then run `make test-env-up TARGET=eks-oss ENV=test` to recreate the emulator resources and reapply the overlay.
 2. Read the notice about earlier PII. The emulator keeps keys in memory: after a restart the old KMS keys are gone and PII wrapped by them (rows of `applicant_identity` with `key_id` `kms*`) cannot be decrypted. It is disposable test data. The script lists the rows (dry run). `TEST_ENV_RESET_PII=1 make test-env-up TARGET=eks-oss` deletes exactly those applications, and their status rows, never anything else.
-3. Redis has no persistence, so the Feast online store is empty after a reboot, and the Flink jobs are gone. Run the Flink step above.
-4. `make test-env-status`, then `make test-env-e2e`.
+3. Redis can restart empty, and Flink job graphs can disappear with the JobManager. Check Feast feature materialization and follow the [Flink recovery runbook](../runbooks/flink-restore.md) using the active target and the chosen policy.
+4. Run `make test-env-status`, verify both Flink jobs and the serving route, then run `make test-env-e2e`.
 
 ## What the test environment proves
 
-- The target deploys from nothing: Terraform, rendered outputs, Secrets Manager through External Secrets, S3 for documents, the Feast registry and Triton models, KMS key wrapping of PII, the end-to-end flow from submission to one decision.
+- On the provisioned base, the smoke exercises the target overlay, rendered configuration, Secrets Manager through External Secrets, configured object storage, KMS key wrapping of PII and the flow from submission to one recorded decision.
 - The functional behaviour that the load test checks: one decision per application, one readiness event per decision, dead letters only for real failures.
-- A rerun after a reboot or an emulator restart converges to the same state.
+- A recovery run can verify new test submissions after emulator, Flink and Feast recovery.
 
 ## Object storage on the lab
 

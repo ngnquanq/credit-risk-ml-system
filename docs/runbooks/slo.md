@@ -7,10 +7,12 @@ Method: Google SRE Workbook chapters 2 and 5. Window: 28 days rolling. **All tar
 | SLO | SLI (good events / valid events) | Proposed target | Budget | Metric status |
 | --- | --- | --- | --- | --- |
 | API availability | Non-5xx responses to application submissions | 99.5% | 0.5% (about 3.4 h per 28 days) | Emitted by loan-api `/metrics` (ServiceMonitor `api-service`): `crs_api_http_requests_total{route="applications_submit",code}` |
-| Submit-to-decision latency | Applications with a first decision within 15 s | 95% | 5% | Emitted by the decision recorder (PodMonitor `decision-recorder`, port 9102): `crs_submit_to_decision_seconds` histogram, observed when the automated decision is stored (decision time minus submission time) |
+| Recorded decision latency | Recorder observations at or below 15 s divided by all recorder observations | 95% | 5% | The decision recorder observes `crs_submit_to_decision_seconds` after inserting a first automated decision and reading the submission timestamp (PodMonitor `decision-recorder`, port 9102). |
 | Decision completeness | Scoring requests that produced a score, of decided plus unavailable (invalid requests excluded as client faults) | 99% | 1% | Emitted today: `scoring_requests_total{outcome}` |
 
 Why these numbers. Latency: the 100/s load test ([2026-11-28](../03-handoff/loadtest-2026-11-28-after-fixes.md)) measured first-decision p95 of 3.86 s and max 4.85 s, and the portal target is 15 s, so 15 s at 95% leaves a wide margin and matches the existing probe alert. Availability: the same test saw 7.5% connection errors only beyond the 100/s limit, and the lab runs two API replicas, so 99.5% is demanding but reachable. Completeness: every unavailable score becomes a manual referral (safe but costly), and 1% keeps the review queue manageable. Revisit all three after one month of real data.
+
+The recorder SLI supports internal diagnosis. Missing decisions add no histogram observations, and browser delays occur after the measured interval. Reconcile [accepted submissions against the decision deadline](decision-latency-burn.md#accepted-submission-reconciliation) and measure [portal-visible release acceptance](../03-handoff/delivery-reconciliation.md#o1-portal-visible-release-acceptance) separately.
 
 A referral with a reason (for example thin file or features incomplete) is a correct outcome and counts as good for completeness only when it is a deliberate policy referral; `unavailable` is the failure case.
 
