@@ -245,3 +245,13 @@ def test_metrics_say_whether_a_discord_webhook_is_configured_and_never_show_it(m
     monkeypatch.setenv("DISCORD_WEBHOOK_URL", URL)
     text = receiver.render_metrics()
     assert "drift_receiver_discord_configured 1" in text and "secret-token" not in text
+
+
+def test_runbook_links_follow_the_environment_base_url(monkeypatch):
+    canonical = receiver.RUNBOOK_CANONICAL + "docs/runbooks/alert-delivery.md"
+    monkeypatch.delenv("RUNBOOK_BASE_URL", raising=False)
+    assert receiver.resolve_runbook(canonical) == canonical
+    monkeypatch.setenv("RUNBOOK_BASE_URL", "https://git.example.test/crs/blob/rel-1.4/")
+    assert receiver.resolve_runbook(canonical) == "https://git.example.test/crs/blob/rel-1.4/docs/runbooks/alert-delivery.md"
+    other = "https://wiki.example.test/page"
+    assert receiver.resolve_runbook(other) == other  # only our own canonical links are rewritten

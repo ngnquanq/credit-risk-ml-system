@@ -17,3 +17,7 @@ After provisioning or rotating the webhook, check `drift_receiver_discord_config
 **Limit.** Both alerts travel the path they watch. A silent channel is the signal; there is no second channel yet.
 
 **Do not** paste the webhook URL into tickets or chat; anyone holding it can post to the channel.
+
+## Runbook links in alerts
+
+Alert rules carry the canonical runbook URL (repository `master`). The drift receiver rewrites it when `RUNBOOK_BASE_URL` is set on its Deployment, for example `https://github.com/<owner>/<repo>/blob/<release-tag>/`, so an environment that runs a tagged release sends operators to the runbooks of that release. Only links that start with the canonical prefix are rewritten. The Alertmanager and Grafana UIs still show the canonical URL, because they read the rule annotation directly.

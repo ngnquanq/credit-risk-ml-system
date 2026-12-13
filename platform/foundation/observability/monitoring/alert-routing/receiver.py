@@ -44,7 +44,15 @@ REQUIRED_QUEUE = {
     "CreditRiskChallengerDisagreement": "validation",
 }
 DASHBOARD = "http://kube-prometheus-stack-grafana.monitoring.svc/d/crs-model-risk"
-RUNBOOK_FALLBACK = "https://github.com/ngnquanq/credit-risk-ml-system/blob/master/docs/runbooks/score-psi-breach.md"
+RUNBOOK_CANONICAL = "https://github.com/ngnquanq/credit-risk-ml-system/blob/master/"
+RUNBOOK_FALLBACK = RUNBOOK_CANONICAL + "docs/runbooks/score-psi-breach.md"
+
+
+def resolve_runbook(url: str) -> str:
+    """Rules carry canonical runbook links. An environment that deploys another revision sets RUNBOOK_BASE_URL (ending
+    in a slash, for example the repository blob URL of its release tag) and gets links to the runbooks it actually runs."""
+    base = os.getenv("RUNBOOK_BASE_URL", "")
+    return base + url[len(RUNBOOK_CANONICAL):] if base and url.startswith(RUNBOOK_CANONICAL) else url
 
 
 def sme_message(alert: dict, queue: str) -> dict:
@@ -73,7 +81,7 @@ def sme_message(alert: dict, queue: str) -> dict:
         "summary": got("summary"),
         "actions": ACTIONS.get(name, "Follow the runbook."),
         "dashboard": DASHBOARD,
-        "runbook": ann.get("runbook_url") or RUNBOOK_FALLBACK,
+        "runbook": resolve_runbook(ann.get("runbook_url") or RUNBOOK_FALLBACK),
     }
 
 
