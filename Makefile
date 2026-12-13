@@ -609,6 +609,15 @@ k8s-alerting: ## Deploy the alert rules, their routing and kafka-exporter (needs
 	kubectl apply -k platform/foundation/observability/monitoring/kafka-exporter/
 	kubectl apply -k platform/foundation/observability/monitoring/alert-routing/
 
+k8s-discord-webhook: ## Store the Discord alert webhook (export DISCORD_WEBHOOK_URL, optional DISCORD_MENTION="<@&role-id>") and restart the receiver
+	@test -n "$$DISCORD_WEBHOOK_URL" || (echo "DISCORD_WEBHOOK_URL is required (a Discord channel webhook URL)." && exit 2)
+	@printf '%s' "$$DISCORD_WEBHOOK_URL" > $${TMPDIR:-/tmp}/.crs-discord-url && \
+	 printf '%s' "$$DISCORD_MENTION" > $${TMPDIR:-/tmp}/.crs-discord-mention && \
+	 kubectl -n monitoring create secret generic drift-discord --from-file=url=$${TMPDIR:-/tmp}/.crs-discord-url --from-file=mention=$${TMPDIR:-/tmp}/.crs-discord-mention --dry-run=client -o yaml | kubectl apply -f - ; \
+	 rc=$$?; rm -f $${TMPDIR:-/tmp}/.crs-discord-url $${TMPDIR:-/tmp}/.crs-discord-mention; test $$rc -eq 0
+	kubectl -n monitoring rollout restart deployment/drift-receiver
+	kubectl -n monitoring rollout status deployment/drift-receiver --timeout=60s
+
 k8s-observability: k8s-monitoring k8s-tracing k8s-logging k8s-alerting ## Deploy the lab logging, metrics and trace backends and alerting
 	@echo "Observability backends deployed. Application services export OTLP traces to Jaeger."
 

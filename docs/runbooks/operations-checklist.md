@@ -110,7 +110,7 @@ An asynchronous system fails quietly: no HTTP 500, only applications that never 
 |---|---|---|
 | The daily monitoring report is fresh | CronJob `model-monitoring`; [`monitoring-stale.md`](monitoring-stale.md) | Today's report is in the `credit-risk-snapshots` bucket |
 | Reporting publish ran and the dashboards updated | CronJob `reporting-publish` writes the ClickHouse monitoring tables | The four read-only dashboards show new data |
-| A drift alert reaches its receiver | Alertmanager to drift-receiver; fire a test alert | The receiver logged it and, if enabled, an `evaluate_credit_retraining` run exists |
+| A drift alert reaches its receiver and the channel | Alertmanager to drift-receiver, then Discord if `make k8s-discord-webhook` was run; fire a test alert | The receiver logged it, the Discord channel shows it (red alerts ping the role) and, if enabled, an `evaluate_credit_retraining` run exists |
 | Champion, routing and Triton agree | `scoring-routing` ConfigMap against the model loaded in Triton | The same version in both places |
 
 ### B5. Fail and recover
@@ -152,7 +152,7 @@ An asynchronous system fails quietly: no HTTP 500, only applications that never 
 
 - There is no CD pipeline that pushes images to ECR by digest, no automatic rollback and no image signing. Deploys are make targets and manually run Terraform.
 - The AWS target ([ADR-0031](../adr/0031-one-aws-target-state-by-well-architected-pillars.md)) is Proposed and has not run on real AWS. The emulator simulates AWS rather than proving its behaviour: the load balancer and API Gateway cannot forward traffic, and SageMaker is simulated.
-- A policy-review package for sustained drift is generated but not delivered to a recipient. Live drift reports are not yet enough evidence to qualify a retrain automatically.
+- Drift alerts can be posted to one Discord channel, but there is no acknowledgement, on-call schedule or escalation, and the policy-review package itself is generated but not sent as a file. Live drift reports are not yet enough evidence to qualify a retrain automatically. Delivery through SNS to a person is only a design.
 - The producers and consumers of `hc.scoring.dlq` and `hc.decisions.dlq` are not established beyond the decision recorder. `hc.application_pii` is reserved and has no writer. The producer of `hc.application_dwh` is inferred from the topic contract.
 - Karpenter and SNS exist only in the target design, not in the repository.
 - After a lab reboot the emulator is empty and the Flink jobs are gone. If B2 is skipped the system looks alive but produces no decisions.

@@ -1,6 +1,7 @@
 """In-cluster Alertmanager webhook receiver for the model monitoring alerts.
 
-It records routing evidence and can submit score-drift evaluations to Airflow.
+It records routing evidence, can submit score-drift evaluations to Airflow and, when a webhook is configured,
+posts each alert to one Discord channel.
 
 Standard library only: it runs from a ConfigMap in a stock python image.
 """
@@ -10,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 import sys
@@ -123,6 +125,75 @@ def submit_score_drift(queue: str, payload: dict) -> None:
                           "model_version": version, "dag_run_id": run_id, "status": status}), flush=True)
 
 
+DISCORD_PREFIXES = ("https://discord.com/api/webhooks/", "https://discordapp.com/api/webhooks/")
+DISCORD_ROLE = re.compile(r"^<@&\d{1,25}>$")
+RED_ALERTS = {"CreditRiskScoreDrift"}
+COLOURS = {"red": 0xE03131, "amber": 0xF08C00, "green": 0x2F9E44}
+
+
+def _clip(text, limit: int) -> str:
+    text = str(text)
+    return text if len(text) <= limit else text[: limit - 3] + "..."
+
+
+def severity(message: dict) -> str:
+    """green once resolved; red for tier 1 or sustained score drift; amber for everything else."""
+    if message.get("status") == "resolved":
+        return "green"
+    return "red" if message.get("tier") == "1" or message.get("alert") in RED_ALERTS else "amber"
+
+
+def discord_payload(message: dict, mention: str = "") -> dict:
+    """One embed per alert, inside Discord's limits. Only the role in `mention` can be pinged, and only for a red alert."""
+    level = severity(message)
+    fields = [
+        ("Model", message["model"]),
+        ("Queue", message["queue"]),
+        ("PSI", f"{message['psi']['value']} ({message['psi']['thresholds']})"),
+        ("Direction", message["direction"]),
+        ("Approval rate / manual review", f"{message['impact']['approval_rate']} / {message['impact']['manual_review_rate']}"),
+        ("Top drifting characteristics", message["top_drifting_characteristics"]),
+        ("Next step", message["actions"]),
+        ("Runbook", message["runbook"]),
+    ]
+    payload = {
+        "allowed_mentions": {"parse": []},
+        "embeds": [{
+            "title": _clip(f"{message['status'].upper()}: {message['alert']}", 256),
+            "description": _clip(message["summary"], 2000),
+            "color": COLOURS[level],
+            "fields": [{"name": _clip(name, 256), "value": _clip(value, 1024), "inline": False} for name, value in fields],
+        }],
+    }
+    if level == "red" and DISCORD_ROLE.match(mention or ""):
+        payload["content"] = mention
+        payload["allowed_mentions"] = {"parse": [], "roles": [mention[3:-1]]}
+    return payload
+
+
+def deliver_discord(messages: list[dict]) -> None:
+    """Post each message to the configured Discord webhook. A delivery problem is logged and never raised, so it cannot
+    block the Airflow bridge or make Alertmanager retry; the webhook URL is a secret and is never logged."""
+    url = os.getenv("DISCORD_WEBHOOK_URL", "")
+    if not url:
+        return
+    if not url.startswith(DISCORD_PREFIXES):
+        print(json.dumps({"event": "discord_delivery_skipped", "reason": "webhook url is not a Discord webhook"}), flush=True)
+        return
+    mention = os.getenv("DISCORD_MENTION", "")
+    for message in messages:
+        body = json.dumps(discord_payload(message, mention)).encode()
+        request = Request(url, data=body, headers={"Content-Type": "application/json", "User-Agent": "crs-drift-receiver"})
+        try:
+            with urlopen(request, timeout=5) as response:
+                status = response.status
+        except HTTPError as error:
+            status = error.code
+        except (URLError, OSError) as error:
+            status = type(error).__name__
+        print(json.dumps({"event": "discord_delivery", "alert": message["alert"], "queue": message["queue"], "status": status}), flush=True)
+
+
 class Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:  # noqa: N802 - http.server API
         try:
@@ -142,11 +213,15 @@ class Handler(BaseHTTPRequestHandler):
         try:
             submit_score_drift(self.path.strip("/"), payload)
         except ValueError:
-            self.send_response(400)
+            status = 400
         except (URLError, OSError):
-            self.send_response(503)
+            status = 503
         else:
-            self.send_response(200)
+            status = 200
+        # After the Airflow bridge, so a Discord problem can never block it. If the bridge failed, Alertmanager retries
+        # and the channel may see the same alert twice; a repeat is cheaper than a missed ping.
+        deliver_discord(messages)
+        self.send_response(status)
         self.end_headers()
 
     def do_GET(self) -> None:  # noqa: N802

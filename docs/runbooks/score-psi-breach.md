@@ -2,6 +2,8 @@
 
 **Notice.** `CreditRiskScoreDrift` (`model_monitoring_score_psi` at or above 0.25 with at least 100 scored events) or `ModelMonitoringDrift` (overall status shift). The champion's score distribution moved away from its training bins.
 
+**Where you hear about it.** When the Discord webhook is configured (`make k8s-discord-webhook`), the alert is posted to the alert channel with the model, PSI, impact, next step and a link to this page. A red alert (tier 1 or sustained score drift) pings the configured role; a resolved alert posts a green message. Without the webhook the alert is only in the `drift-receiver` log. Acknowledge by replying in the channel; there is no automatic acknowledgement or escalation.
+
 **What already happens.** Nothing changes in decisions. The retraining Airflow gate needs two reports and a labelled-snapshot quality check before it trains a candidate.
 
 **Do.**

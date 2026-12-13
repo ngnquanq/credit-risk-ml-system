@@ -15,7 +15,7 @@ Columns: **Today** is what Terraform or the manifests already do. **Emulator** i
 |---|---|---|---|
 | Infrastructure as code, small reversible releases | Terraform, ECR, RDS blue/green | Terraform modules; deploys are `make` targets run by hand | n/a |
 | One telemetry path for metrics, logs, traces | CloudWatch Logs and alarms, Managed Prometheus and Grafana, OpenTelemetry | Prometheus, Grafana, Elasticsearch, Jaeger only on the lab; cloud overlays configure none | CloudWatch works; Managed Prometheus not probed |
-| Alerts that reach a person, tied to a runbook | SNS, EventBridge | Alertmanager ends in a log; runbooks exist in `docs/runbooks` | SNS and alarm to SNS work |
+| Alerts that reach a person, tied to a runbook | SNS, EventBridge | Alertmanager posts to one Discord channel through `drift-receiver` when a webhook is set, otherwise it ends in a log; runbooks exist in `docs/runbooks`. Discord is the lab and project path; SNS is the AWS design path | SNS and alarm to SNS work up to a queue; delivery to a person is not testable on the emulator |
 | Tags and an operational readiness review before go-live | `default_tags`, Config, Well-Architected Tool | `default_tags` set; no review done | Config not probed |
 
 ## Security
