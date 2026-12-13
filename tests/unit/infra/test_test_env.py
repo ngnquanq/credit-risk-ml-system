@@ -402,3 +402,17 @@ def test_flink_jobs_names_the_missing_job_and_accepts_both_running(monkeypatch, 
     assert code == 1 and "bureau-aggregation-etl" in out and "unreachable" not in out
     code, out = _run_flink_jobs(monkeypatch, capsys, lambda: reply(("RUNNING", "RUNNING")))
     assert code == 0
+
+
+def test_managed_startup_runs_the_provenance_check_secret_write_and_flink_check(stubbed_startup):
+    """The Python stub exits 0 for every script, so assert from the trace that each step was really invoked."""
+    run, _, _ = stubbed_startup
+    result, trace = run("test-env-up", "CONFIRM_KAFKA_SWITCH=1")
+    assert result.returncode == 0, result.stderr
+    lines = [line for line in trace.splitlines() if line.startswith("test-python ")]
+    provenance = [i for i, line in enumerate(lines) if "check-render-provenance.py" in line]
+    assert len(provenance) == 2, lines  # the aws-managed render directory and the eks-oss one
+    assert all("--target aws-managed" in lines[i] and "--env test" in lines[i] for i in provenance)
+    assert any("same-outputs-as" in lines[i] for i in provenance)
+    assert any("put_secrets.py" in line for line in lines)
+    assert any("flink_jobs.py" in line for line in lines)
