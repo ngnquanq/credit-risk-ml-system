@@ -52,7 +52,7 @@ export default async function DecisionTrace({ searchParams }: { searchParams: Pr
               <dl className={styles.facts}>
                 <dt>Status</dt><dd><strong>{label(decision.status)}</strong></dd>
                 <dt>Recorded</dt><dd>{decision.decided_at ? new Date(decision.decided_at).toLocaleString("en-GB") : "Pending"}</dd>
-                {review ? <><dt>Reviewer</dt><dd>{review.reviewer}</dd>
+                {review && !review.superseded ? <><dt>Reviewer</dt><dd>{review.reviewer}</dd>
                   {review.reason ? <><dt>Reason</dt><dd>{review.reason}</dd></> : null}
                 </> : null}
               </dl>

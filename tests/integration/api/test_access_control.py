@@ -114,6 +114,7 @@ async def test_explanation_names_the_committed_reviewer_not_a_refused_attempt(ap
     assert final.status_code == 200, final.text
     review = final.json()["review"]
     assert review["reviewer"] == "uw-1" and review["outcome"] == "approved"
+    assert review["superseded"] is False
     assert review["reason_code"] == "INCOME_VERIFIED" and review["event_id"].startswith("review:")
 
 

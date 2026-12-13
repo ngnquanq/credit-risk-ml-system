@@ -44,7 +44,7 @@ def test_a_missing_tool_fails_instead_of_skipping_when_required(tmp_path):
     import subprocess
     import sys
 
-    env = {**os.environ, "PATH": "/usr/bin:/bin", "CRS_REQUIRE_TOOLS": "1"}
+    env = {**os.environ, "PATH": str(tmp_path), "CRS_REQUIRE_TOOLS": "1"}
     run = subprocess.run([sys.executable, "-m", "pytest", "tests/unit/infra/test_keda.py", "-q", "-p", "no:warnings", "-o", "addopts="],
                          cwd=ROOT, env=env, capture_output=True, text=True)
     assert run.returncode != 0 and "required tool missing" in run.stdout

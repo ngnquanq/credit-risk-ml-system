@@ -1,4 +1,5 @@
 """Shared Kustomize sources for tests that render synthetic Terraform outputs."""
+import os
 from pathlib import Path
 import shutil
 
@@ -18,11 +19,6 @@ def overlay_targets(tmp_path_factory):
     work = tmp_path_factory.mktemp("kustomize")
     copy_overlay_sources(ROOT, work)
     return work / "platform/targets"
-
-
-import os
-
-import pytest
 
 
 @pytest.hookimpl(hookwrapper=True)

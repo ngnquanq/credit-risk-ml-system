@@ -613,6 +613,7 @@ async def get_explanation(
     review = None
     if reviewed is not None:
         rmeta = reviewed.event_metadata or {}
+        latest_row = await _latest_status(db, row.sk_id_curr)
         review = {
             "event_id": reviewed.event_id,
             "outcome": reviewed.status,
@@ -621,6 +622,8 @@ async def get_explanation(
             "reason_code": rmeta.get("reason_code"),
             "reason": rmeta.get("reason"),
             "from_status": rmeta.get("from_status"),
+            # True when a later status (an override, a re-referral) replaced the outcome this review produced.
+            "superseded": latest_row is not None and latest_row.id != reviewed.id and latest_row.status != reviewed.status,
         }
     return {
         "application_id": resource.id,

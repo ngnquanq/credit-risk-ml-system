@@ -27,6 +27,7 @@ from sqlalchemy.future import select
 
 from .access import require_action
 from .dependencies import get_audit_writer
+from .lookups import _application
 from .security import get_principal
 
 router = APIRouter()
@@ -81,15 +82,6 @@ def _score_of(meta: dict) -> tuple[float | None, str]:
     if score is not None and (not math.isfinite(score) or not 0 <= score <= 1):
         score = None
     return score, str(meta.get("score_orientation") or "")
-
-
-async def _application(db: AsyncSession, application_id: str) -> DbLoanApplication | None:
-    try:
-        public_id = str(uuid.UUID(application_id))
-    except ValueError:
-        return None
-    return (await db.execute(select(DbLoanApplication).where(DbLoanApplication.public_id == public_id))
-            ).scalar_one_or_none()
 
 
 async def _rows(db: AsyncSession, sk_id_curr: str) -> list[DbStatusLog]:

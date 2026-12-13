@@ -102,6 +102,7 @@ export interface ReviewDecisionView {
   reason_code: string | null;
   reason: string | null;
   from_status: string | null;
+  superseded: boolean;
 }
 
 export interface ReviewItem {

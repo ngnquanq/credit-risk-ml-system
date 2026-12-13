@@ -64,3 +64,21 @@ async def test_strict_mode_refuses_to_start_and_default_only_logs(monkeypatch):
     assert await database.check_schema(strict=False) == ["loan_applications.branch_id"]
     with pytest.raises(RuntimeError, match="branch_id"):
         await database.check_schema(strict=True)
+
+
+class _BrokenConn(_FakeConn):
+    async def run_sync(self, fn):
+        raise PermissionError("cannot reflect the catalog")
+
+
+class _BrokenEngine:
+    def connect(self):
+        return _BrokenConn([])
+
+
+@pytest.mark.asyncio
+async def test_an_inspection_failure_never_blocks_a_non_strict_start(monkeypatch):
+    monkeypatch.setattr(database, "engine", _BrokenEngine())
+    assert await database.check_schema(strict=False) == []
+    with pytest.raises(PermissionError):
+        await database.check_schema(strict=True)

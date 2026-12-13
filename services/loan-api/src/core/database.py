@@ -109,8 +109,15 @@ def missing_schema_objects(sync_conn) -> list[str]:
 
 async def check_schema(strict: bool) -> list[str]:
     """Report schema drift at startup; with ``strict`` refuse to start (APP_SCHEMA_CHECK_STRICT)."""
-    async with engine.connect() as conn:
-        missing = await conn.run_sync(missing_schema_objects)
+    try:
+        async with engine.connect() as conn:
+            missing = await conn.run_sync(missing_schema_objects)
+    except Exception as exc:
+        # Reflection can fail on permissions or an unusual column type; that must not stop a non-strict start.
+        logger.error(f"Database schema check could not run: {type(exc).__name__}: {exc}")
+        if strict:
+            raise
+        return []
     if missing:
         logger.error(f"Database schema is behind the code, apply the migrations in services/loan-api/schema: {missing}")
         if strict:
