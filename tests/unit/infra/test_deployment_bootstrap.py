@@ -224,10 +224,26 @@ def test_render_provenance_blocks_an_apply_from_another_target_environment_or_st
     check = _provenance_module().check
     assert check(tmp_path, "eks-oss", "test", "minio")[0].endswith("render this target again")  # missing file
     (tmp_path / "provenance.json").write_text(json.dumps(
-        {"rendered_for": "aws-managed", "env": "test", "object_store": "s3", "terraform_outputs_sha256": "x"}))
+        {"rendered_for": "aws-managed", "env": "test", "object_store": "s3", "terraform_outputs_sha256": "a" * 64}))
     assert check(tmp_path, "aws-managed", "test", "s3") == []
     problems = check(tmp_path, "eks-oss", "prod", "minio")
     assert len(problems) == 3 and any("rendered_for" in p for p in problems) and any("env" in p for p in problems)
+
+
+def test_render_provenance_needs_the_outputs_digest_and_the_same_digest_in_both_directories(tmp_path):
+    import json
+
+    module = _provenance_module()
+    first, second = tmp_path / "aws", tmp_path / "eks"
+    for directory, digest in ((first, "a" * 64), (second, "b" * 64)):
+        directory.mkdir()
+        (directory / "provenance.json").write_text(json.dumps(
+            {"rendered_for": "aws-managed", "env": "test", "object_store": "s3", "terraform_outputs_sha256": digest}))
+    assert module.check_same_outputs(first, second)  # rendered from different Terraform outputs
+    (second / "provenance.json").write_text((first / "provenance.json").read_text())
+    assert module.check_same_outputs(first, second) == []
+    (first / "provenance.json").write_text(json.dumps({"rendered_for": "aws-managed", "env": "test", "object_store": "s3"}))
+    assert any("terraform_outputs_sha256" in p for p in module.check(first, "aws-managed", "test", "s3"))
 
 
 def test_apply_recipes_check_render_provenance_first():

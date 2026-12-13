@@ -42,7 +42,7 @@ k8s-target-aws-managed: $(if $(filter prod,$(ENV)),check-production-policy) ## A
 .PHONY: apply-aws-managed-overlay
 apply-aws-managed-overlay:
 	@test -f $(AWS_MANAGED)/rendered/target-config.env || (echo "run: make target-aws-managed-render ENV=$(ENV)" >&2 && exit 2)
-	@$(PYTHON) scripts/check-render-provenance.py $(AWS_MANAGED)/rendered --target aws-managed --env $(ENV) --object-store s3
+	@$(PYTHON) scripts/check-render-provenance.py $(AWS_MANAGED)/rendered --target aws-managed --env $(ENV) --object-store s3 --same-outputs-as $(EKS_OSS)/rendered
 	@$(PYTHON) scripts/check-render-provenance.py $(EKS_OSS)/rendered --target aws-managed --env $(ENV) --object-store s3
 	@test "$(TRITON_DEVICE)" = gpu -o "$(TRITON_DEVICE)" = cpu || (echo "TRITON_DEVICE must be gpu or cpu" >&2 && exit 2)
 	$(if $(filter test,$(ENV)),EMULATOR_URL="$${EMULATOR_URL:-https://$(LAB_EMULATOR_IP):$(LAB_EMULATOR_PORT)}" EMULATOR_STATE_DIR="$(EMULATOR_STATE_DIR)" bash "$(EMULATOR_PREPARE)")
