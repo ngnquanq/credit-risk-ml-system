@@ -270,6 +270,8 @@ jobs:
         run: |
           uv run --no-sync make contracts PYTHON=python
           git diff --exit-code contracts/
+      - name: Vendored shared modules match libs
+        run: python scripts/sync_shared_modules.py --check
 
   # ── Gate 11: each image starts far enough to import its entry modules ─────
   image-smoke:

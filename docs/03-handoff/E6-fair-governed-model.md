@@ -164,7 +164,7 @@ Builder SQL: `mart_application` ⋈ `mart_application_train` ⋈ `external_score
 |---|---|
 | tags | `git_commit`, `data_snapshot_id`, `feature_set_sha256`, `dir_gender`, `fairness_review_required` |
 | artifacts | `model/`, `feast_metadata.yaml` (with `feature_set_sha256`), `model_card.md`, `threshold_policy.md`, `evaluation.json` |
-| input example | synthetic row ([E9 Security baseline](../02-product/epics.md#e9-security-baseline)) |
+| input example | none; the model is registered with a schema-only signature so no row of data is stored ([E9 Security baseline](../02-product/epics.md#e9-security-baseline)) |
 
 **`model_card.md` sections:** intended use and out-of-scope uses; training data (snapshot id, rows, default rate); features (count, groups, protected excluded); performance overall and by gender; calibration; threshold and bands (link to the policy); known limitations; versions.
 

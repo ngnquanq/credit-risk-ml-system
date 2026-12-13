@@ -32,7 +32,7 @@ Two directories have similar names and different jobs:
 
 CI and `make check` select both. Renaming them by responsibility is a separate change that has to move imports and workflow paths together.
 
-The GitHub Actions workflow splits the suite into domain, schema, scoring, infrastructure, consumer, and integration coverage gates, plus a final full-suite job that runs every unit and integration test.
+The GitHub Actions workflow splits the suite into coverage gates by area and adds the boundaries, lifecycle-deployment-recorder, infra-tools, pipeline-compiled, lint-contracts and image-smoke jobs, plus a final full-suite job that runs every unit and integration test. `.github/workflows/test.yml` is the list of record.
 
 ## Notes
 

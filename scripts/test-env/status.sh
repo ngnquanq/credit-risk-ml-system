@@ -18,7 +18,7 @@ done
 if "${PYTHON:-python3}" "$ROOT/scripts/test-env/flink_jobs.py" --target "$TARGET" >/dev/null 2>&1; then
   row "required Flink jobs" "running"
 else
-  row "required Flink jobs" "not ready (make test-env-flink-recover)"
+  row "required Flink jobs" "not ready (make test-env-flink-recover TARGET=$TARGET)"
 fi
 kms_rows="$(ops_sql "select count(*) from applicant_identity where key_id like 'kms%'" 2>/dev/null || echo "?")"
 row "applications with kms* PII" "$kms_rows"
