@@ -2,7 +2,7 @@
 EKS_OSS := platform/targets/eks-oss
 EKS_OSS_TF := infra/terraform/targets/eks-oss
 # The CPU variant of Triton: the same patch as platform/ml/triton/cpu (no GPU limit), as a variable because of its commas.
-TRITON_CPU_PATCH := [{"op":"remove","path":"/spec/template/spec/containers/0/resources/limits/nvidia.com~1gpu"}]
+TRITON_CPU_PATCH := [{"op":"remove","path":"/spec/template/spec/containers/0/resources/limits/nvidia.com~1gpu"},{"op":"add","path":"/spec/template/spec/initContainers/0/env/-","value":{"name":"TRITON_DEVICE","value":"cpu"}}]
 # Deployment input paths. Production reads explicitly supplied environment variables or files.
 EKS_OSS_ENV_FILES ?= $(wildcard $(HOME)/crs-lab.env $(HOME)/crs-serving.env)
 PROD_ENV_FILES ?=

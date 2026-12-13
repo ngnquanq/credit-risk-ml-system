@@ -15,3 +15,9 @@ def test_no_alter_runs_before_its_table_is_created():
         alter = re.match(r"ALTER TABLE (\S+)", statement)
         if alter:
             assert alter.group(1) in created, f"{alter.group(1)} is altered before it is created on a clean database"
+
+
+def test_the_make_cpu_patch_also_sets_the_init_container_device():
+    text = (ROOT / "make/eks-oss.mk").read_text()
+    line = next(row for row in text.splitlines() if row.startswith("TRITON_CPU_PATCH"))
+    assert "initContainers/0/env/-" in line and '"TRITON_DEVICE"' in line
