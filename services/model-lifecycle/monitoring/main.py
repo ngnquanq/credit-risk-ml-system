@@ -37,6 +37,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--window-start", help="ISO-8601 start (with timezone) of an explicit event window")
     p.add_argument("--window-end", help="ISO-8601 end (with timezone) of an explicit event window")
     p.add_argument("--model-version", help="Version to monitor; default: champion in --routing-file")
+    p.add_argument("--manifest-sha256",
+                   help="Pinned manifest hash for --model-version when routing.json no longer lists it (replaying a past version)")
     p.add_argument("--routing-file", default=os.getenv("ROUTING_FILE", "/etc/scoring-routing/routing.json"))
     p.add_argument("--bundle-dir", help="Local bundle folders <dir>/<version>/ instead of the bucket (testing)")
     p.add_argument("--bundle-bucket", default=os.getenv("BUNDLE_BUCKET", "model-bundles"))
@@ -181,7 +183,8 @@ def run(args: argparse.Namespace, store=None, reader=None, raw_events=None, writ
     if report is None or publish_clickhouse:
         if store is None:
             store = bundles.DirBundleStore(args.bundle_dir) if args.bundle_dir else bundles.S3BundleStore(os.environ["SERVING_MINIO_URL"], args.bundle_bucket)
-        score_spec, feature_spec = bundles.load_bins(store, version, routing.get("manifests", {}).get(version))
+        score_spec, feature_spec = bundles.load_bins(
+            store, version, getattr(args, "manifest_sha256", None) or routing.get("manifests", {}).get(version))
     if report is None:
         source = None
         with ExitStack() as stack:

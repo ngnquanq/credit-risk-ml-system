@@ -595,3 +595,33 @@ def test_main_exits_nonzero_when_a_sink_failed_after_writing_the_report(monkeypa
     assert job.main(["--events-file", "-"]) == 2
     monkeypatch.setattr(job, "run", lambda args: {"sink_failures": []})
     assert job.main(["--events-file", "-"]) == 0
+
+
+def test_replaying_a_version_missing_from_routing_needs_a_pinned_manifest_hash(tmp_path):
+    from serving_bundle import SCORING_FILES, sha256_bytes
+
+    n = 1000
+    d = tmp_path / "bundles" / "7"
+    d.mkdir(parents=True)
+    (d / "score_bins.json").write_text(json.dumps(SCORE_SPEC))
+    (d / "feature_bins.json").write_text(json.dumps(FEATURE_SPEC))
+    for name in SCORING_FILES:
+        (d / name).write_text("{}")
+    manifest = json.dumps({"files": {path.name: sha256_bytes(path.read_bytes()) for path in d.iterdir()}}).encode()
+    (d / "manifest.json").write_bytes(manifest)
+    routing = tmp_path / "routing.json"
+    routing.write_text(json.dumps({"champion": "9", "manifests": {"9": "0" * 64}}))
+    base = ["--events-file", "-", "--routing-file", str(routing), "--bundle-dir", str(tmp_path / "bundles"),
+            "--model-version", "7", "--report-out", str(tmp_path / "out" / "r.json"),
+            "--prom-file", str(tmp_path / "out" / "m.prom")]
+
+    def run(*extra):
+        args = job.build_parser().parse_args([*base, *extra])
+        return job.run(args, reader=inputs.InMemoryInputReader(live_inputs(n)), raw_events=iter(make_events(rng.beta(2, 20, n))))
+
+    with pytest.raises(bundles.BundleError) as err:
+        run()
+    assert err.value.reason == "manifest_not_in_routing"
+    assert run("--manifest-sha256", sha256_bytes(manifest))["overall_status"] == "stable"
+    with pytest.raises(Exception):
+        run("--manifest-sha256", "1" * 64)
