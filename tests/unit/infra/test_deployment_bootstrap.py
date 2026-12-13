@@ -172,3 +172,24 @@ def test_no_recipe_ends_with_an_open_line_continuation():
         for number, line in enumerate(lines[:-1], 1):
             if line.endswith("\\") and not line.lstrip().startswith("#"):
                 assert lines[number].strip(), f"{path.name}:{number} continues into a blank line"
+
+
+def _prod_terraform(*args, env=None):
+    base = {"PATH": os.environ["PATH"]}
+    return subprocess.run(["bash", str(ROOT / "scripts/prod-terraform.sh"), *args], env={**base, **(env or {})},
+                          capture_output=True, text=True)
+
+
+def test_prod_terraform_rejects_unknown_target_and_operation():
+    assert _prod_terraform("bogus", "plan").returncode == 2
+    result = _prod_terraform("eks-oss", "destroy")
+    assert result.returncode == 2 and "Expected plan" in result.stderr
+
+
+def test_prod_terraform_requires_the_expected_account_and_state_bucket():
+    missing_account = _prod_terraform("eks-oss", "plan")
+    assert missing_account.returncode == 2 and "AWS_PROD_ACCOUNT_ID" in missing_account.stderr
+    bad_account = _prod_terraform("eks-oss", "plan", env={"AWS_PROD_ACCOUNT_ID": "123"})
+    assert bad_account.returncode == 2 and "AWS_PROD_ACCOUNT_ID" in bad_account.stderr
+    missing_bucket = _prod_terraform("aws-managed", "plan", env={"AWS_PROD_ACCOUNT_ID": "123456789012"})
+    assert missing_bucket.returncode == 2 and "TF_PROD_STATE_BUCKET" in missing_bucket.stderr
