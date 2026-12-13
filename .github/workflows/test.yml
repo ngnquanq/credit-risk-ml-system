@@ -225,7 +225,7 @@ jobs:
       - name: Run infrastructure tests; a check skipped for a missing tool fails
         env:
           CRS_REQUIRE_TOOLS: "1"
-        run: uv run --no-sync python -m pytest tests/unit/infra --tb=short -q
+        run: uv run --no-sync python -m pytest tests/unit/infra tests/unit/flink/test_checkpoints.py --tb=short -q
       # UAT keeps placeholder digests until a release candidate is cut, so this gate runs on release tags only.
       - name: Check release image digests
         if: startsWith(github.ref, 'refs/tags/v')

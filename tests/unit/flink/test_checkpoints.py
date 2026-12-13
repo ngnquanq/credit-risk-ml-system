@@ -108,7 +108,7 @@ def test_main_prints_the_s3_path(monkeypatch, capsys):
 @pytest.fixture(scope="module")
 def rendered():
     if shutil.which("kubectl") is None:
-        pytest.skip("kubectl not installed")
+        pytest.skip("CRS_TOOL_MISSING kubectl")
     out = subprocess.run(["kubectl", "kustomize", str(OVERLAY)], check=True, capture_output=True, text=True).stdout
     return [d for d in yaml.safe_load_all(out) if d]
 

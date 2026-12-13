@@ -67,3 +67,19 @@ def monkeypatch_session():
     mp = MonkeyPatch()
     yield mp
     mp.undo()
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    """With CRS_REQUIRE_TOOLS=1 (the infrastructure CI job) a check skipped for a missing tool fails instead.
+
+    A green run must mean the render and Terraform checks ran, not that the runner lacked kubectl or terraform.
+    """
+    outcome = yield
+    report = outcome.get_result()
+    if os.environ.get("CRS_REQUIRE_TOOLS") != "1" or not report.skipped:
+        return
+    reason = report.longrepr[2] if isinstance(report.longrepr, tuple) else str(report.longrepr)
+    if reason.removeprefix("Skipped: ").startswith("CRS_TOOL_MISSING "):
+        report.outcome = "failed"
+        report.longrepr = f"required tool missing (CRS_REQUIRE_TOOLS=1): {reason}"
