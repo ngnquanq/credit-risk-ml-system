@@ -107,7 +107,7 @@ common=(--network host -v crs-superset-home:/app/superset_home -e SUPERSET_SECRE
         -e CRS_OIDC_ISSUER -e CRS_OIDC_CLIENT_ID -e CRS_OIDC_CLIENT_SECRET -e CRS_REQUIRED_ACR -e CRS_SECURE_COOKIES
         -e SUPERSET_CONFIG_PATH=/app/pythonpath/superset_config.py)
 # Provisioning always runs with the local auth class so it needs no Keycloak.
-docker run --rm "${common[@]}" -e CRS_AUTH_MODE=break-glass -e SUPERSET_ADMIN_PASSWORD -e CRS_CLICKHOUSE_URI -e CRS_OPS_URI \
+docker run --rm "${common[@]}" -e CRS_AUTH_MODE=break-glass -e SUPERSET_ADMIN_PASSWORD -e CRS_CLICKHOUSE_URI -e CRS_OPS_URI -e REPORTING_ENVIRONMENT \
   --entrypoint /bin/bash "$image" -ec '
     superset db upgrade
     if ! superset fab list-users | grep -wq crs-bi-admin; then

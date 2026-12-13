@@ -32,6 +32,8 @@ def fetch_minio_snapshot(
     if not access_key or not secret_key:
         raise RuntimeError("S3 credentials must come from the injected AWS environment or explicit manual parameters")
 
+    # Verify the server certificate against the system store or the bundle named by AWS_CA_BUNDLE. Plain http endpoints
+    # (the in-cluster MinIO default) are unaffected.
     session = boto3.session.Session()
     s3 = session.client(
         service_name="s3",
@@ -39,7 +41,7 @@ def fetch_minio_snapshot(
         aws_secret_access_key=secret_key,
         endpoint_url=s3_endpoint,
         config=botocore.client.Config(signature_version="s3v4"),
-        verify=False,
+        verify=os.getenv("AWS_CA_BUNDLE") or True,
     )
     local_path = output_csv.path
     # Ensure parent dir exists

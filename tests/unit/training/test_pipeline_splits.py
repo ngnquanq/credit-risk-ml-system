@@ -49,3 +49,10 @@ def test_pre_split_kfp_evidence_cannot_be_approved():
     ready, reasons = champion_ready(tags, metrics, thresholds)
     assert not ready and len(reasons) == 1 and reasons[0].startswith("tuning_exposed")
     assert champion_ready({**tags, "validation.evidence": "independent_outer_holdout"}, metrics, thresholds) == (True, [])
+
+
+def test_snapshot_fetch_verifies_tls():
+    """The fetch component must not switch certificate validation off (kfp is not installed in the unit env)."""
+    root = Path(__file__).resolve().parents[3] / "services/model-lifecycle/pipeline"
+    for name in ("pipeline.py", "training_pipeline.yaml"):
+        assert "verify=False" not in (root / name).read_text(), name

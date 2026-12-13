@@ -144,6 +144,7 @@ root_packages = [
     # shared library
     "observability",
     "preprocessing",
+    "serving_bundle",
 ]
 include_external_packages = false
 
@@ -188,6 +189,12 @@ name = "the shared preprocessing library does not depend on any service"
 type = "forbidden"
 source_modules = ["preprocessing"]
 forbidden_modules = ["audit", "authz", "core", "decisions", "domain", "entrypoints", "identity", "infrastructure", "workflows", "scoring", "training", "flink", "feast_repo", "promoter", "feature_catalog", "observability"]
+
+[[tool.importlinter.contracts]]
+name = "the shared serving bundle library does not depend on any service"
+type = "forbidden"
+source_modules = ["serving_bundle"]
+forbidden_modules = ["audit", "authz", "core", "decisions", "domain", "entrypoints", "identity", "infrastructure", "workflows", "scoring", "training", "flink", "feast_repo", "promoter", "monitoring", "validation", "feature_catalog", "observability"]
 
 [[tool.importlinter.contracts]]
 name = "the promoter depends on shared libraries only"

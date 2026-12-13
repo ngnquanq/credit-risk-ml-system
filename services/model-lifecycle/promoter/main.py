@@ -76,7 +76,6 @@ def main(argv: list[str]) -> int:
     if "--publish-only" in argv:
         return publish_only(settings, argv)
     reconciler = build(settings)
-    reconciler = build(settings)
     heartbeat = Path(settings.heartbeat_path)
     once = "--once" in argv
     while True:

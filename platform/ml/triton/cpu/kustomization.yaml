@@ -14,3 +14,7 @@ patches:
       - op: replace
         path: /spec/template/spec/containers/0/resources/limits/cpu
         value: "4"
+      # The publish-models init container can recreate config.pbtxt; it must write KIND_CPU here.
+      - op: add
+        path: /spec/template/spec/initContainers/0/env/-
+        value: {name: TRITON_DEVICE, value: cpu}

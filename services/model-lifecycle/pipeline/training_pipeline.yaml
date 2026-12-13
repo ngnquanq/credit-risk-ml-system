@@ -74,11 +74,41 @@ components:
       parameters:
         Output:
           parameterType: STRING
+  comp-split-training-snapshot:
+    executorLabel: exec-split-training-snapshot
+    inputDefinitions:
+      artifacts:
+        data:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+      parameters:
+        config_json:
+          parameterType: STRING
+        entity_key:
+          parameterType: STRING
+    outputDefinitions:
+      artifacts:
+        development:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+        holdout:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+      parameters:
+        Output:
+          parameterType: STRING
   comp-train-and-register:
     executorLabel: exec-train-and-register
     inputDefinitions:
       artifacts:
-        data:
+        development:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+        holdout:
           artifactType:
             schemaTitle: system.Dataset
             schemaVersion: 0.0.1
@@ -118,6 +148,8 @@ components:
           isOptional: true
           parameterType: NUMBER_INTEGER
         register_name:
+          parameterType: STRING
+        source_sha256:
           parameterType: STRING
     outputDefinitions:
       parameters:
@@ -162,15 +194,17 @@ deploymentSpec:
           \ or os.getenv(\"AWS_SECRET_ACCESS_KEY\", \"\")\n    if not access_key or\
           \ not secret_key:\n        raise RuntimeError(\"S3 credentials must come\
           \ from the injected AWS environment or explicit manual parameters\")\n\n\
-          \    session = boto3.session.Session()\n    s3 = session.client(\n     \
-          \   service_name=\"s3\",\n        aws_access_key_id=access_key,\n      \
-          \  aws_secret_access_key=secret_key,\n        endpoint_url=s3_endpoint,\n\
+          \    # Verify the server certificate against the system store or the bundle\
+          \ named by AWS_CA_BUNDLE. Plain http endpoints\n    # (the in-cluster MinIO\
+          \ default) are unaffected.\n    session = boto3.session.Session()\n    s3\
+          \ = session.client(\n        service_name=\"s3\",\n        aws_access_key_id=access_key,\n\
+          \        aws_secret_access_key=secret_key,\n        endpoint_url=s3_endpoint,\n\
           \        config=botocore.client.Config(signature_version=\"s3v4\"),\n  \
-          \      verify=False,\n    )\n    local_path = output_csv.path\n    # Ensure\
-          \ parent dir exists\n    os.makedirs(os.path.dirname(local_path), exist_ok=True)\n\
-          \n    # Helpful diagnostics before download\n    print(f\"[fetch_minio_snapshot]\
-          \ endpoint={s3_endpoint} bucket={bucket} key={object_key}\")\n    try:\n\
-          \        # Validate bucket exists\n        s3.head_bucket(Bucket=bucket)\n\
+          \      verify=os.getenv(\"AWS_CA_BUNDLE\") or True,\n    )\n    local_path\
+          \ = output_csv.path\n    # Ensure parent dir exists\n    os.makedirs(os.path.dirname(local_path),\
+          \ exist_ok=True)\n\n    # Helpful diagnostics before download\n    print(f\"\
+          [fetch_minio_snapshot] endpoint={s3_endpoint} bucket={bucket} key={object_key}\"\
+          )\n    try:\n        # Validate bucket exists\n        s3.head_bucket(Bucket=bucket)\n\
           \    except Exception as e:\n        print(f\"[fetch_minio_snapshot] head_bucket\
           \ failed: {e}\", file=sys.stderr)\n        raise\n\n    try:\n        s3.download_file(bucket,\
           \ object_key, local_path)\n        print(f\"[fetch_minio_snapshot] downloaded\
@@ -222,43 +256,35 @@ deploymentSpec:
           \ Ray cluster (e.g., KubeRay);\n      otherwise starts a local Ray runtime\
           \ inside the pod and parallelizes across CPUs.\n    Returns best params\
           \ as JSON.\n    \"\"\"\n    import json\n    import os\n    import ray\n\
-          \    import hashlib\n    from ray.tune.schedulers import ASHAScheduler\n\
-          \    from feature_preprocessing import load_feature_set\n\n    cfg = json.loads(config_json)\
-          \ if config_json else {}\n    retraining_source = cfg.get(\"retraining_source\"\
-          )\n    if retraining_source is not None:\n        expected_sha256 = retraining_source.get(\"\
-          snapshot_sha256\") if isinstance(retraining_source, dict) else None\n  \
-          \      if not isinstance(expected_sha256, str) or len(expected_sha256) !=\
-          \ 64 or any(\n            char not in \"0123456789abcdef\" for char in expected_sha256\n\
-          \        ):\n            raise ValueError(\"retraining_source.snapshot_sha256\
-          \ is missing or invalid\")\n        payload_digest = hashlib.sha256()\n\
-          \        with open(data.path, \"rb\") as payload:\n            for chunk\
-          \ in iter(lambda: payload.read(1024 * 1024), b\"\"):\n                payload_digest.update(chunk)\n\
-          \        if payload_digest.hexdigest() != expected_sha256:\n           \
-          \ raise ValueError(\"fetched training payload SHA256 does not match retraining_source.snapshot_sha256\"\
-          )\n    feature_set = load_feature_set(cfg.get(\"feature_set_version\"))\n\
-          \n    # Connect/start Ray\n    if ray_address:\n        ray.init(address=ray_address,\
-          \ ignore_reinit_error=True, namespace=os.getenv(\"RAY_NAMESPACE\", \"kfp\"\
-          ))\n    else:\n        ray.init(ignore_reinit_error=True)\n\n    base =\
-          \ cfg.get(\"base_params\", dict(\n        subsample=0.8,\n        colsample_bytree=0.8,\n\
-          \        eval_metric=\"logloss\",\n        n_jobs=-1,\n        random_state=42,\n\
-          \    ))\n\n    # Define search space\n    from ray import tune\n\n    #\
-          \ Objective function for Ray Tune\n    def train_eval(config):\n       \
-          \ # Load data inside the trainable to avoid capturing large arrays in the\
-          \ closure\n        import pandas as pd\n        from sklearn.model_selection\
-          \ import train_test_split\n        from sklearn.metrics import roc_auc_score\n\
-          \        from sklearn.pipeline import Pipeline\n        from xgboost import\
-          \ XGBClassifier\n        from ray.air import session\n\n        from feature_preprocessing\
-          \ import build_preprocessor, select_training_data\n        X, y = select_training_data(pd.read_csv(data.path,\
-          \ low_memory=False), feature_set)\n        X_train, X_val, y_train, y_val\
-          \ = train_test_split(\n            X, y, test_size=0.2, stratify=y, random_state=42\n\
-          \        )\n        pre = build_preprocessor(feature_set=feature_set)\n\n\
-          \        # Build model with current config\n        params = {\n       \
-          \     **base,\n            \"n_estimators\": int(config.get(\"n_estimators\"\
-          , 300)),\n            \"max_depth\": int(config.get(\"max_depth\", 4)),\n\
-          \            \"learning_rate\": float(config.get(\"learning_rate\", 0.05)),\n\
-          \            \"min_child_weight\": int(config.get(\"min_child_weight\",\
-          \ 1)),\n            \"gamma\": float(config.get(\"gamma\", 0.0)),\n    \
-          \    }\n        model = Pipeline([(\"pre\", pre), (\"clf\", XGBClassifier(**params))])\n\
+          \    import pandas as pd\n    from ray.tune.schedulers import ASHAScheduler\n\
+          \    from feature_preprocessing import load_feature_set, select_training_data\n\
+          \    from pipeline_splits import row_identity, tuning_split\n\n    cfg =\
+          \ json.loads(config_json) if config_json else {}\n    train_rows, validation_rows\
+          \ = tuning_split(pd.read_parquet(data.path))\n    split_identities = {\"\
+          train\": row_identity(train_rows), \"validation\": row_identity(validation_rows)}\n\
+          \    feature_set = load_feature_set(cfg.get(\"feature_set_version\"))\n\
+          \    train = select_training_data(train_rows, feature_set)\n    validation\
+          \ = select_training_data(validation_rows, feature_set)\n    del train_rows,\
+          \ validation_rows\n\n    # Connect/start Ray\n    if ray_address:\n    \
+          \    ray.init(address=ray_address, ignore_reinit_error=True, namespace=os.getenv(\"\
+          RAY_NAMESPACE\", \"kfp\"))\n    else:\n        ray.init(ignore_reinit_error=True)\n\
+          \n    base = cfg.get(\"base_params\", dict(\n        subsample=0.8,\n  \
+          \      colsample_bytree=0.8,\n        eval_metric=\"logloss\",\n       \
+          \ n_jobs=-1,\n        random_state=42,\n    ))\n\n    # Define search space\n\
+          \    from ray import tune\n\n    # Objective function for Ray Tune\n   \
+          \ def train_eval(config, train, validation):\n        from sklearn.metrics\
+          \ import roc_auc_score\n        from sklearn.pipeline import Pipeline\n\
+          \        from xgboost import XGBClassifier\n        from ray.air import\
+          \ session\n\n        from feature_preprocessing import build_preprocessor\n\
+          \        X_train, y_train = train\n        X_val, y_val = validation\n \
+          \       pre = build_preprocessor(feature_set=feature_set)\n\n        # Build\
+          \ model with current config\n        params = {\n            **base,\n \
+          \           \"n_estimators\": int(config.get(\"n_estimators\", 300)),\n\
+          \            \"max_depth\": int(config.get(\"max_depth\", 4)),\n       \
+          \     \"learning_rate\": float(config.get(\"learning_rate\", 0.05)),\n \
+          \           \"min_child_weight\": int(config.get(\"min_child_weight\", 1)),\n\
+          \            \"gamma\": float(config.get(\"gamma\", 0.0)),\n        }\n\
+          \        model = Pipeline([(\"pre\", pre), (\"clf\", XGBClassifier(**params))])\n\
           \        model.fit(X_train, y_train)\n        proba = model.predict_proba(X_val)[:,\
           \ 1]\n        auc = float(roc_auc_score(y_val, proba))\n        session.report({\"\
           auc\": auc})\n\n    ray_search = cfg.get(\"ray_search\", {\n        \"n_estimators\"\
@@ -271,7 +297,9 @@ deploymentSpec:
           learning_rate\"][0], ray_search[\"learning_rate\"][1]),\n        \"min_child_weight\"\
           : tune.randint(ray_search[\"min_child_weight\"][0], ray_search[\"min_child_weight\"\
           ][1]),\n        \"gamma\": tune.uniform(ray_search[\"gamma\"][0], ray_search[\"\
-          gamma\"][1]),\n    }\n\n    trainable = tune.with_resources(train_eval,\
+          gamma\"][1]),\n    }\n\n    # The Ray object store gives remote workers\
+          \ the two development partitions.\n    trainable = tune.with_parameters(train_eval,\
+          \ train=train, validation=validation)\n    trainable = tune.with_resources(trainable,\
           \ {\"cpu\": cpus_per_trial, \"gpu\": gpus_per_trial})\n    scheduler = ASHAScheduler(max_t=1,\
           \ grace_period=1, reduction_factor=2)\n    tuner = tune.Tuner(\n       \
           \ trainable,\n        tune_config=tune.TuneConfig(\n            metric=\"\
@@ -284,9 +312,46 @@ deploymentSpec:
           learning_rate\": float(best_cfg.get(\"learning_rate\", 0.05)),\n       \
           \ \"min_child_weight\": int(best_cfg.get(\"min_child_weight\", 1)),\n  \
           \      \"gamma\": float(best_cfg.get(\"gamma\", 0.0)),\n    }\n    mapped[\"\
-          feature_set_sha256\"] = feature_set.digest\n    return json.dumps(mapped)\n\
-          \n"
+          feature_set_sha256\"] = feature_set.digest\n    mapped[\"tuning_split\"\
+          ] = split_identities\n    return json.dumps(mapped)\n\n"
         image: credit-risk-kfp-ray:dev
+    exec-split-training-snapshot:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - split_training_snapshot
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'pandas==2.2.2'\
+          \ 'pyarrow==15.0.2' 'scikit-learn==1.5.1'  &&  python3 -m pip install --quiet\
+          \ --no-warn-script-location 'kfp==2.14.3' '--no-deps' 'typing-extensions>=3.7.4,<5;\
+          \ python_version<\"3.9\"' && \"$0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef split_training_snapshot(\n    data: Input[Dataset],\n    config_json:\
+          \ str,\n    entity_key: str,\n    development: Output[Dataset],\n    holdout:\
+          \ Output[Dataset],\n) -> str:\n    import json\n    from pathlib import\
+          \ Path\n    from pipeline_splits import split_snapshot\n\n    dev_rows,\
+          \ holdout_rows, source_sha = split_snapshot(data.path, json.loads(config_json\
+          \ or \"{}\"), entity_key)\n    Path(development.path).parent.mkdir(parents=True,\
+          \ exist_ok=True)\n    Path(holdout.path).parent.mkdir(parents=True, exist_ok=True)\n\
+          \    dev_rows.to_parquet(development.path, index=True)\n    holdout_rows.to_parquet(holdout.path,\
+          \ index=True)\n    return source_sha\n\n"
+        image: credit-risk-kfp-trainer:dev
     exec-train-and-register:
       container:
         args:
@@ -316,33 +381,34 @@ deploymentSpec:
 
           '
         - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
-          \ *\n\ndef train_and_register(\n    data: Input[Dataset],\n    best_params_json:\
-          \ str,\n    experiment: str,\n    register_name: str,\n    alias: str,\n\
-          \    mlflow_tracking_uri: str,\n    mlflow_s3_endpoint_url: str,\n    aws_access_key_id:\
-          \ str,\n    aws_secret_access_key: str,\n    config_json: str = \"{}\",\n\
-          \    entity_key: str = \"SK_ID_CURR\",\n    n_bootstrap: int = 1000,\n \
-          \   ci_level: float = 0.95,\n    decision_threshold: float = 0.3,\n) ->\
-          \ str:\n    \"\"\"\n    Train with provided params and register to MLflow.\n\
-          \    Evaluates metrics using bootstrap resampling to produce confidence\
-          \ intervals.\n    Logs the sklearn model, feast_metadata.yaml, and the serving\
-          \ bundle under ``serving/``\n    (booster, frozen preprocessing, reason\
-          \ map, golden rows; see training/serving_export.py).\n    ``alias`` is ``champion``,\
-          \ ``challenger`` or empty (register only).\n    \"\"\"\n    import os\n\
-          \    import json\n    import hashlib\n    import tempfile\n    import shutil\n\
-          \    import platform\n    from pathlib import Path\n    import yaml\n  \
-          \  import numpy as np\n    import pandas as pd\n    from sklearn.model_selection\
-          \ import train_test_split\n    from sklearn.pipeline import Pipeline\n \
-          \   from sklearn.metrics import average_precision_score, brier_score_loss,\
-          \ roc_auc_score, precision_score, recall_score\n    from xgboost import\
-          \ XGBClassifier\n    import mlflow\n    import mlflow.sklearn\n    import\
-          \ feature_preprocessing\n    import preprocessing\n    from feature_catalog.catalog\
-          \ import Catalog, load_set_status\n    from feature_preprocessing import\
-          \ build_preprocessor, ece_score, load_feature_set, select_training_data\n\
-          \    from serving_export import export_serving_artifacts\n    from lineage\
-          \ import stage_frame, stage_holdout\n    import sklearn\n    import xgboost\n\
-          \n    def bootstrap_evaluate(y_true, y_proba, n_bootstrap, ci_level, threshold):\n\
-          \        \"\"\"Compute metrics with bootstrap confidence intervals.\n\n\
-          \        Resamples the test set predictions with replacement ``n_bootstrap``\n\
+          \ *\n\ndef train_and_register(\n    development: Input[Dataset],\n    holdout:\
+          \ Input[Dataset],\n    source_sha256: str,\n    best_params_json: str,\n\
+          \    experiment: str,\n    register_name: str,\n    alias: str,\n    mlflow_tracking_uri:\
+          \ str,\n    mlflow_s3_endpoint_url: str,\n    aws_access_key_id: str,\n\
+          \    aws_secret_access_key: str,\n    config_json: str = \"{}\",\n    entity_key:\
+          \ str = \"SK_ID_CURR\",\n    n_bootstrap: int = 1000,\n    ci_level: float\
+          \ = 0.95,\n    decision_threshold: float = 0.3,\n) -> str:\n    \"\"\"\n\
+          \    Train with provided params and register to MLflow.\n    Evaluates metrics\
+          \ using bootstrap resampling to produce confidence intervals.\n    Logs\
+          \ the sklearn model, feast_metadata.yaml, and the serving bundle under ``serving/``\n\
+          \    (booster, frozen preprocessing, reason map, golden rows; see training/serving_export.py).\n\
+          \    ``alias`` is ``champion``, ``challenger`` or empty (register only).\n\
+          \    \"\"\"\n    import os\n    import json\n    import tempfile\n    import\
+          \ shutil\n    import platform\n    from pathlib import Path\n    import\
+          \ yaml\n    import numpy as np\n    import pandas as pd\n    from sklearn.pipeline\
+          \ import Pipeline\n    from sklearn.metrics import average_precision_score,\
+          \ brier_score_loss, roc_auc_score, precision_score, recall_score\n    from\
+          \ xgboost import XGBClassifier\n    import mlflow\n    import mlflow.sklearn\n\
+          \    import feature_catalog\n    import feature_preprocessing\n    import\
+          \ preprocessing\n    from feature_catalog.catalog import Catalog, load_set_status\n\
+          \    from feature_preprocessing import build_preprocessor, ece_score, load_feature_set,\
+          \ select_training_data\n    from serving_export import export_serving_artifacts\n\
+          \    from pipeline_splits import validation_evidence_tags, verify_split_lineage\n\
+          \    from registration_artifacts import registration_signature\n    from\
+          \ lineage import stage_frame, stage_holdout\n    import sklearn\n    import\
+          \ xgboost\n\n    def bootstrap_evaluate(y_true, y_proba, n_bootstrap, ci_level,\
+          \ threshold):\n        \"\"\"Compute metrics with bootstrap confidence intervals.\n\
+          \n        Resamples the test set predictions with replacement ``n_bootstrap``\n\
           \        times and computes AUC, accuracy, precision, and recall on each\n\
           \        sample.  Returns point estimates and CI bounds for every metric.\n\
           \        \"\"\"\n        rng = np.random.RandomState(42)\n        n = len(y_true)\n\
@@ -372,48 +438,39 @@ deploymentSpec:
           \        raise RuntimeError(\"S3 credentials must come from the injected\
           \ AWS environment or explicit manual parameters\")\n    os.environ[\"AWS_ACCESS_KEY_ID\"\
           ] = access_key\n    os.environ[\"AWS_SECRET_ACCESS_KEY\"] = secret_key\n\
-          \n    cfg = json.loads(config_json) if config_json else {}\n    retraining_source\
-          \ = cfg.get(\"retraining_source\")\n    if retraining_source is not None:\n\
-          \        expected_sha256 = retraining_source.get(\"snapshot_sha256\") if\
-          \ isinstance(retraining_source, dict) else None\n        if not isinstance(expected_sha256,\
-          \ str) or len(expected_sha256) != 64 or any(\n            char not in \"\
-          0123456789abcdef\" for char in expected_sha256\n        ):\n           \
-          \ raise ValueError(\"retraining_source.snapshot_sha256 is missing or invalid\"\
-          )\n        payload_digest = hashlib.sha256()\n        with open(data.path,\
-          \ \"rb\") as payload:\n            for chunk in iter(lambda: payload.read(1024\
-          \ * 1024), b\"\"):\n                payload_digest.update(chunk)\n     \
-          \   if payload_digest.hexdigest() != expected_sha256:\n            raise\
-          \ ValueError(\"fetched training payload SHA256 does not match retraining_source.snapshot_sha256\"\
-          )\n    feature_set = load_feature_set(cfg.get(\"feature_set_version\"))\n\
-          \    set_status = load_set_status(feature_set.version)\n    catalog_check\
-          \ = Catalog.load().check_set(feature_set.columns, set_status)\n    if not\
-          \ catalog_check.ok:\n        raise ValueError(\n            f\"Feature set\
-          \ {feature_set.version} ({set_status}) fails the catalog check: \"\n   \
-          \         f\"unresolved={list(catalog_check.unresolved)} protected={list(catalog_check.protected_used)}\"\
+          \n    cfg = json.loads(config_json) if config_json else {}\n    feature_set\
+          \ = load_feature_set(cfg.get(\"feature_set_version\"))\n    set_status =\
+          \ load_set_status(feature_set.version)\n    catalog = Catalog.load()\n \
+          \   catalog_check = catalog.check_set(feature_set.columns, set_status)\n\
+          \    if not catalog_check.ok:\n        raise ValueError(\n            f\"\
+          Feature set {feature_set.version} ({set_status}) fails the catalog check:\
+          \ \"\n            f\"unresolved={list(catalog_check.unresolved)} protected={list(catalog_check.protected_used)}\"\
           \n        )\n    features = feature_set.columns\n    cat_cols = feature_set.group(\"\
           cat\")\n    num_cols = [column for column in features if column not in cat_cols]\n\
-          \    raw_df = pd.read_csv(data.path, low_memory=False)\n    X, y = select_training_data(raw_df,\
-          \ feature_set)\n    X_train, X_test, y_train, y_test = train_test_split(\n\
-          \        X, y, test_size=0.2, random_state=42, stratify=y\n    )\n    pre\
-          \ = build_preprocessor(feature_set=feature_set)\n\n    base = cfg.get(\"\
+          \    development_frame = pd.read_parquet(development.path)\n    raw_df =\
+          \ pd.read_parquet(holdout.path)\n    X_train, y_train = select_training_data(development_frame,\
+          \ feature_set)\n    X_test, y_test = select_training_data(raw_df, feature_set)\n\
+          \    pre = build_preprocessor(feature_set=feature_set)\n\n    base = cfg.get(\"\
           base_params\", dict(\n        subsample=0.8,\n        colsample_bytree=0.8,\n\
           \        eval_metric=\"logloss\",\n        n_jobs=-1,\n        random_state=42,\n\
           \    ))\n\n    params = json.loads(best_params_json) if best_params_json\
-          \ else {}\n    tuned_digest = params.pop(\"feature_set_sha256\", None)\n\
-          \    if tuned_digest is not None and tuned_digest != feature_set.digest:\n\
-          \        raise ValueError(\"Feature set changed between tuning and registration\"\
-          )\n    base.update(params)\n    clf = XGBClassifier(**base)\n    pipe =\
-          \ Pipeline([(\"pre\", pre), (\"clf\", clf)])\n\n    pipe.fit(X_train, y_train)\n\
-          \    proba = pipe.predict_proba(X_test)[:, 1]\n\n    # Point estimates\n\
-          \    auc = float(roc_auc_score(y_test, proba))\n    preds = (proba >= decision_threshold).astype(int)\n\
-          \    accuracy = float((preds == y_test.to_numpy()).mean())\n\n    # Bootstrap\
-          \ confidence intervals\n    print(f\"Running {n_bootstrap} bootstrap iterations\
-          \ for {ci_level*100:.0f}% CI...\")\n    boot = bootstrap_evaluate(y_test.to_numpy(),\
-          \ proba, n_bootstrap, ci_level, decision_threshold)\n    print(f\"  AUC:\
-          \ {auc:.4f} [{boot['auc']['lower']:.4f}, {boot['auc']['upper']:.4f}]\")\n\
-          \    print(f\"  Accuracy@{decision_threshold}: {accuracy:.4f} [{boot['accuracy']['lower']:.4f},\
-          \ {boot['accuracy']['upper']:.4f}]\")\n    print(f\"  Precision@{decision_threshold}:\
-          \ {boot['precision']['mean']:.4f} [{boot['precision']['lower']:.4f}, {boot['precision']['upper']:.4f}]\"\
+          \ else {}\n    splits = verify_split_lineage(development_frame, raw_df,\
+          \ params.pop(\"tuning_split\", None))\n    tuned_digest = params.pop(\"\
+          feature_set_sha256\", None)\n    if tuned_digest is not None and tuned_digest\
+          \ != feature_set.digest:\n        raise ValueError(\"Feature set changed\
+          \ between tuning and registration\")\n    base.update(params)\n    clf =\
+          \ XGBClassifier(**base)\n    pipe = Pipeline([(\"pre\", pre), (\"clf\",\
+          \ clf)])\n\n    pipe.fit(X_train, y_train)\n    proba = pipe.predict_proba(X_test)[:,\
+          \ 1]\n\n    # Point estimates\n    auc = float(roc_auc_score(y_test, proba))\n\
+          \    preds = (proba >= decision_threshold).astype(int)\n    accuracy = float((preds\
+          \ == y_test.to_numpy()).mean())\n\n    # Bootstrap confidence intervals\n\
+          \    print(f\"Running {n_bootstrap} bootstrap iterations for {ci_level*100:.0f}%\
+          \ CI...\")\n    boot = bootstrap_evaluate(y_test.to_numpy(), proba, n_bootstrap,\
+          \ ci_level, decision_threshold)\n    print(f\"  AUC: {auc:.4f} [{boot['auc']['lower']:.4f},\
+          \ {boot['auc']['upper']:.4f}]\")\n    print(f\"  Accuracy@{decision_threshold}:\
+          \ {accuracy:.4f} [{boot['accuracy']['lower']:.4f}, {boot['accuracy']['upper']:.4f}]\"\
+          )\n    print(f\"  Precision@{decision_threshold}: {boot['precision']['mean']:.4f}\
+          \ [{boot['precision']['lower']:.4f}, {boot['precision']['upper']:.4f}]\"\
           )\n    print(f\"  Recall@{decision_threshold}: {boot['recall']['mean']:.4f}\
           \ [{boot['recall']['lower']:.4f}, {boot['recall']['upper']:.4f}]\")\n\n\
           \    mlflow.set_experiment(experiment)\n    with mlflow.start_run() as run:\n\
@@ -422,13 +479,13 @@ deploymentSpec:
           crq-lineage-\"))\n        lineage = stage_frame(lineage_frame, lineage_root)\n\
           \        holdout_frame = X_test.copy()\n        holdout_frame[\"TARGET\"\
           ] = y_test.to_numpy()\n        lineage[\"holdout\"] = stage_holdout(holdout_frame,\
-          \ lineage_root)\n        lineage.update({\n            \"code\": {\"git_commit\"\
-          : os.environ.get(\"GIT_COMMIT\", \"unknown\"),\n                     \"\
-          image_digest\": os.environ.get(\"IMAGE_DIGEST\", \"unknown\"),\n       \
-          \              \"seed\": 42,\n                     \"libraries\": {\"python\"\
-          : platform.python_version(), \"pandas\": pd.__version__,\n             \
-          \                      \"scikit_learn\": sklearn.__version__, \"xgboost\"\
-          : xgboost.__version__}},\n            \"transform\": {\"feature_set_version\"\
+          \ lineage_root)\n        lineage.update({\n            \"splits\": splits,\n\
+          \            \"code\": {\"git_commit\": os.environ.get(\"GIT_COMMIT\", \"\
+          unknown\"),\n                     \"image_digest\": os.environ.get(\"IMAGE_DIGEST\"\
+          , \"unknown\"),\n                     \"seed\": 42,\n                  \
+          \   \"libraries\": {\"python\": platform.python_version(), \"pandas\": pd.__version__,\n\
+          \                                   \"scikit_learn\": sklearn.__version__,\
+          \ \"xgboost\": xgboost.__version__}},\n            \"transform\": {\"feature_set_version\"\
           : feature_set.version,\n                          \"feature_set_sha256\"\
           : feature_set.digest,\n                          \"dbt_git_sha\": os.environ.get(\"\
           DBT_GIT_SHA\"),\n                          \"dbt_run_id\": os.environ.get(\"\
@@ -436,20 +493,19 @@ deploymentSpec:
           : {\"from\": None, \"to\": None},\n                        \"system_cutoff\"\
           : os.environ.get(\"DATA_SYSTEM_CUTOFF\"),\n                        \"source_tables\"\
           : [], \"mutable_sources\": [], \"query_sha256\": None,\n               \
-          \         \"source_file_sha256\": __import__(\"hashlib\").sha256(Path(data.path).read_bytes()).hexdigest()},\n\
-          \        })\n        mlflow.log_dict(lineage, \"lineage.json\")\n      \
-          \  mlflow.log_artifact(str(lineage_root / \"profile.json\"), artifact_path=\"\
-          lineage\")\n        mlflow.log_artifact(str(lineage_root / \"training.parquet\"\
-          ), artifact_path=\"staging\")\n        mlflow.log_artifact(str(lineage_root\
+          \         \"source_file_sha256\": source_sha256},\n        })\n        mlflow.log_dict(lineage,\
+          \ \"lineage.json\")\n        mlflow.log_artifact(str(lineage_root / \"profile.json\"\
+          ), artifact_path=\"lineage\")\n        mlflow.log_artifact(str(lineage_root\
+          \ / \"training.parquet\"), artifact_path=\"staging\")\n        mlflow.log_artifact(str(lineage_root\
           \ / \"holdout.parquet\"), artifact_path=\"staging\")\n        mlflow.set_tags({\n\
-          \            \"dataset_digest\": lineage[\"dataset\"][\"digest\"],\n   \
-          \         \"git_commit\": lineage[\"code\"][\"git_commit\"],\n         \
-          \   \"feature_set_sha256\": feature_set.digest,\n            \"dbt_run_id\"\
-          : lineage[\"transform\"][\"dbt_run_id\"] or \"unknown\",\n            \"\
-          data_cutoff\": lineage[\"dataset\"][\"system_cutoff\"] or \"unknown\",\n\
-          \        })\n        shutil.rmtree(lineage_root, ignore_errors=True)\n \
-          \       mlflow.log_params(base)\n        mlflow.log_params({\n         \
-          \   \"n_bootstrap\": n_bootstrap,\n            \"ci_level\": ci_level,\n\
+          \            **validation_evidence_tags(),\n            \"dataset_digest\"\
+          : lineage[\"dataset\"][\"digest\"],\n            \"git_commit\": lineage[\"\
+          code\"][\"git_commit\"],\n            \"feature_set_sha256\": feature_set.digest,\n\
+          \            \"dbt_run_id\": lineage[\"transform\"][\"dbt_run_id\"] or \"\
+          unknown\",\n            \"data_cutoff\": lineage[\"dataset\"][\"system_cutoff\"\
+          ] or \"unknown\",\n        })\n        shutil.rmtree(lineage_root, ignore_errors=True)\n\
+          \        mlflow.log_params(base)\n        mlflow.log_params({\n        \
+          \    \"n_bootstrap\": n_bootstrap,\n            \"ci_level\": ci_level,\n\
           \            \"decision_threshold\": decision_threshold,\n        })\n\n\
           \        # Point estimates\n        mlflow.log_metric(\"auc\", auc)\n  \
           \      mlflow.log_metric(\"accuracy\", accuracy)\n\n        # Bootstrap\
@@ -472,8 +528,9 @@ deploymentSpec:
           \ for c in (\"CODE_GENDER\",) if c in raw_df.columns]\n        audit_test\
           \ = raw_df.loc[X_test.index, audit_cols] if audit_cols else None\n     \
           \   fairness_report = fairness_validation.evaluate_fairness(y_np, proba,\
-          \ X_test, audit_df=audit_test)\n        protected_defs = [name for name,\
-          \ feat in Catalog.load().features.items() if feat.protected]\n        model_card_md\
+          \ X_test, audit_df=audit_test)\n        protected_defs = [\n           \
+          \ name for name in catalog.names()\n            if catalog.definition(name).sensitivity\
+          \ == \"protected\" and name not in features\n        ]\n        model_card_md\
           \ = fairness_validation.render_model_card(\n            model_name=register_name,\n\
           \            model_type=\"xgboost\",\n            feature_set_version=feature_set.version,\n\
           \            feature_set_sha256=feature_set.digest,\n            n_features=len(features),\n\
@@ -484,30 +541,30 @@ deploymentSpec:
           \            git_commit=lineage[\"code\"][\"git_commit\"],\n        )\n\
           \        threshold_policy_md = fairness_validation.render_threshold_policy(y_np,\
           \ proba, eval_threshold=decision_threshold)\n        fairness_validation.log_to_mlflow(mlflow,\
-          \ fairness_report, model_card_md, threshold_policy_md)\n\n        input_example\
-          \ = X_train.iloc[:1]\n        mlflow.sklearn.log_model(\n            sk_model=pipe,\n\
-          \            artifact_path=\"model\",\n            input_example=input_example,\n\
-          \            # Ship the catalog with the module so load_feature_set() works\
-          \ wherever the model is loaded.\n            code_paths=[\n            \
-          \    feature_preprocessing.__file__,\n                os.path.join(os.path.dirname(feature_preprocessing.__file__),\
-          \ \"feature_catalog\"),\n                os.path.dirname(preprocessing.__file__),\n\
-          \            ],\n            registered_model_name=register_name,\n    \
-          \    )\n        mlflow.log_dict(feature_set.manifest(), \"model/feature_set.json\"\
-          )\n        feast_metadata = {\n            \"feature_set_version\": feature_set.version,\n\
-          \            \"feature_set_sha256\": feature_set.digest,\n            \"\
-          selected_features\": [f.lower() for f in features],  # Features the model\
-          \ needs (serving discovers which views have them)\n            \"entity_key\"\
-          : entity_key.lower(),  # Entity key for Feast queries\n            \"num_features\"\
-          : len(features),\n            \"categorical_features\": [c.lower() for c\
-          \ in cat_cols],\n            \"numerical_features\": [c.lower() for c in\
-          \ num_cols],\n            \"model_signature\": {\n                \"inputs\"\
-          : list(X_train.columns),\n                \"output\": \"binary_classification\"\
-          ,\n            },\n            \"training_date\": pd.Timestamp.now().isoformat(),\n\
-          \        }\n        # Run-root copy is what the current scoring service\
-          \ and Bento builder read; the copy under\n        # serving/ travels with\
-          \ the bundle that replaces them.\n        # A pipeline pod runs as a non-root\
-          \ user with a read-only working directory: write under a temp directory.\n\
-          \        meta_dir = tempfile.mkdtemp()\n        feast_metadata_file = os.path.join(meta_dir,\
+          \ fairness_report, model_card_md, threshold_policy_md)\n\n        mlflow.sklearn.log_model(\n\
+          \            sk_model=pipe,\n            artifact_path=\"model\",\n    \
+          \        signature=registration_signature(X_train, cat_cols),\n        \
+          \    # Ship the catalog with the module so load_feature_set() works wherever\
+          \ the model is loaded.\n            code_paths=[\n                feature_preprocessing.__file__,\n\
+          \                os.path.dirname(feature_catalog.__file__),\n          \
+          \      os.path.dirname(preprocessing.__file__),\n            ],\n      \
+          \      registered_model_name=register_name,\n        )\n        mlflow.log_dict(feature_set.manifest(),\
+          \ \"model/feature_set.json\")\n        feast_metadata = {\n            \"\
+          feature_set_version\": feature_set.version,\n            \"feature_set_sha256\"\
+          : feature_set.digest,\n            \"selected_features\": [f.lower() for\
+          \ f in features],  # Features the model needs (serving discovers which views\
+          \ have them)\n            \"entity_key\": entity_key.lower(),  # Entity\
+          \ key for Feast queries\n            \"num_features\": len(features),\n\
+          \            \"categorical_features\": [c.lower() for c in cat_cols],\n\
+          \            \"numerical_features\": [c.lower() for c in num_cols],\n  \
+          \          \"model_signature\": {\n                \"inputs\": list(X_train.columns),\n\
+          \                \"output\": \"binary_classification\",\n            },\n\
+          \            \"training_date\": pd.Timestamp.now().isoformat(),\n      \
+          \  }\n        # Run-root copy is what the current scoring service and Bento\
+          \ builder read; the copy under\n        # serving/ travels with the bundle\
+          \ that replaces them.\n        # A pipeline pod runs as a non-root user\
+          \ with a read-only working directory: write under a temp directory.\n  \
+          \      meta_dir = tempfile.mkdtemp()\n        feast_metadata_file = os.path.join(meta_dir,\
           \ \"feast_metadata.yaml\")\n        with open(feast_metadata_file, \"w\"\
           ) as f:\n            yaml.dump(feast_metadata, f, default_flow_style=False)\n\
           \        mlflow.log_artifact(feast_metadata_file)\n        with tempfile.TemporaryDirectory()\
@@ -533,13 +590,13 @@ deploymentSpec:
           \            None,\n        )\n        if version is None:\n           \
           \ if alias:\n                raise RuntimeError(f\"No registered version\
           \ found for run {run.info.run_id}\")\n        else:\n            version_tags\
-          \ = {\n                \"dataset_digest\": lineage[\"dataset\"][\"digest\"\
-          ],\n                \"git_commit\": lineage[\"code\"][\"git_commit\"],\n\
-          \                \"feature_set_sha256\": feature_set.digest,\n         \
-          \       \"dbt_run_id\": lineage[\"transform\"][\"dbt_run_id\"] or \"unknown\"\
-          ,\n                \"data_cutoff\": lineage[\"dataset\"][\"system_cutoff\"\
-          ] or \"unknown\",\n                model_checks.TAG: \"passed\" if checks[\"\
-          passed\"] else \"failed\",\n                **fairness_validation.tags_for_version(fairness_report),\n\
+          \ = {\n                **validation_evidence_tags(),\n                \"\
+          dataset_digest\": lineage[\"dataset\"][\"digest\"],\n                \"\
+          git_commit\": lineage[\"code\"][\"git_commit\"],\n                \"feature_set_sha256\"\
+          : feature_set.digest,\n                \"dbt_run_id\": lineage[\"transform\"\
+          ][\"dbt_run_id\"] or \"unknown\",\n                \"data_cutoff\": lineage[\"\
+          dataset\"][\"system_cutoff\"] or \"unknown\",\n                model_checks.TAG:\
+          \ \"passed\" if checks[\"passed\"] else \"failed\",\n                **fairness_validation.tags_for_version(fairness_report),\n\
           \            }\n            for tag, value in version_tags.items():\n  \
           \              client.set_model_version_tag(register_name, str(version),\
           \ tag, str(value))\n            if alias:\n                client.set_registered_model_alias(register_name,\
@@ -576,13 +633,13 @@ root:
         componentRef:
           name: comp-ray-tune-hyperparams
         dependentTasks:
-        - fetch-minio-snapshot
+        - split-training-snapshot
         inputs:
           artifacts:
             data:
               taskOutputArtifact:
-                outputArtifactKey: output_csv
-                producerTask: fetch-minio-snapshot
+                outputArtifactKey: development
+                producerTask: split-training-snapshot
           parameters:
             config_json:
               componentInputParameter: config_json
@@ -596,19 +653,42 @@ root:
               componentInputParameter: ray_address
         taskInfo:
           name: ray-tune-hyperparams
-      train-and-register:
+      split-training-snapshot:
         cachingOptions: {}
         componentRef:
-          name: comp-train-and-register
+          name: comp-split-training-snapshot
         dependentTasks:
         - fetch-minio-snapshot
-        - ray-tune-hyperparams
         inputs:
           artifacts:
             data:
               taskOutputArtifact:
                 outputArtifactKey: output_csv
                 producerTask: fetch-minio-snapshot
+          parameters:
+            config_json:
+              componentInputParameter: config_json
+            entity_key:
+              componentInputParameter: entity_key
+        taskInfo:
+          name: split-training-snapshot
+      train-and-register:
+        cachingOptions: {}
+        componentRef:
+          name: comp-train-and-register
+        dependentTasks:
+        - ray-tune-hyperparams
+        - split-training-snapshot
+        inputs:
+          artifacts:
+            development:
+              taskOutputArtifact:
+                outputArtifactKey: development
+                producerTask: split-training-snapshot
+            holdout:
+              taskOutputArtifact:
+                outputArtifactKey: holdout
+                producerTask: split-training-snapshot
           parameters:
             alias:
               componentInputParameter: alias
@@ -638,6 +718,10 @@ root:
               componentInputParameter: n_bootstrap
             register_name:
               componentInputParameter: register_name
+            source_sha256:
+              taskOutputParameter:
+                outputParameterKey: Output
+                producerTask: split-training-snapshot
         taskInfo:
           name: train-and-register
   inputDefinitions:
