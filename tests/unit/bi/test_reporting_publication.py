@@ -89,3 +89,23 @@ def test_model_monitoring_ddl_is_idempotent_and_covers_the_contract():
                   "reporting_thresholds", "sign_offs"):
         assert f"model_monitoring.{table} " in ddl
     assert "application_ref" not in ddl and "sk_id_curr" not in ddl.lower()
+
+
+def test_a_missing_candidate_table_stops_before_any_table_is_swapped(monkeypatch):
+    client = ClickHouse()
+    missing = WAREHOUSE.REPORTING_MARTS[-1]
+    original = client.execute
+
+    def execute(sql):
+        if "FROM system.tables" in sql and "application_mart_reporting_" in sql and f"name = '{missing}'" in sql:
+            client.statements.append(sql)
+            return "0"
+        return original(sql)
+
+    client.execute = execute
+    monkeypatch.setenv("CLICKHOUSE_HOST", "clickhouse")
+    monkeypatch.setenv("DBT_PROJECT_DIR", str(MART_DIR))
+    monkeypatch.setattr(WAREHOUSE.subprocess, "run", lambda *a, **k: None)
+    with pytest.raises(RuntimeError, match=missing):
+        WAREHOUSE.build_and_publish_reporting_marts("scheduled__partial", client)
+    assert not any(s.startswith(("EXCHANGE TABLES", "RENAME TABLE")) for s in client.statements)

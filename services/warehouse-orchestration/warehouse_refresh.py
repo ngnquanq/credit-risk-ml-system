@@ -504,10 +504,8 @@ def build_and_publish_reporting_marts(run_id: str, client: ClickHouseHTTP) -> st
         timeout=int(os.getenv("DBT_TIMEOUT_SECONDS", "7200")),
     )
 
-    client.execute("CREATE DATABASE IF NOT EXISTS application_mart ENGINE = Atomic")
+    # Every candidate table must exist before the first swap, so a missing one cannot leave the marts half published.
     for table in REPORTING_MARTS:
-        quoted_table = _quote_identifier(table)
-        candidate_table = f"{_quote_identifier(candidate)}.{quoted_table}"
         present = int(client.execute(
             "SELECT count() FROM system.tables "
             f"WHERE database = '{candidate}' AND name = '{table}' FORMAT TabSeparated"
@@ -515,6 +513,10 @@ def build_and_publish_reporting_marts(run_id: str, client: ClickHouseHTTP) -> st
         if not present:
             raise RuntimeError(f"validated dbt build did not create {candidate}.{table}")
 
+    client.execute("CREATE DATABASE IF NOT EXISTS application_mart ENGINE = Atomic")
+    for table in REPORTING_MARTS:
+        quoted_table = _quote_identifier(table)
+        candidate_table = f"{_quote_identifier(candidate)}.{quoted_table}"
         existing = int(client.execute(
             "SELECT count() FROM system.tables "
             f"WHERE database = 'application_mart' AND name = '{table}' FORMAT TabSeparated"
