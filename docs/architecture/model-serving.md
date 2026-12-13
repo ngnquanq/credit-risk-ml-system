@@ -117,11 +117,16 @@ Scoring polls the mounted `/etc/scoring/routing/routing.json` every 5 s. Allow f
   "challenger": "8",
   "previous": "6",
   "updated_at": "2026-11-27T09:30:00Z",
-  "manifests": {"6": "<sha256>", "7": "<sha256>", "8": "<sha256>"}
+  "manifests": {"6": "<sha256>", "7": "<sha256>", "8": "<sha256>"},
+  "champion_activated_at": "2026-11-27T09:30:00Z",
+  "roles": {
+    "champion": {"triton_model": "credit_risk", "bundle_uri": "s3://model-bundles/credit_risk/7"},
+    "challenger": {"triton_model": "credit_risk_width_23", "bundle_uri": "s3://model-bundles/credit_risk_width_23/8"}
+  }
 }
 ```
 
-`challenger` and `previous` may be `null`. Scoring reloads its bundle cache when the ConfigMap changes.
+`challenger` and `previous` may be `null`. `roles` pins the Triton model name and the bundle location of each routed version, so a champion and a challenger of different input widths can be served side by side. Scoring and monitoring resolve both from the route. A routing file without `roles` (written before this field existed) falls back to the single model name and the default bundle location. Scoring reloads its bundle cache when the ConfigMap changes.
 
 ## One promotion
 
@@ -164,7 +169,7 @@ Rules the code follows:
 | Gate first | The validation gate runs before anything is stored or loaded, for a champion that is not yet routed |
 | Parity only when new | A version already routed with the same manifest skips the parity gate |
 | Challenger never blocks | A challenger that fails is skipped. A champion switch or rollback still goes ahead |
-| One input width | A version whose `n_features` differs from the champion is rejected. A new feature set needs a new model name |
+| One input width per Triton model name | Versions that share a Triton model name must share `n_features`; a different width is rejected as `n_features_changed`. A new feature set gets its own model name through `roles` |
 | Write once | A run whose manifest differs from the stored one is rejected as `manifest_conflict` |
 | Golden coverage | The parity gate only sees what the 1,000 golden rows exercise. In the lab run a bundle whose `preprocess.json` had a changed imputation value for `AMT_ANNUITY` (rarely missing) and consistent hashes passed with the same max difference as the original. A changed clip bound that the golden rows hit was rejected as `preprocessing_mismatch`. A changed `preprocess.json` with an unchanged `preprocess_params_sha256` is rejected earlier as `bundle_invalid` |
 | Cooldown | A rejected target is not retried for 60 s (`COOLDOWN_SECONDS`) |
