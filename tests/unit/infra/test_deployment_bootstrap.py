@@ -289,3 +289,8 @@ def test_both_application_forms_send_an_idempotency_key_derived_from_the_payload
     text = (ROOT / path).read_text()
     assert 'headers: { "Idempotency-Key": submissionKey(payload)' in text.replace("\n", " ").replace("  ", " ") or "submissionKey(payload)" in text
     assert "body: payload" in text
+
+
+def test_check_release_digests_target_runs_the_guard():
+    result = subprocess.run(["make", "-n", "check-release-digests"], cwd=ROOT, capture_output=True, text=True)
+    assert result.returncode == 0 and "scripts/check-release-digests.py" in result.stdout

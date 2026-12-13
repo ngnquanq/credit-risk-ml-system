@@ -27,9 +27,10 @@ done
 
 Require a successful push for each image and record the manifest digest reported by each push. Publish the matching decision-recorder consumer image to the repository specified by the UAT overlay and collect its manifest digest as well. Add the candidate revision, image names and all three digests to the [release evidence](../../docs/release/checklist.md). Set the three digest fields in the candidate's `platform/environments/uat/kustomization.yaml` from that evidence.
 
-Render and inspect the selected overlay before applying it:
+Render and inspect the selected overlay before applying it. `make check-release-digests` fails while the overlay still carries placeholder (all-zero) digests, so run it first:
 
 ```bash
+make check-release-digests
 kubectl kustomize --load-restrictor LoadRestrictionsNone platform/environments/uat
 ```
 

@@ -57,6 +57,10 @@ contracts: ## Regenerate cross-language contracts (OpenAPI for the portals, reas
 	$(PYTHON) scripts/export_openapi.py
 	$(PYTHON) contracts/feature_catalog/export.py reason-map contracts/reason_map.json
 
+.PHONY: check-release-digests
+check-release-digests: ## Fail while the UAT overlay still carries placeholder (all-zero) image digests; run before applying it
+	$(PYTHON) scripts/check-release-digests.py platform/environments/uat/kustomization.yaml
+
 .PHONY: check
 check: ## Local gate: lint, tests, and contracts unchanged
 	ruff check --select F services/loan-api/src services tests scripts
