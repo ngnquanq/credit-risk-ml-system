@@ -1,6 +1,6 @@
 # Vendored dependencies used by the lab
 
-Use `make k8s-kubeflow-lab` for standalone Kubeflow Pipelines after the internal CA is ready. The legacy `k8s-kubeflow` target starts by applying cluster-scoped resources and later fails on the absent `env/dev` and `env/platform-agnostic` directories. The repository ignores directories named `env/`. Treat the legacy target as unsupported. The lab overlay provides an API for trial runs and omits the UI, visualization server, viewer controller, cache server, multi-user support and Istio. Submit API runs with caching disabled.
+Use `make k8s-kubeflow-lab` for standalone Kubeflow Pipelines after the internal CA is ready. The legacy `k8s-kubeflow` target was removed because it applied cluster-scoped resources and then failed on `env/` directories that the repository ignores. The lab overlay provides an API for trial runs and omits the UI, visualization server, viewer controller, cache server, multi-user support and Istio. Submit API runs with caching disabled.
 
 ## Source versions and local changes
 

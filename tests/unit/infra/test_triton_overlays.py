@@ -1,9 +1,12 @@
 """The final Triton manifests per device and environment, rendered with kustomize."""
+import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
 import yaml
+
+pytestmark = pytest.mark.skipif(shutil.which("kubectl") is None, reason="kubectl not installed")
 
 ROOT = Path(__file__).resolve().parents[3]
 BASE = "platform/ml/triton"

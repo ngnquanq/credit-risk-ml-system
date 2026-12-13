@@ -67,6 +67,7 @@ k8s-pgbouncer: ## Deploy PgBouncer connection pooler in front of ops-postgres
 k8s-ops-db-ha-prod: ## Prod (eks-oss): operational DB on CloudNativePG with backups to S3 through the pod IRSA role (needs rendered irsa)
 	@test "$(ENV)" = prod || (echo "k8s-ops-db-ha-prod needs ENV=prod" >&2 && exit 2)
 	@test -f platform/targets/eks-oss/rendered/irsa/kustomization.yaml || (echo "Render the prod target first: make target-eks-oss-render ENV=prod" >&2 && exit 2)
+	@$(PYTHON) scripts/check-render-provenance.py platform/targets/eks-oss/rendered --target eks-oss --env prod --object-store minio
 	@kubectl get crd clusters.postgresql.cnpg.io >/dev/null || (echo "Install the operator first: make k8s-cnpg-operator" >&2 && exit 2)
 	kubectl kustomize --load-restrictor LoadRestrictionsNone platform/targets/eks-oss/cnpg | kubectl apply -f -
 	kubectl -n data-services get cluster ops-db
