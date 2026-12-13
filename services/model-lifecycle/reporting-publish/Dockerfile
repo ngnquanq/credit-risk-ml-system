@@ -15,6 +15,7 @@ WORKDIR /app
 COPY services/model-lifecycle/reporting-publish/*.py services/model-lifecycle/reporting-publish/thresholds.yaml /app/reporting_publish/
 COPY services/model-lifecycle/validation/*.py /app/validation/
 COPY services/model-lifecycle/monitoring/__init__.py services/model-lifecycle/monitoring/clickhouse_writer.py services/model-lifecycle/monitoring/publish.py /app/monitoring/
+COPY services/scoring/__init__.py services/scoring/policy.py /app/scoring/
 COPY contracts/policy/credit_policy.yaml /app/policy/credit_policy.yaml
 COPY libs/preprocessing /app/preprocessing
 COPY libs/observability /app/observability

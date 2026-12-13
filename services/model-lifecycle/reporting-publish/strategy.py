@@ -25,18 +25,18 @@ _EPS = 1e-9
 
 
 def read_policy(path: str | Path) -> dict[str, Any]:
-    """The cutoff policy file as plain values (the scoring service validates the same file at start)."""
-    import yaml
+    """The cutoff policy file as plain values, parsed by the same code the scoring service uses at start."""
+    from scoring.policy import PolicyError, load_policy_file
 
-    raw = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
-    need = ("policy_version", "approve_below", "reject_above", "effective_from", "signed_off_by", "signed_off_at", "rationale")
-    missing = [k for k in need if not isinstance(raw, Mapping) or k not in raw]
-    if missing:
-        raise ValueError(f"policy file lacks {missing}")
-    a, r = float(raw["approve_below"]), float(raw["reject_above"])
-    if not 0 < a <= r < 1:
-        raise ValueError(f"policy file needs 0 < approve_below <= reject_above < 1, got {a}, {r}")
-    return {**raw, "approve_below": a, "reject_above": r}
+    try:
+        parsed = load_policy_file(path)
+    except PolicyError as exc:
+        raise ValueError(str(exc)) from exc
+    return {
+        "policy_version": parsed.policy_version, "approve_below": parsed.approve_below, "reject_above": parsed.reject_above,
+        "effective_from": parsed.effective_from, "signed_off_by": parsed.signed_off_by, "signed_off_at": parsed.signed_off_at,
+        "rationale": parsed.rationale,
+    }
 
 
 def _ts(value: Any) -> Optional[str]:
