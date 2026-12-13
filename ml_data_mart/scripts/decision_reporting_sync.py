@@ -151,6 +151,19 @@ def _select_list(cursor) -> str:
         "WHERE table_schema = 'public' AND table_name = 'decision_reporting_feed'"
     )
     present = {row[0] for row in cursor.fetchall()}
+    # information_schema lists only the columns this role may read, so a column that exists without a grant would look
+    # absent and be written as NULL. Ask pg_attribute, which lists every column, and refuse instead.
+    cursor.execute(
+        "SELECT a.attname FROM pg_attribute a WHERE a.attrelid = 'public.decision_reporting_feed'::regclass "
+        "AND a.attnum > 0 AND NOT a.attisdropped"
+    )
+    existing = {row[0] for row in cursor.fetchall()}
+    ungranted = sorted(c for c in SELECT_COLUMNS if c in existing and c not in present)
+    if ungranted:
+        raise RuntimeError(
+            "decision_reporting_feed has columns the reader role cannot select: " + ", ".join(ungranted)
+            + ". Grant SELECT on them (platform/analytics/data-warehouse/README.md) instead of syncing NULLs."
+        )
     return ", ".join(
         column if column in present or column not in OPTIONAL_SOURCE_COLUMNS
         else f"{OPTIONAL_SOURCE_COLUMNS[column]} AS {column}"

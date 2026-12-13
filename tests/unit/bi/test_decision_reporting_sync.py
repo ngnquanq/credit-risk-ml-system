@@ -4,6 +4,8 @@ import importlib.util
 from datetime import datetime, timezone
 from pathlib import Path
 
+import pytest
+
 
 SCRIPT = Path(__file__).resolve().parents[3] / "ml_data_mart" / "scripts" / "decision_reporting_sync.py"
 SPEC = importlib.util.spec_from_file_location("decision_reporting_sync", SCRIPT)
@@ -17,7 +19,8 @@ class Cursor:
         self.result = []
         self.single = None
         self.statements = []
-        self.missing = set()
+        self.missing = set()  # columns the role cannot see
+        self.absent = set()  # columns the view does not have at all
 
     def __enter__(self):
         return self
@@ -29,6 +32,8 @@ class Cursor:
         self.statements.append((sql, params))
         if sql.startswith("SELECT column_name FROM information_schema.columns"):
             self.result = [(name,) for name in SYNC.SELECT_COLUMNS if name not in self.missing]
+        elif sql.startswith("SELECT a.attname FROM pg_attribute"):
+            self.result = [(name,) for name in SYNC.SELECT_COLUMNS if name not in self.absent]
         elif sql.startswith("SELECT COALESCE(MAX(source_record_id)"):
             self.single = (max((row[0] for row in self.rows), default=0),)
         elif sql.startswith("SELECT source_record_id"):
@@ -129,7 +134,15 @@ def test_full_scan_reconciles_behind_the_clickhouse_cursor():
 def test_source_without_new_columns_is_synced_with_nulls():
     pg = Postgres([reporting_row(1)])
     pg.fake_cursor.missing = {"reason_code_list", "primary_reason", "channel", "application_ref"}
+    pg.fake_cursor.absent = set(pg.fake_cursor.missing)
     select_list = SYNC._select_list(pg.fake_cursor)
     assert "NULL::text[] AS reason_code_list" in select_list
     assert "NULL::text AS primary_reason" in select_list
     assert SYNC._reason_codes(None) == []
+
+
+def test_a_column_that_exists_without_a_grant_is_refused_not_synced_as_null():
+    pg = Postgres([reporting_row(1)])
+    pg.fake_cursor.missing = {"primary_reason"}  # exists in the view, but the reader role cannot select it
+    with pytest.raises(RuntimeError, match="primary_reason"):
+        SYNC._select_list(pg.fake_cursor)
