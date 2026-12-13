@@ -218,3 +218,13 @@ Signal: the scoring health endpoint shows the new version; decision events carry
 | AUC may drop slightly without gender | risk owner | Expected and acceptable; the gate floor is 0.72 |
 | Proxies (for example `NAME_INCOME_TYPE = Maternity leave`) | data scientist | The proxy scan reports mutual information with gender; dropping a proxy is a human decision recorded in the card |
 | Cost figures for the threshold policy | risk owner | Placeholder assumptions until provided |
+
+## Model quality criteria: what each stage enforces today
+
+| Stage | Where | Criterion | Enforced by |
+|---|---|---|---|
+| Registration | `train_register` / model checks | Directional probes and per-slice AUC floors (`validation.model_checks`) are logged; a failure is recorded, registration proceeds | Logged, not blocking |
+| Champion promotion | `validation/gate.py`, run by the promoter | `val_auc >= min_auc` (default 0.70), calibration gap, model checks not `failed`, `validation.approved`, dual-key sign-off | Code |
+| Release | `docs/release/checklist.md` row 2.1 | Same as the champion gate, plus a manual paired comparison against Production on the same frozen holdout | Reviewer |
+
+Business outcome O3 says AUC never drops below the current production model. No code checks a relative drop: the earlier wording "Production minus 0.005, floor 0.72" was not implemented. The risk owner must decide the allowed regression (zero, or an explicit tolerance and floor). Until then the paired comparison in the release checklist is the control, and a candidate is not promoted on the absolute floor alone.
