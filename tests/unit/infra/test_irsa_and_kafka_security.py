@@ -217,3 +217,15 @@ def test_rendering_in_tests_never_touches_the_repository_rendered_directories(pr
         isolated = (prod_rendered if target == "eks-oss" else aws_rendered) / "rendered"
         assert isolated.exists() and real.resolve() != isolated.resolve()
         assert not str(isolated).startswith(str(ROOT / "platform"))
+
+
+@pytest.mark.parametrize("overlay", ["feast/test", "feast/prod"])
+def test_eks_oss_feast_redis_keeps_features_and_readiness_state_on_a_volume(prod_rendered, overlay):
+    """A Redis pod replacement must not empty the online features and the readiness state."""
+    docs = _build(prod_rendered / overlay)
+    redis = next(d for d in docs if d["kind"] == "Deployment" and d["metadata"]["name"] == "feast-redis")
+    command = redis["spec"]["template"]["spec"]["containers"][0]["command"]
+    assert "--appendonly" in command and command[command.index("--appendonly") + 1] == "yes"
+    volumes = redis["spec"]["template"]["spec"]["volumes"]
+    assert any(v.get("persistentVolumeClaim", {}).get("claimName") == "feast-redis-data" for v in volumes)
+    assert redis["spec"]["strategy"]["type"] == "Recreate"

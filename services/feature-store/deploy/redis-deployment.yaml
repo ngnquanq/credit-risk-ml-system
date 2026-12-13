@@ -1,3 +1,6 @@
+# DISPOSABLE: this Redis has no volume. A pod replacement empties the online features and the readiness state while the Kafka
+# consumer groups keep their committed offsets, so in-flight applications can stall until features are replayed. Use it only
+# where losing them is acceptable; the eks-oss targets add platform/targets/eks-oss/components/redis-persistence.
 apiVersion: apps/v1
 kind: Deployment
 metadata:

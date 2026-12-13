@@ -339,7 +339,7 @@ k8s-scoring: ## Deploy the scoring service (one Knative Service; the Sequence po
 	kubectl apply -k services/scoring/deploy/
 
 .PHONY: k8s-feature-registry
-k8s-feature-registry: build-feast-repo ## Deploy Feast feature registry + Redis online store
+k8s-feature-registry: build-feast-repo ## Deploy Feast feature registry + Redis online store (Redis has no volume: disposable lab data)
 	@echo "Deploying Feast feature registry..."
 	kubectl create ns feature-registry || true
 	kubectl apply -k ./services/feature-store/deploy/
