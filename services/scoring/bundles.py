@@ -34,6 +34,7 @@ class BundleRejected(Exception):
 
 class BundleStore(Protocol):
     def read(self, version: str, name: str) -> bytes: ...
+    def read_at(self, uri: str, name: str) -> bytes: ...
 
 
 class S3BundleStore:
@@ -59,6 +60,10 @@ class S3BundleStore:
         key = f"{self._prefix}/{version}/{name}"
         return self._client.get_object(Bucket=self._bucket, Key=key)["Body"].read()
 
+    def read_at(self, uri: str, name: str) -> bytes:
+        bucket, _, prefix = uri.removeprefix("s3://").partition("/")
+        return self._client.get_object(Bucket=bucket, Key=f"{prefix.rstrip('/')}/{name}")["Body"].read()
+
 
 @dataclass(frozen=True)
 class Bundle:
@@ -73,13 +78,16 @@ class Bundle:
     feast_columns: Mapping[str, str] = field(default_factory=dict)
     # Optional CSI baseline (feature_bins.json). Older bundles have none; their decisions carry no bin codes.
     feature_bins: Optional[Mapping[str, Any]] = None
+    bundle_uri: str | None = None
 
     @property
     def feature_set_sha256(self) -> Optional[str]:
         return self.feast_metadata.get("feature_set_sha256") or self.manifest.get("feature_set_sha256")
 
 
-def load_bundle(store: BundleStore, version: str, expected_manifest_sha256: Optional[str]) -> Bundle:
+def load_bundle(
+    store: BundleStore, version: str, expected_manifest_sha256: Optional[str], *, bundle_uri: str | None = None,
+) -> Bundle:
     """Download and verify one bundle. Raises :class:`BundleRejected` when it cannot be trusted.
 
     Storage errors (network, missing object) propagate as they are: they are transient or a
@@ -88,6 +96,8 @@ def load_bundle(store: BundleStore, version: str, expected_manifest_sha256: Opti
     if not expected_manifest_sha256:
         raise BundleRejected("manifest_not_in_routing", f"routing has no manifest hash for version {version}")
     def read(name: str) -> bytes:
+        if bundle_uri is not None:
+            return store.read_at(bundle_uri, name)
         return store.read(version, name)
 
     try:
@@ -132,4 +142,5 @@ def load_bundle(store: BundleStore, version: str, expected_manifest_sha256: Opti
         feast_metadata=metadata,
         manifest=manifest,
         feature_bins=feature_bins,
+        bundle_uri=bundle_uri,
     )

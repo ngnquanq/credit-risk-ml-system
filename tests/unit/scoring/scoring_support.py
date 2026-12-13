@@ -75,22 +75,28 @@ class DictStore:
         self.reads.append((version, name))
         return self.files[(version, name)]
 
-    def put_bundle(self, version: str, *, feature_set: str = "fs-sha") -> str:
+    def read_at(self, uri: str, name: str) -> bytes:
+        return self.read(uri, name)
+
+    def put_bundle(self, version: str, *, feature_set: str = "fs-sha", features=FEATURES) -> str:
         """Write a valid bundle; returns the sha256 of its manifest (what the routing file carries)."""
         frame = pd.DataFrame({
             "EXT_SOURCE_1": [0.1, 0.4, 0.8, 0.5],
             "AMT_CREDIT": [1000.0, 2000.0, 3000.0, 2500.0],
             "CODE_X": ["a", "b", "a", "b"],
         })
-        params = preprocessing.fit(frame, {"num_other": ["EXT_SOURCE_1", "AMT_CREDIT"], "cat": ["CODE_X"]})
+        params = preprocessing.fit(frame, {
+            "num_other": [f for f in features if f != "CODE_X"],
+            "cat": [f for f in features if f == "CODE_X"],
+        })
         blobs = {
             "preprocess.json": json.dumps(params, sort_keys=True).encode(),
             "feature_order.json": json.dumps(params["feature_order"]).encode(),
             "reason_map.json": json.dumps(REASONS).encode(),
             "feast_metadata.yaml": yaml.safe_dump({
                 "feature_set_sha256": feature_set,
-                "selected_features": FEATURES,
-                "feature_mapping": {f.lower(): f for f in FEATURES},
+                "selected_features": features,
+                "feature_mapping": {f.lower(): f for f in features},
             }).encode(),
         }
         for name in ("xgboost.ubj", "golden.parquet", "score_bins.json"):
@@ -99,7 +105,7 @@ class DictStore:
             "bundle_schema_version": 1,
             "feature_set_sha256": feature_set,
             "preprocess_params_sha256": preprocessing.params_digest(params),
-            "n_features": len(FEATURES),
+            "n_features": len(features),
             "files": {name: sha(data) for name, data in blobs.items()},
         }
         manifest_bytes = json.dumps(manifest).encode()
@@ -125,8 +131,10 @@ class FakeTriton:
             shap = additive_shap(probability, weights)
         self.behaviour[version] = TritonResult(probability, shap)
 
-    def infer(self, version: str, matrix: np.ndarray, timeout_s: float, want_shap: bool = True) -> TritonResult:
-        self.calls.append({"version": version, "matrix": matrix, "timeout_s": timeout_s, "want_shap": want_shap})
+    def infer(
+        self, version: str, matrix: np.ndarray, timeout_s: float, want_shap: bool = True, *, model: str = "credit_risk",
+    ) -> TritonResult:
+        self.calls.append({"version": version, "matrix": matrix, "timeout_s": timeout_s, "want_shap": want_shap, "model": model})
         outcome = self.behaviour[version]
         if isinstance(outcome, Exception):
             raise outcome

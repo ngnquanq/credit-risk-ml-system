@@ -3,10 +3,17 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from typing import Protocol
 
 KEY = "routing.json"
+ROLES = ("champion", "challenger", "previous")
+
+
+@dataclass(frozen=True)
+class ServingRoute:
+    triton_model: str
+    bundle_uri: str
 
 
 @dataclass(frozen=True)
@@ -19,6 +26,13 @@ class Routing:
     manifests: dict[str, str] = field(default_factory=dict)
 
     champion_activated_at: str | None = None
+    roles: dict[str, ServingRoute] = field(default_factory=dict)
+
+    def serving(self, version: str, default_bundle_uri: str) -> ServingRoute:
+        for role in ROLES:
+            if getattr(self, role) == version and role in self.roles:
+                return self.roles[role]
+        return ServingRoute(self.model, default_bundle_uri)
 
     def versions(self) -> list[str]:
         """Every version scoring may still ask Triton for, champion first."""
@@ -38,6 +52,7 @@ class Routing:
                 "updated_at": self.updated_at,
                 "manifests": self.manifests,
                 "champion_activated_at": self.champion_activated_at,
+                "roles": {role: asdict(route) for role, route in self.roles.items()},
             },
             sort_keys=True,
         )
@@ -53,6 +68,7 @@ class Routing:
             updated_at=raw.get("updated_at", ""),
             champion_activated_at=raw.get("champion_activated_at"),
             manifests={str(k): v for k, v in (raw.get("manifests") or {}).items()},
+            roles={role: ServingRoute(**route) for role, route in raw.get("roles", {}).items()},
         )
 
 

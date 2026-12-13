@@ -52,6 +52,8 @@ def test_scorer_names_version_inputs_and_outputs():
     assert [o.name() for o in call["outputs"]] == ["output__0", "treeshap_output"]
     assert call["inputs"][0].name() == "input__0" and call["inputs"][0].datatype() == "FP32"
     assert result.probability == pytest.approx(0.1)
+    scorer.infer("8", np.zeros((1, 2), dtype=np.float32), 0.3, False, model="credit_risk_width_2")
+    assert client.calls[1]["model_name"] == "credit_risk_width_2"
 
 
 def test_scorer_does_not_request_shap_when_not_wanted():

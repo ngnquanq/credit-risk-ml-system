@@ -32,7 +32,9 @@ class TritonResult:
 
 
 class TritonBackend(Protocol):
-    def infer(self, version: str, matrix: np.ndarray, timeout_s: float, want_shap: bool) -> TritonResult: ...
+    def infer(
+        self, version: str, matrix: np.ndarray, timeout_s: float, want_shap: bool, *, model: str | None = None,
+    ) -> TritonResult: ...
 
 
 class TritonScorer:
@@ -56,7 +58,9 @@ class TritonScorer:
                 self._client.close()
                 self._client = None
 
-    def infer(self, version: str, matrix: np.ndarray, timeout_s: float, want_shap: bool = True) -> TritonResult:
+    def infer(
+        self, version: str, matrix: np.ndarray, timeout_s: float, want_shap: bool = True, *, model: str | None = None,
+    ) -> TritonResult:
         import tritonclient.grpc as grpcclient
 
         data = np.ascontiguousarray(matrix, dtype=np.float32)
@@ -67,7 +71,7 @@ class TritonScorer:
             outputs.append(grpcclient.InferRequestedOutput(TREESHAP))
         try:
             response = self._get_client().infer(
-                model_name=self._model,
+                model_name=model or self._model,
                 model_version=str(version),
                 inputs=[tensor],
                 outputs=outputs,

@@ -210,19 +210,9 @@ Builder SQL: `mart_application` ⋈ `mart_application_train` ⋈ `external_score
 4. For versions on the same serving contract, promote in MLflow.
    [E7](../02-product/epics.md#e7-automated-traceable-model-promotion) deploys it.
 
-For a 24-to-23-input migration, give the candidate its own Triton model name,
-input shape, and versioned bundle. Check that Feast serves its ordered inputs
-and that its bundle passes golden-record parity. Side-by-side shadow scoring
-still needs code to publish and resolve the **Triton model name and bundle
-location for each role**. The promoter, scorer, and monitoring consumers must
-use the matching route and bundle for each role. Until then, a width change
-requires a coordinated replacement release.
+For a 24-to-23-input migration, assign the candidate the MLflow challenger alias. The promoter creates the 23-input Triton configuration and pins its versioned bundle in the challenger route. Check that Feast serves its ordered inputs and that the bundle passes golden-record parity before reviewing shadow scores.
 
-Before cutover, retain the old Triton model and configuration, its immutable
-bundle, the prior routing and service settings, and the Feast inputs it needs.
-Verify the old route can still load and score. To roll back across widths,
-restore those settings together and verify scoring health and monitoring on
-the old version. An MLflow alias change alone cannot restore those settings.
+Before cutover, verify that the old route can still load and score, and retain its Feast inputs through the rollback window. To roll back, move the MLflow champion alias back to the previous version. The promoter reuses that version's Triton model and bundle. Verify scoring health and monitoring on the restored version.
 
 Signal: the scoring health endpoint shows the new version; decision events carry `model_version` ([E5 Decision delivery](../02-product/epics.md#e5-decision-delivery-and-status-tracking)).
 

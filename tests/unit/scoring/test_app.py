@@ -37,15 +37,44 @@ def test_champion_decides_and_event_keeps_every_field(env):
     assert event["shadow"] is None
 
 
-def test_triton_is_called_with_the_champion_version_and_timeout(env):
+def test_legacy_routing_without_roles_uses_default_triton_model_and_bundle(env):
     env.route("7")
     env.triton.set("7", 0.1, [0, 0, 0])
     env.build()
     env.score()
     call = env.triton.calls[0]
+    assert call["model"] == "credit_risk"
     assert call["version"] == "7"
+    assert ("7", "manifest.json") in env.store.reads
     assert call["timeout_s"] == pytest.approx(0.3)
     assert call["matrix"].shape == (1, 3) and call["matrix"].dtype == np.float32
+
+
+def test_mixed_width_roles_use_their_own_triton_models_and_bundles(env):
+    legacy_uri = "s3://model-bundles/credit_risk/7"
+    new_uri = "s3://candidate-bundles/new-feature-set/8"
+    env.route("7", "8", manifests={
+        "7": env.store.put_bundle(legacy_uri),
+        "8": env.store.put_bundle(new_uri, feature_set="new-set", features=["EXT_SOURCE_1", "AMT_CREDIT"]),
+    })
+    route = json.loads(env.routing_path.read_text())
+    route["roles"] = {
+        "champion": {"triton_model": "credit_risk", "bundle_uri": legacy_uri},
+        "challenger": {"triton_model": "credit_risk_width_2", "bundle_uri": new_uri},
+    }
+    env.routing_path.write_text(json.dumps(route))
+    env.triton.set("7", 0.1, [0, 0, 0])
+    env.triton.set("8", 0.6, [0, 0])
+    env.build()
+
+    event = env.score().json()
+    assert event["model_version"] == "7" and event["probability"] == 0.1
+    assert event["shadow"]["version"] == "8" and event["shadow"]["probability"] == 0.6
+    assert {c["version"]: (c["model"], c["matrix"].shape) for c in env.triton.calls} == {
+        "7": ("credit_risk", (1, 3)),
+        "8": ("credit_risk_width_2", (1, 2)),
+    }
+    assert {key for key, name in env.store.reads if name == "manifest.json"} == {legacy_uri, new_uri}
 
 
 def test_cloudevent_in_and_out(env):

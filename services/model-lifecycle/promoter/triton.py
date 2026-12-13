@@ -8,6 +8,7 @@ Inputs and outputs are those of the FIL backend configured in ``render_config``:
 
 from __future__ import annotations
 
+from copy import copy
 import time
 from typing import Callable, Protocol, Sequence
 
@@ -23,7 +24,9 @@ class TritonError(RuntimeError):
 
 
 class Triton(Protocol):
+    def for_model(self, model: str) -> Triton: ...
     def load(self) -> None: ...
+    def unload(self) -> None: ...
     def version_ready(self, version: str) -> bool: ...
     def wait_ready(self, versions: Sequence[str]) -> None: ...
     def infer(self, version: str, matrix: np.ndarray) -> tuple[np.ndarray, np.ndarray | None]: ...
@@ -74,6 +77,11 @@ class HttpTriton:
         self._load_timeout = load_timeout
         self._sleep = sleep
 
+    def for_model(self, model: str) -> HttpTriton:
+        client = copy(self)
+        client._model = model
+        return client
+
     def _call(self, method: str, path: str, **kwargs):
         try:
             return self._http.request(method, self._base + path, timeout=self._timeout, **kwargs)
@@ -84,6 +92,11 @@ class HttpTriton:
         response = self._call("POST", f"/v2/repository/models/{self._model}/load", data=b"")
         if response.status_code != 200:
             raise TritonError(f"load {self._model}: HTTP {response.status_code} {response.text[:300]}")
+
+    def unload(self) -> None:
+        response = self._call("POST", f"/v2/repository/models/{self._model}/unload", data=b"")
+        if response.status_code != 200:
+            raise TritonError(f"unload {self._model}: HTTP {response.status_code} {response.text[:300]}")
 
     def version_ready(self, version: str) -> bool:
         response = self._call("GET", f"/v2/models/{self._model}/versions/{version}/ready")

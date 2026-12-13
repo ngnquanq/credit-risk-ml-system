@@ -17,7 +17,7 @@ from promoter.bundle import MANIFEST, BundleError, sha256_bytes
 from promoter.config import Settings
 from promoter.mlflow_source import Desired, ModelVersion
 from promoter.reconcile import Reconciler, default_gate, missing_gate
-from promoter.routing import Routing, plan
+from promoter.routing import Routing, ServingRoute, plan
 from promoter.storage import ConflictError, S3Storage
 from promoter.triton import TritonError, render_config
 
@@ -59,8 +59,10 @@ def reference_model(matrix: np.ndarray, shift: float = 0.0):
 
 
 class FakeTriton:
-    def __init__(self, s3: FakeS3):
+    def __init__(self, s3: FakeS3, model="credit_risk"):
         self.s3 = s3
+        self.model = model
+        self.models = {model: self}
         self.loaded: set[str] = set()
         self.shift: dict[str, float] = {}
         self.down = False
@@ -72,13 +74,22 @@ class FakeTriton:
         if self.down:
             raise TritonError("connection refused")
 
+    def for_model(self, model):
+        if model not in self.models:
+            self.models[model] = FakeTriton(self.s3, model)
+        return self.models[model]
+
     def load(self):
         self._check()
         if self.fail_load:
             raise TritonError("load failed")
         self.loads += 1
-        text = self.s3.objects[("triton-models", "credit_risk/config.pbtxt")].decode()
+        text = self.s3.objects[("triton-models", f"{self.model}/config.pbtxt")].decode()
         self.loaded = set(re.search(r"versions: \[([^\]]*)\]", text).group(1).replace(" ", "").split(","))
+        self.width = int(re.search(r"dims: \[ (\d+) \]", text).group(1))
+
+    def unload(self):
+        self.loaded.clear()
 
     def version_ready(self, version):
         self._check()
@@ -95,6 +106,7 @@ class FakeTriton:
         self.infers += 1
         if version not in self.loaded:
             raise TritonError(f"v{version} not loaded")
+        assert matrix.shape[1] == self.width
         return reference_model(matrix, self.shift.get(version, 0.0))
 
 
@@ -110,7 +122,9 @@ class FakeSource:
         self.frozen_uris: dict[str, str] = {}
 
     def add(self, version: str, n_features: int = 3, seed: int | None = None) -> Path:
-        self.bundles[version] = make_bundle(self.root / f"run{version}", seed if seed is not None else int(version))
+        self.bundles[version] = make_bundle(
+            self.root / f"run{version}", seed if seed is not None else int(version), n_features,
+        )
         return self.bundles[version]
 
     def _mv(self, v):
@@ -176,11 +190,12 @@ def fake_gate(tags, metrics, thresholds):
     return not reasons, reasons
 
 
-def make_bundle(directory: Path, seed: int) -> Path:
+def make_bundle(directory: Path, seed: int, n_features: int = 3) -> Path:
     directory.mkdir(parents=True)
     rng = np.random.default_rng(seed)
     frame = pd.DataFrame({"A": rng.normal(size=40), "B": rng.normal(size=40), "K": rng.choice(["x", "y"], size=40)})
-    params = preprocessing.fit(frame, SPEC)
+    spec = {**SPEC, "num_other": SPEC["num_other"][:n_features - 1]}
+    params = preprocessing.fit(frame, spec)
     order = params["feature_order"]
     matrix = preprocessing.transform(params, frame)
     proba, _ = reference_model(matrix)
@@ -327,6 +342,43 @@ def test_challenger_is_added_and_gated(world):
     assert (r.champion, r.challenger, r.previous) == ("1", "2", None)
     assert sorted(world.versions_in_config()) == ["1", "2"]
     assert [e["role"] for e in world.named("model.promotion")][-1] == "challenger"
+
+
+def test_mixed_width_promotion_and_rollback_preserve_serving_routes(world):
+    # A deployed routing.json from before roles were added still uses the existing model and bundle.
+    world.source.champion = "1"
+    assert world.run() == "promoted"
+    legacy = json.loads(world.routing.value.to_json())
+    del legacy["roles"]
+    world.routing.value = Routing.from_json(json.dumps(legacy))
+    world.new_reconciler()
+
+    world.source.add("4", n_features=2)
+    world.source.challenger = "4"
+    assert world.run() == "promoted"
+    legacy_route = ServingRoute("credit_risk", "s3://model-bundles/credit_risk/1")
+    new_route = ServingRoute("credit_risk_width_2", "s3://model-bundles/credit_risk/4")
+    assert world.routing.value.roles == {"champion": legacy_route, "challenger": new_route}
+    assert world.triton.loaded == {"1"}
+    new_model = world.triton.for_model(new_route.triton_model)
+    assert new_model.loaded == {"4"} and new_model.infers > 0
+    assert world.triton.width == 3 and new_model.width == 2
+
+    world.source.champion, world.source.challenger = "4", "1"
+    assert world.run() == "promoted"
+    assert world.routing.value.roles == {"champion": new_route, "challenger": legacy_route, "previous": legacy_route}
+    assert Routing.from_json(world.routing.value.to_json()) == world.routing.value
+
+    world.s3.objects.clear()
+    world.new_reconciler()
+    assert world.reconciler.publish_only() == "routed:4,1"
+    assert ("triton-models", "credit_risk_width_2/4/xgboost.ubj") in world.s3.objects
+    assert ("model-bundles", "credit_risk/4/manifest.json") in world.s3.objects
+
+    world.source.champion, world.source.challenger = "1", "4"
+    assert world.run() == "promoted"
+    assert world.routing.value.roles == {"champion": legacy_route, "challenger": new_route, "previous": new_route}
+    assert world.named("model.promotion")[-2]["role"] == "rollback"
 
 
 def test_champion_switch_sets_previous_and_keeps_the_old_one_loaded(world):
@@ -547,6 +599,7 @@ def test_routing_json_round_trip_matches_the_contract():
         "model": "credit_risk", "champion": "7", "challenger": "8", "previous": "6",
         "updated_at": "2026-01-01T00:00:00Z", "manifests": {"7": "a", "8": "b", "6": "c"},
         "champion_activated_at": None,
+        "roles": {},
     }
     assert Routing.from_json(r.to_json()) == r
 

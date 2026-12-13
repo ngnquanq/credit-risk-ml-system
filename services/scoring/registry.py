@@ -37,8 +37,8 @@ class ModelRegistry:
         # One immutable (routing, bundles) pair. Readers take it in a single attribute read, so a request never sees a
         # routing whose champion bundle is not in the mapping it is paired with.
         self._state: tuple[Routing, Mapping[str, Bundle]] = (Routing(), {})
-        # version -> (manifest sha it failed with, retry-not-before time or None when permanent)
-        self._failed: dict[str, tuple[Optional[str], Optional[float]]] = {}
+        # version -> (manifest sha, bundle URI, retry-not-before time or None when permanent)
+        self._failed: dict[str, tuple[Optional[str], Optional[str], Optional[float]]] = {}
         self._staged: dict[str, Bundle] = {}
 
     @property
@@ -72,16 +72,17 @@ class ModelRegistry:
         wanted = routing.versions
         active_routing, active_bundles = self._state
         # Bundles of the routing in force stay usable while the new routing is still loading.
-        loaded = {v: b for v, b in {**self._staged, **active_bundles}.items() if v in wanted}
+        loaded = {v: b for v, b in {**active_bundles, **self._staged}.items() if v in wanted}
         for version in wanted:
             expected = routing.manifests.get(version)
+            uri = routing.bundle_uri(version)
             current = loaded.get(version)
-            if current is not None and current.manifest_sha256 == expected:
+            if current is not None and (current.manifest_sha256, current.bundle_uri) == (expected, uri):
                 continue
             loaded.pop(version, None)
-            if not self._should_try(version, expected):
+            if not self._should_try(version, expected, uri):
                 continue
-            bundle = self._load(version, expected)
+            bundle = self._load(version, expected, uri)
             if bundle is not None:
                 loaded[version] = bundle
         self._failed = {v: f for v, f in self._failed.items() if v in wanted}
@@ -96,23 +97,23 @@ class ModelRegistry:
                 champion=active_routing.champion,
                 wanted_champion=routing.champion,
             )
-            self._staged = {v: b for v, b in loaded.items() if v not in active_bundles}
+            self._staged = {v: b for v, b in loaded.items() if active_bundles.get(v) is not b}
             return
         self._staged = {}
         self._state = (routing, loaded)
 
-    def _should_try(self, version: str, expected: Optional[str]) -> bool:
+    def _should_try(self, version: str, expected: Optional[str], uri: Optional[str]) -> bool:
         failure = self._failed.get(version)
         if failure is None:
             return True
-        failed_sha, retry_at = failure
-        if failed_sha != expected:
+        failed_sha, failed_uri, retry_at = failure
+        if (failed_sha, failed_uri) != (expected, uri):
             return True
         return retry_at is not None and self._clock() >= retry_at
 
-    def _load(self, version: str, expected: Optional[str]) -> Optional[Bundle]:
+    def _load(self, version: str, expected: Optional[str], uri: Optional[str]) -> Optional[Bundle]:
         try:
-            bundle = load_bundle(self._store, version, expected)
+            bundle = load_bundle(self._store, version, expected, bundle_uri=uri)
             bundle = replace(bundle, feast_columns=self._features.resolve(bundle))
         except BundleRejected as exc:
             metrics.BUNDLE_REJECTED.labels(reason=exc.reason).inc()
@@ -127,7 +128,7 @@ class ModelRegistry:
             # retried: the registry can lag behind the bundle (feast apply after the promoter, or a cold registry read
             # at pod start), and a permanent rejection would leave this pod without that version until a restart.
             retry_at = self._clock() + self._retry if exc.reason == "features_not_in_registry" else None
-            self._failed[version] = (expected, retry_at)
+            self._failed[version] = (expected, uri, retry_at)
             return None
         except Exception as exc:  # storage or Feast unreachable, object missing
             logger.warning(
@@ -136,7 +137,7 @@ class ModelRegistry:
                 model_version=version,
                 error=f"{type(exc).__name__}: {exc}"[:300],
             )
-            self._failed[version] = (expected, self._clock() + self._retry)
+            self._failed[version] = (expected, uri, self._clock() + self._retry)
             return None
         self._failed.pop(version, None)
         logger.info(

@@ -173,6 +173,12 @@ def run(args: argparse.Namespace, store=None, reader=None, raw_events=None, writ
         raise ValueError("A durable report needs a bounded window: use --kafka-topic or give --window-start and --window-end")
     routing = json.loads(Path(args.routing_file).read_text(encoding="utf-8"))
     version = args.model_version or str(routing["champion"])
+    roles = routing.get("roles", {})
+    bundle_uri = next(
+        (roles.get(role, {}).get("bundle_uri") for role in ("champion", "challenger", "previous")
+         if str(routing.get(role)) == version),
+        None,
+    )
     pinned = getattr(args, "manifest_sha256", None)
     routed = routing.get("manifests", {}).get(version)
     if pinned and routed and pinned != routed:
@@ -187,7 +193,10 @@ def run(args: argparse.Namespace, store=None, reader=None, raw_events=None, writ
     if report is None or publish_clickhouse:
         if store is None:
             store = bundles.DirBundleStore(args.bundle_dir) if args.bundle_dir else bundles.S3BundleStore(os.environ["SERVING_MINIO_URL"], args.bundle_bucket)
-        score_spec, feature_spec = bundles.load_bins(store, version, routed or pinned)
+        if bundle_uri and not args.bundle_dir:
+            score_spec, feature_spec = bundles.load_bins(store, version, routed or pinned, bundle_uri=bundle_uri)
+        else:
+            score_spec, feature_spec = bundles.load_bins(store, version, routed or pinned)
     if report is None:
         source = None
         with ExitStack() as stack:

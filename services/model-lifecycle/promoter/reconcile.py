@@ -9,20 +9,21 @@ from __future__ import annotations
 
 import shutil
 import time
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 
 from loguru import logger
 
-from promoter.bundle import BundleError, manifest_sha, sha256_bytes, verify_bundle
+from promoter.bundle import BundleError, manifest_sha, read_manifest, sha256_bytes, verify_bundle
 from promoter.config import Settings
 from promoter.mlflow_source import Desired, ModelVersion, Source
 from promoter.parity import ParityError, ParityResult, check_parity
-from promoter.routing import Routing, RoutingStore, plan
+from promoter.routing import ROLES, Routing, RoutingStore, ServingRoute, plan
 from promoter.storage import ConflictError, Storage
 from promoter.triton import Triton, TritonError, render_config
+from serving_bundle import parse_manifest
 
 Emit = Callable[..., None]
 Gate = Callable[[dict, dict, dict], "tuple[bool, list[str]]"]  # (version tags, run metrics, thresholds) -> (ok, reasons)
@@ -139,42 +140,42 @@ class Reconciler:
         # 1. Stored, verified and write-once. A champion that fails here stops everything; a challenger that fails
         #    is skipped so that it can never block a champion switch or an emergency rollback.
         shas: dict[str, str] = {}
+        routed = self._locations(current)
+        locations = dict(routed)
         try:
-            shas[champion.version] = self._ensure_stored(champion, current)
+            shas[champion.version], locations[champion.version] = self._ensure_stored(champion, current, locations)
         except (ConflictError, BundleError) as exc:
             return self._reject(key, current, [champion.version], _reason(exc), str(exc), desired)
         keep_challenger = False
         if challenger is not None:
             try:
-                shas[challenger.version] = self._ensure_stored(challenger, current)
+                shas[challenger.version], locations[challenger.version] = self._ensure_stored(challenger, current, locations)
             except (ConflictError, BundleError) as exc:
                 self._reject(key, current, [challenger.version], _reason(exc), str(exc), desired)
                 keep_challenger = True
         target = plan(champion.version, challenger.version if challenger and not keep_challenger else None, current, keep_challenger)
 
+        roles = {role: locations[v] for role, v in zip(ROLES, target) if v}
         if current is not None and target == _triplet(current):
-            return self._heal(current)
+            outcome = self._heal(routed)
+            if outcome == "idle" and roles != current.roles:
+                self.routing.write(replace(current, roles=roles))
+            return outcome
 
         target_versions = _unique(target)
-        load_set = _unique_list([*target_versions, *(current.versions() if current else [])])
+        target_locations = {v: locations[v] for v in target_versions}
+        load_locations = {**target_locations, **routed}
         needs_gate = [v for v in (target[0], target[1]) if v and not self._gated(v, current, shas)]
 
         # 2. Loaded in Triton and gated. Every currently routed version stays loaded throughout.
         results: dict[str, ParityResult] = {}
         try:
-            n_features = self._n_features(target[0])
-            for v in load_set:
-                if self._n_features(v) != n_features:
-                    raise ParityError(
-                        "n_features_changed",
-                        f"version {v} has {self._n_features(v)} features, {target[0]} has {n_features}; "
-                        "one config.pbtxt serves one input width, so a new feature set needs a new model name",
-                    )
-            self._ensure_loaded(load_set, n_features)
+            self._ensure_loaded(load_locations)
             for v in needs_gate:
+                route = locations[v]
                 results[v] = check_parity(
-                    self._bundle_dir(v),
-                    self.triton,
+                    self._bundle_dir(v, route),
+                    self.triton.for_model(route.triton_model),
                     v,
                     tolerance=self.s.parity_tolerance,
                     shap_tolerance=self.s.shap_tolerance,
@@ -182,11 +183,15 @@ class Reconciler:
                 )
         except (TritonError, ParityError, BundleError) as exc:
             if current is not None:
-                self._restore(current)
+                self._trim(load_locations, routed)
             return self._reject(key, current, needs_gate or [target[0]], _reason(exc), str(exc), desired, results)
 
         # 3. Routing, last.
-        manifests = {v: shas.get(v) or (current.manifests.get(v) if current else None) or self.storage.manifest_sha(v) for v in target_versions}
+        manifests = {
+            v: shas.get(v) or (current.manifests.get(v) if current else None)
+            or self.storage.manifest_sha(v, bundle_uri=locations[v].bundle_uri)
+            for v in target_versions
+        }
         updated_at = self.now()
         new = Routing(
             model=self.s.triton_model,
@@ -196,44 +201,40 @@ class Reconciler:
             updated_at=updated_at,
             manifests=manifests,
             champion_activated_at=updated_at if new_champion else current.champion_activated_at,
+            roles=roles,
         )
         self.routing.write(new)
         self._announce(current, new, desired, results)
 
         # 4. Unload what is no longer routed. Failure here is harmless: routing is already correct.
-        if set(load_set) != set(target_versions):
-            try:
-                self._ensure_loaded(target_versions, n_features)
-            except TritonError as exc:
-                logger.warning("Could not trim Triton to the routed versions: {}", exc)
+        if load_locations != target_locations:
+            self._trim(load_locations, target_locations)
         return "promoted"
 
     def publish_only(self) -> str:
         """Restore the routed repository on restart, or publish aliases on first install."""
         current = self.routing.read() if self.routing is not None else None
         if current is not None:
-            widths = {}
-            for version in current.versions():
+            locations = self._locations(current)
+            for version, route in locations.items():
                 expected = current.manifests.get(version)
                 if not expected:
                     raise BundleError(f"no routed manifest hash for version {version}")
                 try:
-                    directory = self.storage.fetch_bundle(version, Path(self.s.workdir) / "bundles" / version)
+                    directory = self.storage.fetch_bundle(version, Path(self.s.workdir) / "bundles" / version, route=route)
                 except BundleError:
                     # Restore only the exact routed artifact if a bucket was lost.
                     directory = self.source.download(self.source.by_version(version), Path(self.s.workdir) / "mlflow" / version)
                     if manifest_sha(directory) != expected:
                         raise BundleError(f"MLflow manifest differs from routing for version {version}")
-                    self.storage.publish(version, directory)
+                    self.storage.publish(version, directory, route=route)
                 if manifest_sha(directory) != expected:
                     raise BundleError(f"stored manifest differs from routing for version {version}")
                 self._dirs[version] = directory
-                widths[version] = self._n_features(version)
-            width = widths[current.champion]
-            if any(n != width for n in widths.values()):
-                raise BundleError("routed versions disagree on model input width")
-            if self.storage.get_config() is None:
-                self.storage.put_config(self._config(current.versions(), width))
+            for model, versions, width in self._model_groups(locations):
+                config = render_config(model, width, versions, self.s.triton_device)
+                if self.storage.get_config(model) != config:
+                    self.storage.put_config(config, model)
             self._prune_scratch()
             return "routed:" + ",".join(current.versions())
 
@@ -241,10 +242,10 @@ class Reconciler:
         if desired.champion is None:
             logger.warning("No champion alias on {}; nothing to publish", self.s.mlflow_model_name)
             return "no_champion"
-        self._ensure_stored(desired.champion, None)
+        _, route = self._ensure_stored(desired.champion, None, {})
         if desired.challenger is not None:
             try:
-                self._ensure_stored(desired.challenger, None)
+                self._ensure_stored(desired.challenger, None, {desired.champion.version: route})
             except (ConflictError, BundleError) as exc:
                 logger.warning("Challenger {} not published: {}", desired.challenger.version, exc)
         versions = [mv.version for mv in (desired.champion, desired.challenger) if mv]
@@ -264,68 +265,97 @@ class Reconciler:
         return version not in shas or shas[version] == current.manifests[version]
 
     # --- steps -----------------------------------------------------------------------------------------------
-    def _ensure_stored(self, mv: ModelVersion, current: Routing | None) -> str:
-        stored = self.storage.manifest_sha(mv.version)
-        if current and stored and current.manifests.get(mv.version) == stored and self.storage.model_present(mv.version):
-            return stored  # routed before, so already stored, verified and gated
-        scratch = Path(self.s.workdir) / "mlflow" / mv.version
-        if stored and self.storage.model_present(mv.version):
+    def _ensure_stored(
+        self, mv: ModelVersion, current: Routing | None, locations: dict[str, ServingRoute]
+    ) -> tuple[str, ServingRoute]:
+        version = mv.version
+        route = locations.get(version)
+        uri = route.bundle_uri if route else self.storage.bundle_uri(version)
+        stored = self.storage.manifest_sha(version, bundle_uri=uri)
+        pinned = current.manifests.get(version) if current else None
+        if route and stored and pinned == stored and self.storage.model_present(version, model=route.triton_model):
+            return stored, route  # routed before, so already stored, verified and gated
+        scratch = Path(self.s.workdir) / "mlflow" / version
+        if stored:
             remote = self.source.fetch_manifest(mv, scratch)
-            if sha256_bytes(remote) != stored:
+            if sha256_bytes(remote) != stored or (pinned and stored != pinned):
                 raise ConflictError(
-                    f"version {mv.version}: the run's manifest differs from the one already stored (sha256 {stored[:12]}); "
-                    "versions are write-once"
+                    f"version {version}: the run, stored and routed manifest hashes disagree; versions are write-once"
                 )
-            directory = self.storage.fetch_bundle(mv.version, Path(self.s.workdir) / "bundles" / mv.version)
-            if manifest_sha(directory) != stored:
-                raise ConflictError(f"stored manifest changed during verification for version {mv.version}")
-            self._dirs[mv.version] = directory
-            return stored
+            route = route or self._new_route(uri, int(parse_manifest(remote)["n_features"]), locations)
+            if self.storage.model_present(version, model=route.triton_model):
+                directory = self.storage.fetch_bundle(version, Path(self.s.workdir) / "bundles" / version, route=route)
+                if manifest_sha(directory) != stored:
+                    raise ConflictError(f"stored manifest changed during verification for version {version}")
+                self._dirs[version] = directory
+                return stored, route
         shutil.rmtree(scratch, ignore_errors=True)
         directory = self.source.download(mv, scratch)
-        verify_bundle(directory)
-        sha = self.storage.publish(mv.version, directory)
-        self._dirs[mv.version] = directory
-        return sha
+        manifest = verify_bundle(directory)
+        if pinned and manifest_sha(directory) != pinned:
+            raise ConflictError(f"version {version}: the run's manifest differs from routing")
+        route = route or self._new_route(uri, int(manifest["n_features"]), locations)
+        sha = self.storage.publish(version, directory, route=route)
+        self._dirs[version] = directory
+        return sha, route
 
-    def _bundle_dir(self, version: str) -> Path:
+    def _locations(self, routing: Routing | None) -> dict[str, ServingRoute]:
+        if routing is None:
+            return {}
+        return {v: routing.serving(v, self.storage.bundle_uri(v)) for v in routing.versions()}
+
+    def _new_route(self, uri: str, width: int, locations: dict[str, ServingRoute]) -> ServingRoute:
+        model = self.s.triton_model
+        base = next((v for v, route in locations.items() if route.triton_model == model), None)
+        if locations and (base is None or self._n_features(base, locations[base]) != width):
+            model = f"{model}_width_{width}"
+        return ServingRoute(model, uri)
+
+    def _bundle_dir(self, version: str, route: ServingRoute) -> Path:
         directory = self._dirs.get(version)
         if directory is None or not directory.is_dir():
-            directory = self.storage.fetch_bundle(version, Path(self.s.workdir) / "bundles" / version)
+            directory = self.storage.fetch_bundle(version, Path(self.s.workdir) / "bundles" / version, route=route)
             self._dirs[version] = directory
         return directory
 
-    def _manifest(self, version: str) -> dict:
-        from promoter.bundle import read_manifest
+    def _n_features(self, version: str, route: ServingRoute) -> int:
+        return int(read_manifest(self._bundle_dir(version, route))["n_features"])
 
-        return read_manifest(self._bundle_dir(version))
+    def _model_groups(self, locations: dict[str, ServingRoute]) -> list[tuple[str, list[str], int]]:
+        groups: dict[str, tuple[list[str], int]] = {}
+        for version, route in locations.items():
+            width = self._n_features(version, route)
+            versions, expected = groups.setdefault(route.triton_model, ([], width))
+            if width != expected:
+                raise ParityError("n_features_changed", f"{route.triton_model} has both {width} and {expected} inputs")
+            versions.append(version)
+        return [(model, versions, width) for model, (versions, width) in groups.items()]
 
-    def _n_features(self, version: str) -> int:
-        return int(self._manifest(version)["n_features"])
+    def _ensure_loaded(self, locations: dict[str, ServingRoute]) -> None:
+        for model, versions, width in self._model_groups(locations):
+            text = render_config(model, width, versions, self.s.triton_device)
+            changed = self.storage.get_config(model) != text
+            if changed:
+                self.storage.put_config(text, model)
+            client = self.triton.for_model(model)
+            if changed or not all(client.version_ready(v) for v in versions):
+                client.load()
+            client.wait_ready(versions)
 
-    def _config(self, versions, n_features: int) -> str:
-        return render_config(self.s.triton_model, n_features, versions, self.s.triton_device)
-
-    def _ensure_loaded(self, versions: list[str], n_features: int) -> None:
-        text = self._config(versions, n_features)
-        changed = self.storage.get_config() != text
-        if changed:
-            self.storage.put_config(text)
-        if changed or not all(self.triton.version_ready(v) for v in versions):
-            self.triton.load()
-        self.triton.wait_ready(versions)
-
-    def _restore(self, current: Routing) -> None:
+    def _trim(self, loaded: dict[str, ServingRoute], keep: dict[str, ServingRoute]) -> None:
         try:
-            self._ensure_loaded(current.versions(), self._n_features(current.champion))
-        except (TritonError, BundleError) as exc:
-            logger.warning("Could not restore Triton to the routed versions: {}", exc)
+            self._ensure_loaded(keep)
+            extra_models = {route.triton_model for route in loaded.values()} - {route.triton_model for route in keep.values()}
+            for model in extra_models:
+                self.triton.for_model(model).unload()
+        except (TritonError, BundleError, ParityError) as exc:
+            logger.warning("Could not trim Triton to the routed versions: {}", exc)
 
-    def _heal(self, current: Routing) -> str:
+    def _heal(self, locations: dict[str, ServingRoute]) -> str:
         """Routing already matches the aliases. Make sure Triton still serves what the routing names."""
         try:
-            self._ensure_loaded(current.versions(), self._n_features(current.champion))
-        except TritonError as exc:
+            self._ensure_loaded(locations)
+        except (TritonError, BundleError, ParityError) as exc:
             logger.warning("Triton is not serving the routed versions: {}", exc)
             return "triton_unavailable"
         return "idle"
@@ -355,11 +385,12 @@ class Reconciler:
         if (old.challenger if old else None) != new.challenger:
             changes.append(("challenger", old.challenger if old else None, new.challenger))
         for role, from_v, to_v in changes:
-            manifest = self._manifest(to_v) if to_v else {}
+            route = new.serving(to_v, self.storage.bundle_uri(to_v)) if to_v else None
+            manifest = read_manifest(self._bundle_dir(to_v, route)) if route else {}
             parity = results.get(to_v) if to_v else None
             self.emit(
                 "model.promotion",
-                model=new.model,
+                model=route.triton_model if route else new.model,
                 from_version=from_v,
                 to_version=to_v,
                 model_version=to_v,

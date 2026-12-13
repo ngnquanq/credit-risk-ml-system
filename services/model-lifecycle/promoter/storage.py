@@ -14,6 +14,7 @@ from typing import Protocol
 from serving_bundle import parse_manifest
 
 from promoter.bundle import MANIFEST, MODEL_FILE, BundleError, bundle_files, sha256_bytes, sha256_file, verify_bundle
+from promoter.routing import ServingRoute
 
 
 class ConflictError(RuntimeError):
@@ -21,13 +22,14 @@ class ConflictError(RuntimeError):
 
 
 class Storage(Protocol):
-    def manifest_sha(self, version: str) -> str | None: ...
-    def model_present(self, version: str) -> bool: ...
-    def publish(self, version: str, directory: Path) -> str: ...
-    def fetch_bundle(self, version: str, dest: Path) -> Path: ...
+    def bundle_uri(self, version: str) -> str: ...
+    def manifest_sha(self, version: str, *, bundle_uri: str | None = None) -> str | None: ...
+    def model_present(self, version: str, *, model: str | None = None) -> bool: ...
+    def publish(self, version: str, directory: Path, *, route: ServingRoute | None = None) -> str: ...
+    def fetch_bundle(self, version: str, dest: Path, *, route: ServingRoute | None = None) -> Path: ...
     def freeze_training_data(self, version: str, path: Path, expected_digest: str) -> str: ...
-    def get_config(self) -> str | None: ...
-    def put_config(self, text: str) -> None: ...
+    def get_config(self, model: str | None = None) -> str | None: ...
+    def put_config(self, text: str, model: str | None = None) -> None: ...
 
 
 class S3Storage:
@@ -41,11 +43,18 @@ class S3Storage:
         self._models = models_bucket
         self._bundles = bundles_bucket
 
-    def _model_key(self, version: str) -> str:
-        return f"{self._model}/{version}/{MODEL_FILE}"
+    def _model_key(self, version: str, model: str | None = None) -> str:
+        return f"{model or self._model}/{version}/{MODEL_FILE}"
 
-    def _bundle_key(self, version: str, name: str) -> str:
-        return f"{self._model}/{version}/{name}"
+    def bundle_uri(self, version: str) -> str:
+        return f"s3://{self._bundles}/{self._model}/{version}"
+
+    def _bundle_location(self, version: str, uri: str | None) -> tuple[str, str]:
+        uri = uri or self.bundle_uri(version)
+        bucket, _, prefix = uri.removeprefix("s3://").partition("/")
+        if not uri.startswith("s3://") or not bucket or not prefix.strip("/"):
+            raise BundleError(f"invalid bundle URI: {uri}")
+        return bucket, prefix.rstrip("/")
 
     def _get(self, bucket: str, key: str) -> bytes | None:
         try:
@@ -63,30 +72,33 @@ class S3Storage:
             return
         self._s3.upload_file(str(path), bucket, key)
 
-    def manifest_sha(self, version: str) -> str | None:
-        data = self._get(self._bundles, self._bundle_key(version, MANIFEST))
+    def manifest_sha(self, version: str, *, bundle_uri: str | None = None) -> str | None:
+        bucket, prefix = self._bundle_location(version, bundle_uri)
+        data = self._get(bucket, f"{prefix}/{MANIFEST}")
         return None if data is None else sha256_bytes(data)
 
-    def model_present(self, version: str) -> bool:
-        return self._get(self._models, self._model_key(version)) is not None
+    def model_present(self, version: str, *, model: str | None = None) -> bool:
+        return self._get(self._models, self._model_key(version, model)) is not None
 
-    def publish(self, version: str, directory: Path) -> str:
+    def publish(self, version: str, directory: Path, *, route: ServingRoute | None = None) -> str:
         """Upload a verified bundle. Safe to repeat after a crash: identical files are skipped, different ones refused."""
         manifest = verify_bundle(directory)
-        self._put_once(self._models, self._model_key(version), directory / MODEL_FILE)
+        bucket, prefix = self._bundle_location(version, route.bundle_uri if route else None)
+        self._put_once(self._models, self._model_key(version, route.triton_model if route else None), directory / MODEL_FILE)
         for name in bundle_files(manifest):
-            self._put_once(self._bundles, self._bundle_key(version, name), directory / name)
-        self._put_once(self._bundles, self._bundle_key(version, MANIFEST), directory / MANIFEST)
+            self._put_once(bucket, f"{prefix}/{name}", directory / name)
+        self._put_once(bucket, f"{prefix}/{MANIFEST}", directory / MANIFEST)
         return sha256_file(directory / MANIFEST)
 
-    def fetch_bundle(self, version: str, dest: Path) -> Path:
+    def fetch_bundle(self, version: str, dest: Path, *, route: ServingRoute | None = None) -> Path:
         dest.mkdir(parents=True, exist_ok=True)
-        raw = self._get(self._bundles, self._bundle_key(version, MANIFEST))
+        bucket, prefix = self._bundle_location(version, route.bundle_uri if route else None)
+        raw = self._get(bucket, f"{prefix}/{MANIFEST}")
         if raw is None:
-            raise BundleError(f"s3://{self._bundles}/{self._bundle_key(version, MANIFEST)} is missing")
+            raise BundleError(f"s3://{bucket}/{prefix}/{MANIFEST} is missing")
         (dest / MANIFEST).write_bytes(raw)
-        wanted = [(self._models, self._model_key(version), MODEL_FILE)]
-        wanted += [(self._bundles, self._bundle_key(version, name), name) for name in bundle_files(parse_manifest(raw))]
+        wanted = [(self._models, self._model_key(version, route.triton_model if route else None), MODEL_FILE)]
+        wanted += [(bucket, f"{prefix}/{name}", name) for name in bundle_files(parse_manifest(raw))]
         for bucket, key, name in wanted:
             data = self._get(bucket, key)
             if data is None:
@@ -109,12 +121,12 @@ class S3Storage:
             self._put_once(self._bundles, key, path)
         return f"s3://{self._bundles}/{key}"
 
-    def get_config(self) -> str | None:
-        data = self._get(self._models, f"{self._model}/config.pbtxt")
+    def get_config(self, model: str | None = None) -> str | None:
+        data = self._get(self._models, f"{model or self._model}/config.pbtxt")
         return None if data is None else data.decode("utf-8")
 
-    def put_config(self, text: str) -> None:
-        self._s3.put_object(Bucket=self._models, Key=f"{self._model}/config.pbtxt", Body=text.encode("utf-8"))
+    def put_config(self, text: str, model: str | None = None) -> None:
+        self._s3.put_object(Bucket=self._models, Key=f"{model or self._model}/config.pbtxt", Body=text.encode("utf-8"))
 
 
 def _is_missing(exc: Exception) -> bool:

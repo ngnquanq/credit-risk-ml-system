@@ -174,16 +174,9 @@ sequenceDiagram
 
 A set is immutable once a model is registered with it. Changing model inputs means a new set (for example `v2-no-gender` in [E6 Governed model](../02-product/epics.md#e6-fair-governed-credit-model)).
 
-**Moving to a set with a different number of inputs.** One Triton `config.pbtxt` serves one input width, and the routing file carries one top-level `model` name. The promoter therefore refuses a version whose feature count differs from the versions already routed (`n_features_changed`). Today a width change is a replacement, not a side-by-side rollout:
-1. Register the new set's model under a new Triton model name and a new serving model name in MLflow; do not reuse the current name.
-2. Route nothing to it until its bundle passes the promoter parity gate on its own.
-3. Switch the routing, the promoter model name and the scoring and monitoring settings together, in one release, and keep the previous model name and its last routed bundle so a rollback is a switch back, not a rebuild.
-4. After the switch, confirm `champion_loaded` on `/healthz`, one scored decision with the new model version, and the monitoring report for the new version.
+**Moving to a set with a different number of inputs.** Register the candidate under the existing MLflow registered model and assign it the challenger alias. The promoter serves the legacy width under its existing Triton model name and a different width under `<model>_width_<n_features>`. Each `routing.json` role pins its Triton model name and versioned bundle URI alongside the manifest hash. Scoring and monitoring still support routes written before these fields existed.
 
-Running two widths at the same time still needs code to publish and resolve
-the Triton model name and bundle location for each role (L3-03). See the
-[migration and rollback prerequisites](E6-fair-governed-model.md#9-rollout-rollback-observability)
-before routing the gender-free candidate.
+The candidate must pass parity on its own inputs before it receives shadow traffic. Once it passes the champion gate, move the MLflow champion alias to cut over. The promoter retains the previous version with its serving route for rollback. After cutover, confirm `champion_loaded` on `/healthz`, a decision with the new model version, and the monitoring report for that version. See the [migration and rollback prerequisites](E6-fair-governed-model.md#9-rollout-rollback-observability).
 
 Initial definitions: import the 43 + 57 + 156 fields from today's `feature_schema/*.json` with a one-off script, then fill meaning, ranges, `protected` and `reason_code` by hand for the 24 entries of `legacy-v1`.
 

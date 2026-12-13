@@ -78,13 +78,16 @@ class ScoringEngine:
         except Exception as exc:
             raise ScoringFailure("preprocess_error", str(exc)[:200]) from exc
 
-    async def _score_version(self, role: str, bundle: Bundle, row: Mapping[str, Any], timeout_ms: int) -> Scored:
+    async def _score_version(
+        self, role: str, bundle: Bundle, row: Mapping[str, Any], timeout_ms: int, model: str | None,
+    ) -> Scored:
         matrix = self._matrix(bundle, row)
         started = time.perf_counter()
         want_shap = self._settings.explain_enabled
+        model_arg = {"model": model} if model is not None else {}
         try:
             result: TritonResult = await asyncio.to_thread(
-                self._triton.infer, bundle.version, matrix, timeout_ms / 1000.0, want_shap
+                self._triton.infer, bundle.version, matrix, timeout_ms / 1000.0, want_shap, **model_arg
             )
         except TritonError as exc:
             metrics.TRITON_ERRORS.labels(role=role, cause=exc.cause).inc()
@@ -133,7 +136,9 @@ class ScoringEngine:
         if bundle is None:
             return {"version": version, "error": "bundle_unavailable"}
         try:
-            scored = await self._score_version("shadow", bundle, row, self._settings.shadow_timeout_ms)
+            scored = await self._score_version(
+                "shadow", bundle, row, self._settings.shadow_timeout_ms, routing.triton_model("challenger")
+            )
             decision = self._policy.decide(scored.probability, scored.explanation.reason_codes if scored.explanation else ())
         except ScoringFailure as exc:
             return {"version": version, "error": exc.cause}
@@ -220,7 +225,9 @@ class ScoringEngine:
                 return self._event(event_id, sk_id_curr, self._policy.decide_unavailable(reason), bundle, champion,
                                    None, await _result(shadow_task), file_fields)
             try:
-                scored = await self._score_version("champion", bundle, row, self._settings.triton_timeout_ms)
+                scored = await self._score_version(
+                    "champion", bundle, row, self._settings.triton_timeout_ms, routing.triton_model("champion")
+                )
             except ScoringFailure as exc:
                 return self._unavailable(event_id, sk_id_curr, MODEL_UNAVAILABLE, exc.cause, bundle, champion,
                                          await _result(shadow_task), file_fields)

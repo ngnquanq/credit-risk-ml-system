@@ -373,6 +373,40 @@ def test_dir_bundle_store_reads_version_folder(tmp_path):
     assert bundles.DirBundleStore(str(tmp_path)).read("3", "x.json") == b'{"k": 1}'
 
 
+@pytest.mark.parametrize(("options", "version", "bucket", "prefix"), [
+    ([], "7", "model-bundles", "credit_risk/7"),
+    (["--model-version", "8"], "8", "new-bundles", "new-width/8"),
+])
+def test_monitoring_loads_the_matching_roles_bundle(tmp_path, options, version, bucket, prefix):
+    from io import BytesIO
+    from serving_bundle import SCORING_FILES, sha256_bytes
+
+    files = {name: b"{}" for name in SCORING_FILES}
+    files["score_bins.json"] = json.dumps(SCORE_SPEC).encode()
+    files["manifest.json"] = json.dumps({"files": {name: sha256_bytes(data) for name, data in files.items()}}).encode()
+    manifest_sha = sha256_bytes(files["manifest.json"])
+
+    class S3:
+        def get_object(self, *, Bucket, Key):
+            assert Bucket == bucket and Key.startswith(f"{prefix}/")
+            return {"Body": BytesIO(files[Key.removeprefix(f"{prefix}/")])}
+
+    routing = tmp_path / "routing.json"
+    routing.write_text(json.dumps({
+        "champion": "7",
+        "challenger": "8",
+        "manifests": {"7": manifest_sha, "8": manifest_sha},
+        # The champion uses the legacy default.
+        "roles": {"challenger": {"triton_model": "credit_risk_width_23", "bundle_uri": "s3://new-bundles/new-width/8"}},
+    }))
+    args = job.build_parser().parse_args([
+        "--events-file", "-", "--routing-file", str(routing),
+        "--report-out", str(tmp_path / "report.json"), "--prom-file", str(tmp_path / "monitoring.prom"), *options,
+    ])
+    result = job.run(args, store=bundles.S3BundleStore("http://minio", client=S3()), raw_events=iter(()))
+    assert result["model_version"] == version
+
+
 def test_kafka_event_source_applies_client_security(monkeypatch):
     import sys
     import types

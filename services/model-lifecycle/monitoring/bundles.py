@@ -15,6 +15,7 @@ MODEL_PREFIX = "credit_risk"
 
 class BundleStore(Protocol):
     def read(self, version: str, name: str) -> bytes: ...
+    def read_at(self, uri: str, name: str) -> bytes: ...
 
 
 class S3BundleStore:
@@ -30,6 +31,12 @@ class S3BundleStore:
     def read(self, version: str, name: str) -> bytes:
         return self._client.get_object(Bucket=self._bucket, Key=f"{self._prefix}/{version}/{name}")["Body"].read()
 
+    def read_at(self, uri: str, name: str) -> bytes:
+        bucket, _, prefix = uri.removeprefix("s3://").partition("/")
+        if not uri.startswith("s3://") or not bucket or not prefix.strip("/"):
+            raise BundleError(f"invalid bundle URI: {uri}")
+        return self._client.get_object(Bucket=bucket, Key=f"{prefix.rstrip('/')}/{name}")["Body"].read()
+
 
 class DirBundleStore:
     """``<root>/<version>/<name>``: a local copy of the bucket, or an unpacked MLflow ``serving/`` folder per version."""
@@ -42,12 +49,14 @@ class DirBundleStore:
 
 
 def load_bins(
-    store: BundleStore, version: str, expected_sha: str | None,
+    store: BundleStore, version: str, expected_sha: str | None, *, bundle_uri: str | None = None,
 ) -> tuple[Mapping[str, Any], Mapping[str, Any] | None]:
     if not expected_sha:
         raise BundleError(f"routing has no manifest hash for version {version}", reason="manifest_not_in_routing")
 
     def read(name: str) -> bytes:
+        if bundle_uri is not None:
+            return store.read_at(bundle_uri, name)
         return store.read(version, name)
 
     manifest = parse_manifest(read(MANIFEST), expected_sha=expected_sha)
