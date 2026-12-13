@@ -12,6 +12,7 @@ import hashlib
 import json
 import os
 import re
+import time
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 import sys
@@ -27,6 +28,7 @@ QUEUES = {
     "platform": "Platform owner: availability, latency and probes (docs/runbooks/slo.md).",
     "model": "Model owner: scoring availability, decision completeness and overrides.",
     "data": "Data owner: dead letters, feature coverage and warehouse freshness.",
+    "watchdog": "Heartbeat: the always-firing Watchdog alert proves Prometheus, Alertmanager and this receiver are alive.",
 }
 PSI_BANDS = "stable below 0.10, investigate 0.10 to 0.25, shift at or above 0.25"
 ACTIONS = {
@@ -125,6 +127,39 @@ def submit_score_drift(queue: str, payload: dict) -> None:
                           "model_version": version, "dag_run_id": run_id, "status": status}), flush=True)
 
 
+STARTED = time.time()
+WATCHDOG_ALERT = "Watchdog"
+WATCHDOG_POST_EVERY = 6 * 3600  # Alertmanager repeats the heartbeat hourly; the channel sees one message per 6 hours
+_deliveries: dict[str, int] = {}
+_state = {"watchdog_seen": STARTED, "watchdog_posted": 0.0}
+
+
+def render_metrics() -> str:
+    """Prometheus text format: Discord delivery outcomes and when the Watchdog heartbeat last arrived. Never holds a secret."""
+    lines = ["# HELP drift_receiver_discord_deliveries_total Discord posts by outcome (HTTP status or error class).",
+             "# TYPE drift_receiver_discord_deliveries_total counter"]
+    for status, count in sorted(_deliveries.items()):
+        lines.append(f'drift_receiver_discord_deliveries_total{{status="{status}"}} {count}')
+    lines += ["# HELP drift_receiver_watchdog_last_seen_timestamp_seconds Last Watchdog heartbeat received (process start until the first one).",
+              "# TYPE drift_receiver_watchdog_last_seen_timestamp_seconds gauge",
+              f"drift_receiver_watchdog_last_seen_timestamp_seconds {_state['watchdog_seen']:.0f}"]
+    return "\n".join(lines) + "\n"
+
+
+def note_watchdog(messages: list[dict]) -> list[dict]:
+    """Record every heartbeat; keep only one per WATCHDOG_POST_EVERY seconds for the channel."""
+    kept, now = [], time.time()
+    for message in messages:
+        if message["alert"] != WATCHDOG_ALERT:
+            kept.append(message)
+            continue
+        _state["watchdog_seen"] = now
+        if message["status"] == "firing" and now - _state["watchdog_posted"] >= WATCHDOG_POST_EVERY:
+            _state["watchdog_posted"] = now
+            kept.append(message)
+    return kept
+
+
 DISCORD_PREFIXES = ("https://discord.com/api/webhooks/", "https://discordapp.com/api/webhooks/")
 DISCORD_ROLE = re.compile(r"^<@&\d{1,25}>$")
 RED_ALERTS = {"CreditRiskScoreDrift"}
@@ -138,7 +173,7 @@ def _clip(text, limit: int) -> str:
 
 def severity(message: dict) -> str:
     """green once resolved; red for tier 1 or sustained score drift; amber for everything else."""
-    if message.get("status") == "resolved":
+    if message.get("status") == "resolved" or message.get("alert") == WATCHDOG_ALERT:
         return "green"
     return "red" if message.get("tier") == "1" or message.get("alert") in RED_ALERTS else "amber"
 
@@ -146,6 +181,11 @@ def severity(message: dict) -> str:
 def discord_payload(message: dict, mention: str = "") -> dict:
     """One embed per alert, inside Discord's limits. Only the role in `mention` can be pinged, and only for a red alert."""
     level = severity(message)
+    if message["alert"] == WATCHDOG_ALERT:
+        return {"allowed_mentions": {"parse": []}, "embeds": [{
+            "title": "Alert path alive", "color": COLOURS["green"],
+            "description": "Prometheus, Alertmanager and the drift receiver are working. If this message stops arriving, the alert path is down.",
+        }]}
     fields = [
         ("Model", message["model"]),
         ("Queue", message["queue"]),
@@ -171,15 +211,17 @@ def discord_payload(message: dict, mention: str = "") -> dict:
     return payload
 
 
-def deliver_discord(messages: list[dict]) -> None:
+def deliver_discord(messages: list[dict]) -> bool:
     """Post each message to the configured Discord webhook. A delivery problem is logged and never raised, so it cannot
-    block the Airflow bridge or make Alertmanager retry; the webhook URL is a secret and is never logged."""
+    block the Airflow bridge; the webhook URL is a secret and is never logged. Returns False when any post failed, so the
+    caller can answer 503 and let Alertmanager retry (the Airflow bridge is idempotent; the channel may see a repeat)."""
     url = os.getenv("DISCORD_WEBHOOK_URL", "")
     if not url:
-        return
+        return True
     if not url.startswith(DISCORD_PREFIXES):
         print(json.dumps({"event": "discord_delivery_skipped", "reason": "webhook url is not a Discord webhook"}), flush=True)
-        return
+        return True  # a retry cannot fix a wrong URL
+    delivered = True
     mention = os.getenv("DISCORD_MENTION", "")
     for message in messages:
         body = json.dumps(discord_payload(message, mention)).encode()
@@ -191,7 +233,11 @@ def deliver_discord(messages: list[dict]) -> None:
             status = error.code
         except (URLError, OSError) as error:
             status = type(error).__name__
+        _deliveries[str(status)] = _deliveries.get(str(status), 0) + 1
+        if not (isinstance(status, int) and 200 <= status < 300):
+            delivered = False
         print(json.dumps({"event": "discord_delivery", "alert": message["alert"], "queue": message["queue"], "status": status}), flush=True)
+    return delivered
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -218,13 +264,22 @@ class Handler(BaseHTTPRequestHandler):
             status = 503
         else:
             status = 200
-        # After the Airflow bridge, so a Discord problem can never block it. If the bridge failed, Alertmanager retries
-        # and the channel may see the same alert twice; a repeat is cheaper than a missed ping.
-        deliver_discord(messages)
+        # After the Airflow bridge, so a Discord problem can never block it. A failed post answers 503, so Alertmanager
+        # retries with its own backoff; the channel may then see the same alert twice, which is cheaper than a missed ping.
+        if not deliver_discord(note_watchdog(messages)) and status == 200:
+            status = 503
         self.send_response(status)
         self.end_headers()
 
     def do_GET(self) -> None:  # noqa: N802
+        if self.path == "/metrics":
+            body = render_metrics().encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; version=0.0.4")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         self.send_response(200 if self.path in {"/healthz", "/"} else 404)
         self.end_headers()
 

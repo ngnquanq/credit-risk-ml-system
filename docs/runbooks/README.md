@@ -22,5 +22,6 @@ Looking for the routine checks instead of an alert? Use the [operations checklis
 | [Warehouse publish stale](warehouse-publish-stale.md) | `CreditWarehousePublishStale` |
 | [Monitoring stale](monitoring-stale.md) | `ModelMonitoringReportStale`, `KafkaExporterDown` |
 | [Flink restore after a reboot](flink-restore.md) | Flink jobs gone after a node or JobManager restart |
+| [Alert delivery failing or silent](alert-delivery.md) | `DriftReceiverDiscordFailing`, `AlertPathSilent`, or the 6-hourly heartbeat message missing |
 
 Drills: `make chaos-drill TARGET=…` and `make restore-drill` write reports to `reports/drills/`, which the [release checklist](../release/checklist.md) links.

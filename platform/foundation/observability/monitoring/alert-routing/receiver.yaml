@@ -74,5 +74,19 @@ spec:
     - from:
         - podSelector:
             matchLabels: {app.kubernetes.io/name: alertmanager}
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: prometheus}  # scrapes /metrics
       ports:
         - {port: 8080}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: drift-receiver
+  labels:
+    release: kube-prometheus-stack
+spec:
+  selector:
+    matchLabels: {app: drift-receiver}
+  endpoints:
+    - {port: http, path: /metrics, interval: 30s}

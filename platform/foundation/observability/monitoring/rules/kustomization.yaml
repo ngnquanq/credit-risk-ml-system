@@ -7,6 +7,7 @@ resources:
   - credit-workflows.yaml
   - slo.yaml
   - model-signals.yaml
+  - alert-path.yaml
 components:
   - ../../../../../contracts/topics
 replacements:

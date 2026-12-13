@@ -143,3 +143,95 @@ def test_the_manifest_reads_the_webhook_from_an_optional_secret_and_never_holds_
     text = (ROUTING / "receiver.yaml").read_text()
     assert "secretKeyRef: {name: drift-discord, key: url, optional: true}" in text
     assert "discord.com/api/webhooks" not in text
+
+
+def _metric(text, name, label=None):
+    for line in text.splitlines():
+        if line.startswith(name) and (label is None or label in line):
+            return float(line.rsplit(" ", 1)[1])
+    return None
+
+
+def _reset(monkeypatch):
+    monkeypatch.setattr(receiver, "_deliveries", {})
+    monkeypatch.setattr(receiver, "_state", {"watchdog_seen": 0.0, "watchdog_posted": 0.0})
+
+
+def test_delivery_reports_failure_so_the_handler_can_answer_503(monkeypatch):
+    _reset(monkeypatch)
+    monkeypatch.setenv("DISCORD_WEBHOOK_URL", URL)
+    _capture(monkeypatch)
+    assert receiver.deliver_discord([_message()]) is True
+
+    def boom(request, timeout):
+        raise HTTPError(URL, 429, "rate limited", {}, BytesIO())
+
+    monkeypatch.setattr(receiver, "urlopen", boom)
+    assert receiver.deliver_discord([_message()]) is False
+    monkeypatch.delenv("DISCORD_WEBHOOK_URL")
+    assert receiver.deliver_discord([_message()]) is True
+
+
+def test_metrics_count_outcomes_and_hold_no_secret(monkeypatch):
+    _reset(monkeypatch)
+    monkeypatch.setenv("DISCORD_WEBHOOK_URL", URL)
+    _capture(monkeypatch)
+    receiver.deliver_discord([_message(), _message()])
+    monkeypatch.setattr(receiver, "urlopen", lambda r, timeout: (_ for _ in ()).throw(URLError("down")))
+    receiver.deliver_discord([_message()])
+    text = receiver.render_metrics()
+    assert _metric(text, "drift_receiver_discord_deliveries_total", 'status="204"') == 2
+    assert _metric(text, "drift_receiver_discord_deliveries_total", 'status="URLError"') == 1
+    assert "secret-token" not in text and "discord.com" not in text
+
+
+def test_the_watchdog_is_recorded_every_time_but_posted_once_per_window(monkeypatch):
+    _reset(monkeypatch)
+    beat = receiver.sme_message({"status": "firing", "labels": {"alertname": "Watchdog"}}, "watchdog")
+    monkeypatch.setattr(receiver.time, "time", lambda: 1_000_000.0)
+    assert receiver.note_watchdog([beat]) == [beat]
+    monkeypatch.setattr(receiver.time, "time", lambda: 1_000_000.0 + 3600)
+    assert receiver.note_watchdog([beat]) == []
+    assert _metric(receiver.render_metrics(), "drift_receiver_watchdog_last_seen_timestamp_seconds") == 1_000_000.0 + 3600
+    monkeypatch.setattr(receiver.time, "time", lambda: 1_000_000.0 + receiver.WATCHDOG_POST_EVERY)
+    assert receiver.note_watchdog([beat]) == [beat]
+    other = _message()
+    assert receiver.note_watchdog([other]) == [other]
+
+
+def test_the_watchdog_embed_is_green_and_never_pings():
+    beat = receiver.sme_message({"status": "firing", "labels": {"alertname": "Watchdog"}}, "watchdog")
+    payload = receiver.discord_payload(beat, ROLE)
+    assert payload["embeds"][0]["color"] == receiver.COLOURS["green"]
+    assert "content" not in payload and payload["allowed_mentions"] == {"parse": []}
+
+
+def test_the_handler_answers_503_when_discord_fails_and_serves_metrics(monkeypatch):
+    _reset(monkeypatch)
+    monkeypatch.setenv("DISCORD_WEBHOOK_URL", URL)
+    monkeypatch.delenv("DRIFT_AIRFLOW_URL", raising=False)
+    monkeypatch.setattr(receiver, "urlopen", lambda r, timeout: (_ for _ in ()).throw(URLError("down")))
+    server = HTTPServer(("127.0.0.1", 0), receiver.Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        conn = HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+        conn.request("POST", "/model-owner", json.dumps({"status": "firing", "alerts": [_alert(name="CreditRiskFeatureDrift")]}))
+        assert conn.getresponse().status == 503
+        conn.request("GET", "/metrics")
+        response = conn.getresponse()
+        body = response.read().decode()
+        assert response.status == 200 and 'status="URLError"' in body
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_the_alert_path_is_watched_and_routed():
+    import yaml
+    rules = yaml.safe_load((ROUTING.parent / "rules/alert-path.yaml").read_text())["spec"]["groups"][0]["rules"]
+    assert {r["alert"] for r in rules} == {"DriftReceiverDiscordFailing", "AlertPathSilent"}
+    config = yaml.safe_load((ROUTING / "alertmanager-config.yaml").read_text())["spec"]
+    assert config["route"]["routes"][0]["matchers"] == [{"name": "alertname", "value": "Watchdog"}]
+    assert "watchdog" in receiver.QUEUES and "watchdog" in {r["name"] for r in config["receivers"]}
+    kustomization = (ROUTING.parent / "rules/kustomization.yaml").read_text()
+    assert "alert-path.yaml" in kustomization

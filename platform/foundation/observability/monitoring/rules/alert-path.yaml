@@ -1,0 +1,32 @@
+# Watches the alert path itself: failed Discord posts and a silent Watchdog heartbeat. Metrics come from the
+# drift-receiver (../alert-routing/receiver.py). Both alerts travel the path they watch, so the hourly heartbeat message
+# in the channel (every 6 hours) is the check a person can see; see docs/runbooks/alert-delivery.md.
+# The release label is what the kube-prometheus-stack ruleSelector matches (release name: kube-prometheus-stack).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: crs-alert-path
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+    app.kubernetes.io/part-of: credit-risk-ml-system
+spec:
+  groups:
+    - name: crs-alert-path
+      rules:
+        - alert: DriftReceiverDiscordFailing
+          expr: sum(increase(drift_receiver_discord_deliveries_total{status!~"2.."}[15m])) > 0
+          for: 0m
+          labels: {severity: warning, owner: platform, tier: "2"}
+          annotations:
+            runbook_url: https://github.com/ngnquanq/credit-risk-ml-system/blob/master/docs/runbooks/alert-delivery.md
+            summary: "Discord posts from the drift receiver are failing"
+            description: "At least one Discord post failed in the last 15 minutes (rate limit, network or a revoked webhook). Alertmanager retries; follow docs/runbooks/alert-delivery.md."
+        - alert: AlertPathSilent
+          expr: (time() - drift_receiver_watchdog_last_seen_timestamp_seconds > 7200) or absent(drift_receiver_watchdog_last_seen_timestamp_seconds)
+          for: 10m
+          labels: {severity: warning, owner: platform, tier: "2"}
+          annotations:
+            runbook_url: https://github.com/ngnquanq/credit-risk-ml-system/blob/master/docs/runbooks/alert-delivery.md
+            summary: "No Watchdog heartbeat reached the drift receiver for two hours"
+            description: "Prometheus, Alertmanager or the receiver stopped delivering the always-firing Watchdog alert. Other alerts may be lost; follow docs/runbooks/alert-delivery.md."
