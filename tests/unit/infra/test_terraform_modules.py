@@ -1,11 +1,10 @@
 """Shared Terraform modules: secret-store prefix, iam secret path list, optional dedicated KMS keys (read from the HCL text)."""
 
 import re
-import shutil
 import subprocess
 from pathlib import Path
 
-import pytest
+from tools import requires_tool
 
 ROOT = Path(__file__).resolve().parents[3]
 TF = ROOT / "infra/terraform"
@@ -65,7 +64,7 @@ def test_target_a_creates_no_dedicated_keys_and_target_b_uses_them():
         assert f'kms_key_arn                 = module.kms.key_arns["{key}"]' in _module(B, module) or f'kms_key_arn                = module.kms.key_arns["{key}"]' in _module(B, module)
 
 
-@pytest.mark.skipif(shutil.which("terraform") is None, reason="terraform not installed")
+@requires_tool("terraform")
 def test_terraform_fmt_is_clean():
     result = subprocess.run(["terraform", "fmt", "-check", "-recursive", str(TF)], capture_output=True, text=True)
     assert result.returncode == 0, result.stdout

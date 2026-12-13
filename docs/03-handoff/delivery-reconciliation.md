@@ -29,18 +29,18 @@ Sources for entry points and prerequisites are the [lab runbook](test-env-runboo
 
 ## Outcome traceability
 
-Each row links an outcome to its epic, the automated checks that exist in the repository and the evidence that must still be collected from a real run. A test path is not acceptance evidence for a deployment; the last column is. The owner is the role that signs the row in the [release checklist](../release/checklist.md).
+Store run artifacts under `~/crs-release-evidence/<candidate>/` on the lab or link the equivalent target-specific artifacts from the signed [release checklist](../release/checklist.md). The owner signs the outcome against that candidate's evidence.
 
-| Outcome | Epic | Automated checks | Manual or run evidence still needed | Owner |
-|---|---|---|---|---|
-| O1 Fast answer | E1, E3, E4, E12 | `tests/unit/scoring`, `tests/unit/decisions/test_submit_to_decision_metric.py` | Portal-visible release acceptance (see the O1 portal-visible release acceptance section) | Platform |
-| O2 Clear decision | E5 | `tests/unit/decisions`, `tests/integration/api` | One decision per application on the candidate, DLQ drained | Platform |
-| O3 Risk quality | E2, E6, E10 | `tests/unit/training`, `tests/unit/scoring/test_decision_policy.py`, `tests/unit/scoring/test_policy_file.py` | Signed credit policy and holdout evidence for the promoted version | Risk owner |
-| O4 Fair lending | E6 | `tests/unit/model_lifecycle/promoter` | Feature manifest inspection and approval-rate ratio review | Risk owner |
-| O5 Scale and survive | E8, E15 | `tests/unit/consumers`, `tests/unit/flink`, `tests/unit/infra` | Chaos and restore drills on the candidate target | Platform |
-| O6 Safe change | E7, E16 | `tests/unit/model_lifecycle`, `tests/unit/infra` | Release checklist filled with digests and rollback rehearsal | Release manager |
-| O7 Data protection | E9, E11 | `tests/unit/identity`, `tests/unit/authz`, `tests/integration/identity` | KMS unwrap and masked identifier check on the candidate, security scans green | Security |
-| O8 Accountable | E13, E14 | `tests/unit/audit`, `tests/integration/audit`, `tests/unit/decisions/test_applicant_reasons.py` | Audit chain verification on the candidate | Compliance |
+| Outcome | Epic | Automated checks | Manual or run evidence still needed | Owner role | Candidate evidence location |
+|---|---|---|---|---|---|
+| O1 Fast answer | E1, E3, E4, E12 | `tests/unit/decisions/test_submit_to_decision_metric.py` | [Portal-visible release acceptance](#o1-portal-visible-release-acceptance) for both journeys under load | Platform | Candidate evidence directory, browser timings and cohort counts |
+| O2 Clear decision | E5 | `tests/unit/decisions/test_recorder.py`, `tests/integration/api/test_access_control.py` | Reconcile submitted IDs to visible decisions and stored metadata, including replay and manual review | Platform | Candidate evidence directory, smoke result and decision reconciliation |
+| O3 Risk quality | E2, E6, E10 | `tests/unit/training/test_validation.py`, `tests/unit/scoring/test_decision_policy.py`, `tests/unit/scoring/test_policy_file.py` | Compare both models on the same holdout, verify golden-record parity and approve the cutoff rationale | Risk owner | Candidate release checklist, links to the two MLflow evaluations, parity results and signed credit policy |
+| O4 Fair lending | E6 | `tests/unit/training/test_fairness_and_card.py` | Inspect the serving feature manifest and review the approval-rate ratio with group counts | Risk owner | Candidate model's MLflow run, model card and fairness results linked from the release checklist |
+| O5 Scale and survive | E8, E15 | `tests/unit/infra/test_broker_fault_evidence.py`, `tests/unit/infra/test_ops_db_restore_replay_hook.py` | Run the load, scoring, broker and database drills on the candidate target and verify RPO and RTO | Platform | Candidate evidence directory, load results, fault reconciliation and restore report |
+| O6 Safe change | E7, E16 | `tests/unit/training/test_lineage.py`, `tests/unit/model_lifecycle/promoter/test_promoter.py` | Reproduce the training data digest and record promotion, rollback and UAT | Release manager | Signed candidate release checklist with lineage and bundle digests, rollback logs and UAT sign-off |
+| O7 Data protection | E9, E11 | `tests/unit/identity`, `tests/unit/authz`, `tests/integration/identity` | KMS unwrap and masked identifier check on the candidate, security scans green | Security | — |
+| O8 Accountable | E13, E14 | `tests/unit/audit`, `tests/integration/audit`, `tests/unit/decisions/test_applicant_reasons.py` | Audit chain verification on the candidate | Compliance | — |
 
 ## ADR implementation and verification
 

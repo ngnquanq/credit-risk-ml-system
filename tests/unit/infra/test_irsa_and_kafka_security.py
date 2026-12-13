@@ -5,13 +5,13 @@ The lab (test, AWS Emulator) keeps static keys and plaintext Kafka on purpose; t
 
 import importlib.util
 import re
-import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 import yaml
+from tools import requires_tool
 
 ROOT = Path(__file__).resolve().parents[3]
 TF = ROOT / "infra/terraform/targets/eks-oss"
@@ -19,7 +19,7 @@ sys.path.insert(0, str(TF))
 
 import render_outputs  # noqa: E402
 
-pytestmark = pytest.mark.skipif(shutil.which("kubectl") is None, reason="kubectl not installed")
+pytestmark = requires_tool("kubectl")
 
 ACCOUNT = "123456789012"
 # role key -> namespace/serviceaccount: the first-party roles of infra/terraform/modules/iam
@@ -123,9 +123,8 @@ def test_iam_trust_is_bound_to_one_service_account_and_audience():
     assert "kms:Decrypt" in text and '"*"' not in re.sub(r"#.*", "", text).replace('"Null"', "")
 
 
+@requires_tool("terraform")
 def test_terraform_targets_validate():
-    if shutil.which("terraform") is None:
-        pytest.skip("terraform not installed")
     for target in ("eks-oss", "aws-managed"):
         path = ROOT / "infra/terraform/targets" / target
         if not (path / ".terraform").exists():

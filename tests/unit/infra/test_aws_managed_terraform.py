@@ -5,7 +5,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-import pytest
+from tools import requires_tool
 
 ROOT = Path(__file__).resolve().parents[3]
 MODULES = ROOT / "infra/terraform/modules"
@@ -149,7 +149,7 @@ def test_expected_ca_pem_is_amazon_root_ca_1():
         assert out.strip().endswith("8E:CD:E6:88:4F:3D:87:B1:12:5B:A3:1A:C3:FC:B1:3D:70:16:DE:7F:57:CC:90:4F:E1:CB:97:C6:AE:98:19:6E")
 
 
-@pytest.mark.skipif(shutil.which("terraform") is None, reason="terraform not installed")
+@requires_tool("terraform")
 def test_terraform_fmt_is_clean():
     result = subprocess.run(
         ["terraform", "fmt", "-check", "-recursive", str(MODULES / "rds"), str(MODULES / "msk"), str(MODULES / "elasticache"), str(TARGET)],

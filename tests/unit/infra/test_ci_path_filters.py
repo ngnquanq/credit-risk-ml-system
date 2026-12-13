@@ -74,10 +74,19 @@ def test_a_missing_tool_fails_instead_of_skipping_when_required(tmp_path):
     import sys
 
     env = {**os.environ, "PATH": str(tmp_path), "CRS_REQUIRE_TOOLS": "1"}
-    run = subprocess.run([sys.executable, "-m", "pytest", "tests/unit/infra/test_keda.py", "-q", "-p", "no:warnings", "-o", "addopts="],
-                         cwd=ROOT, env=env, capture_output=True, text=True)
-    assert run.returncode != 0 and "required tool missing" in run.stdout
+    command = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "no:warnings", "-o", "addopts="]
+    keda = "tests/unit/infra/test_keda.py"
+    run = subprocess.run([*command, keda], cwd=ROOT, env=env, capture_output=True, text=True)
+    assert run.returncode == 1 and "required tool missing" in run.stdout and "CRS_TOOL_MISSING kubectl" in run.stdout
+
+    (tmp_path / "conftest.py").write_bytes(Path(__file__).with_name("conftest.py").read_bytes())
+    (tmp_path / "test_optional.py").write_text(
+        'import pytest\n\ndef test_optional():\n    pytest.skip("optional fixture not installed")\n',
+        encoding="utf-8",
+    )
+    run = subprocess.run([*command, "test_optional.py"], cwd=tmp_path, env=env, capture_output=True, text=True)
+    assert run.returncode == 0 and "1 skipped" in run.stdout
+
     env["CRS_REQUIRE_TOOLS"] = "0"
-    run = subprocess.run([sys.executable, "-m", "pytest", "tests/unit/infra/test_keda.py", "-q", "-p", "no:warnings", "-o", "addopts="],
-                         cwd=ROOT, env=env, capture_output=True, text=True)
-    assert run.returncode == 0
+    run = subprocess.run([*command, keda], cwd=ROOT, env=env, capture_output=True, text=True)
+    assert run.returncode == 0 and "skipped" in run.stdout

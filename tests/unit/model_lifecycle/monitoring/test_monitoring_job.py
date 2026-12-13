@@ -282,6 +282,7 @@ def test_csi_lists_inputs_the_reader_cannot_supply():
 def test_jsonl_source_skips_bad_lines():
     src = events.JsonlEventSource(io.StringIO('{"a": 1}\n\nnot json\n[1]\n{"b": 2}\n'))
     assert list(src.read()) == [{"a": 1}, {"b": 2}] and src.skipped == 2
+    assert src.line_count == 5
 
 
 def test_event_without_valid_probability_has_no_score_and_score_falls_back():
@@ -420,6 +421,136 @@ def test_durable_report_without_a_bounded_window_fails_before_any_work(tmp_path)
     args = _parse("--report-s3-bucket", "reports", "--routing-file", str(tmp_path / "missing.json"))
     with pytest.raises(ValueError, match="bounded window"):
         job.run(args, raw_events=iter([]))
+
+
+@pytest.fixture
+def window_run(tmp_path, monkeypatch):
+    routing = tmp_path / "routing.json"
+    routing.write_text('{"champion": "7"}')
+    source = tmp_path / "events.jsonl"
+    source.write_text(json.dumps(make_events([0.1])[0]) + "\n\ninvalid\n")
+    monkeypatch.setattr(bundles, "load_bins", lambda *args: (SCORE_SPEC, FEATURE_SPEC))
+    args = _parse(
+        "--events-file", str(source), "--routing-file", str(routing), "--bundle-dir", str(tmp_path),
+        "--report-out", str(tmp_path / "r.json"), "--prom-file", str(tmp_path / "m.prom"),
+        "--window-start", "2026-01-01T00:00:00Z", "--window-end", "2026-01-02T00:00:00Z",
+    )
+    return args, source
+
+
+@pytest.fixture
+def durable_run(window_run, monkeypatch):
+    import boto3
+    from botocore.exceptions import ClientError
+
+    class FakeS3:
+        def __init__(self):
+            self.objects = {}
+            self.puts = 0
+            self.hide_existing_once = False
+
+        def put_object(self, *, Bucket, Key, Body, ContentType, IfNoneMatch):
+            assert ContentType == "application/json" and IfNoneMatch == "*"
+            self.puts += 1
+            if (Bucket, Key) in self.objects:
+                raise ClientError({"Error": {"Code": "PreconditionFailed"}}, "PutObject")
+            self.objects[Bucket, Key] = Body
+
+        def get_object(self, *, Bucket, Key):
+            if self.hide_existing_once or (Bucket, Key) not in self.objects:
+                self.hide_existing_once = False
+                raise ClientError({"Error": {"Code": "NoSuchKey"}}, "GetObject")
+            return {"Body": io.BytesIO(self.objects[Bucket, Key])}
+
+    s3 = FakeS3()
+    monkeypatch.setattr(boto3.session.Session, "client", lambda *args, **kwargs: s3)
+    args, source = window_run
+    args.report_s3_bucket = "reports"
+    return args, source, s3
+
+
+@pytest.mark.parametrize("concurrent_write", [False, True])
+def test_same_window_rerun_uses_the_immutable_report(durable_run, concurrent_write):
+    from pathlib import Path
+
+    args, source, s3 = durable_run
+    first = job.run(args)
+    stored = json.loads(next(iter(s3.objects.values())))
+    assert stored["source"] == {"type": "jsonl", "path": str(source), "line_count": 3}
+    assert stored["window"] == {"from": "2026-01-01T00:00:00+00:00", "to": "2026-01-02T00:00:00+00:00"}
+    assert stored["model_version"] == "7"
+    if concurrent_write:
+        s3.hide_existing_once = True
+        source.write_text("")
+    else:
+        source.unlink()
+    assert job.run(args) == first
+    assert json.loads(Path(args.report_out).read_text()) == stored
+    assert s3.puts == (2 if concurrent_write else 1)
+
+
+def test_clickhouse_retry_resumes_after_durable_write(durable_run):
+    args, source, s3 = durable_run
+    attempts = []
+
+    class FakeClickHouseWriter:
+        def insert(self, table, rows):
+            assert len(s3.objects) == 1
+            attempts.append((table, rows))
+            if len(attempts) == 1:
+                raise OSError("writer unavailable")
+            return len(rows)
+
+    writer = FakeClickHouseWriter()
+    assert job.run(args, writer=writer)["sink_failures"] == ["clickhouse"]
+    source.unlink()
+    assert job.run(args, writer=writer)["sink_failures"] == []
+    assert s3.puts == 1
+    assert attempts[0] == attempts[1]
+    assert attempts[1][0] == "model_monitoring_summary_daily"
+    assert attempts[1][1][0]["events"] == 1
+
+
+def test_kafka_window_report_includes_partition_offsets(window_run, monkeypatch):
+    import sys
+    from types import SimpleNamespace
+
+    class FakeConsumer:
+        def __init__(self, config):
+            pass
+
+        def list_topics(self, topic, timeout):
+            return SimpleNamespace(topics={topic: SimpleNamespace(partitions={0: None, 1: None})})
+
+        def offsets_for_times(self, partitions, timeout):
+            return [partition._replace(offset=offset) for partition, offset in zip(partitions, (5, -1))]
+
+        def get_watermark_offsets(self, partition, timeout):
+            return (0, 6 if partition.partition == 0 else 10)
+
+        def assign(self, partitions):
+            assert [partition.offset for partition in partitions] == [5]
+
+        def poll(self, timeout):
+            return SimpleNamespace(
+                error=lambda: None, partition=lambda: 0, offset=lambda: 5,
+                timestamp=lambda: (0, 1767225600000), value=lambda: json.dumps(make_events([0.1])[0]),
+            )
+
+        def close(self):
+            pass
+
+    from collections import namedtuple
+
+    partition = namedtuple("Partition", "topic partition offset", defaults=[None])
+    monkeypatch.setitem(sys.modules, "confluent_kafka", SimpleNamespace(Consumer=FakeConsumer, TopicPartition=partition))
+    monkeypatch.setenv("KAFKA_BOOTSTRAP_SERVERS", "broker")
+    args, _ = window_run
+    args.events_file, args.kafka_topic = None, "scoring"
+    assert job.run(args)["source"] == {
+        "type": "kafka", "topic": "scoring",
+        "offsets": {"0": {"start": 5, "end": 6}, "1": {"start": None, "end": 10}},
+    }
 
 
 def test_kafka_read_that_times_out_before_the_end_offsets_is_an_error(monkeypatch):

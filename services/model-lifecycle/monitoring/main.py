@@ -11,6 +11,7 @@ Exit code 0 on success whatever the stability status (a shift is a finding, not 
 from __future__ import annotations
 
 import argparse
+from contextlib import ExitStack, closing
 from http.client import HTTPConnection, HTTPSConnection
 import json
 import os
@@ -94,16 +95,10 @@ def _push(url: str, text: str) -> None:
         connection.close()
 
 
-def _persist_report(report: dict, *, bucket: str, prefix: str) -> str:
-    """Store a window report under a version-hashed, immutable object key."""
-    window = report.get("window")
-    if not isinstance(window, dict) or not window.get("to"):
-        raise ValueError("a durable monitoring report requires a bounded event window")
-    end = datetime.fromisoformat(str(window["to"]).replace("Z", "+00:00"))
-    if end.tzinfo is None:
-        raise ValueError("monitoring window end must include a timezone")
-    end = end.astimezone(timezone.utc)
-    version_hash = hashlib.sha256(report["model_version"].encode("utf-8")).hexdigest()[:24]
+def _report_object(prefix, window, version):
+    """Use the existing version-hashed key so retries can also read earlier reports."""
+    end = window[1].astimezone(timezone.utc)
+    version_hash = hashlib.sha256(version.encode("utf-8")).hexdigest()[:24]
     key = f"{prefix.strip('/')}/{version_hash}/{end:%Y%m%dT%H%M%SZ}.json".lstrip("/")
     import boto3
 
@@ -113,14 +108,43 @@ def _persist_report(report: dict, *, bucket: str, prefix: str) -> str:
         region_name=os.getenv("AWS_DEFAULT_REGION", "us-east-1"),
     )
     client = session.client("s3", endpoint_url=os.getenv("MODEL_MONITORING_REPORT_S3_ENDPOINT") or os.getenv("SERVING_MINIO_URL"))
-    client.put_object(
-        Bucket=bucket,
-        Key=key,
-        Body=(json.dumps(report, indent=2, sort_keys=True) + "\n").encode("utf-8"),
-        ContentType="application/json",
-        IfNoneMatch="*",
-    )
-    return f"s3://{bucket}/{key}"
+    return client, key
+
+
+def _read_report(client, bucket, key, window, version, *, lookup=False):
+    from botocore.exceptions import ClientError
+
+    try:
+        body = client.get_object(Bucket=bucket, Key=key)["Body"]
+    except ClientError as exc:
+        # S3 can report a missing key as AccessDenied when the caller cannot list the bucket.
+        if lookup and exc.response["Error"]["Code"] in {"NoSuchKey", "404", "AccessDenied", "403"}:
+            return None
+        raise
+    with closing(body):
+        report = json.load(body)
+    bounds = tuple(datetime.fromisoformat(report["window"][key]) for key in ("from", "to"))
+    if bounds != window or report["model_version"] != version:
+        raise ValueError("durable monitoring report belongs to a different window or model version")
+    return report
+
+
+def _persist_report(client, bucket, key, report, window, version):
+    from botocore.exceptions import ClientError
+
+    try:
+        client.put_object(
+            Bucket=bucket,
+            Key=key,
+            Body=(json.dumps(report, indent=2, sort_keys=True) + "\n").encode("utf-8"),
+            ContentType="application/json",
+            IfNoneMatch="*",
+        )
+    except ClientError as exc:
+        if exc.response["Error"]["Code"] not in {"PreconditionFailed", "412"}:
+            raise
+        return _read_report(client, bucket, key, window, version)
+    return report
 
 
 def _explicit_window(args: argparse.Namespace):
@@ -138,57 +162,72 @@ def _explicit_window(args: argparse.Namespace):
 def run(args: argparse.Namespace, store=None, reader=None, raw_events=None, writer=None) -> dict:
     """The job. ``store``, ``reader`` and ``raw_events`` can be injected (tests); otherwise built from ``args``."""
     window = _explicit_window(args)
-    if raw_events is None:
-        if args.events_file:
-            raw_events = ev.JsonlEventSource(sys.stdin if args.events_file == "-" else open(args.events_file, encoding="utf-8")).read()
-        else:
-            if not args.kafka_topic:
-                raise ValueError("Give --events-file or --kafka-topic (or set SCORING_TOPIC)")
-            window = window or ev.window(args.window_hours)
-            raw_events = ev.KafkaEventSource(os.environ["KAFKA_BOOTSTRAP_SERVERS"], args.kafka_topic, *window).read()
+    if raw_events is None and not args.events_file:
+        if not args.kafka_topic:
+            raise ValueError("Give --events-file or --kafka-topic (or set SCORING_TOPIC)")
+        window = window or ev.window(args.window_hours)
     if args.report_s3_bucket and window is None:
         raise ValueError("A durable report needs a bounded window: use --kafka-topic or give --window-start and --window-end")
-    parsed, duplicates = ev.dedupe(ev.parse_event(r) for r in raw_events)
-
     routing = json.loads(Path(args.routing_file).read_text(encoding="utf-8"))
     version = args.model_version or str(routing["champion"])
-    if store is None:
-        store = bundles.DirBundleStore(args.bundle_dir) if args.bundle_dir else bundles.S3BundleStore(os.environ["SERVING_MINIO_URL"], args.bundle_bucket)
-    score_spec, feature_spec = bundles.load_bins(store, version, routing.get("manifests", {}).get(version))
-    if reader is None and args.clickhouse:
-        reader = _clickhouse_reader()
+    publish_clickhouse = writer is not None or getattr(args, "publish_clickhouse", False)
+    report = durable_report = None
+    bucket = args.report_s3_bucket
+    if bucket:
+        client, key = _report_object(args.report_s3_prefix, window, version)
+        durable_report = f"s3://{bucket}/{key}"
+        report = _read_report(client, bucket, key, window, version, lookup=True)
+    if report is None or publish_clickhouse:
+        if store is None:
+            store = bundles.DirBundleStore(args.bundle_dir) if args.bundle_dir else bundles.S3BundleStore(os.environ["SERVING_MINIO_URL"], args.bundle_bucket)
+        score_spec, feature_spec = bundles.load_bins(store, version, routing.get("manifests", {}).get(version))
+    if report is None:
+        source = None
+        with ExitStack() as stack:
+            if raw_events is None:
+                if args.events_file:
+                    stream = sys.stdin if args.events_file == "-" else stack.enter_context(open(args.events_file, encoding="utf-8"))
+                    source = ev.JsonlEventSource(stream)
+                else:
+                    source = ev.KafkaEventSource(os.environ["KAFKA_BOOTSTRAP_SERVERS"], args.kafka_topic, *window)
+                raw_events = source.read()
+            parsed, duplicates = ev.dedupe(ev.parse_event(r) for r in raw_events)
 
-    override_reader = None
-    if os.getenv("MONITORING_DATABASE_URL"):
-        import psycopg
+        if reader is None and args.clickhouse:
+            reader = _clickhouse_reader()
+        override_reader = None
+        if os.getenv("MONITORING_DATABASE_URL"):
+            import psycopg
 
-        connection = psycopg.connect(
-            os.environ["MONITORING_DATABASE_URL"],
-            options="-c default_transaction_read_only=on",
-        )
-        override_reader = inputs.PostgresOverrideReader(connection)
-    override_window = window or ev.window(args.window_hours)
-    override_rows = override_reader.read(*override_window) if override_reader is not None else None
-
-    try:
-        report = rep.build_report(
-            parsed, model_version=version, score_spec=score_spec, feature_spec=feature_spec, reader=reader,
-            window=window, duplicates_dropped=duplicates, min_events=args.min_events,
-            override_rows=override_rows,
-        )
-    finally:
-        if override_reader is not None:
-            override_reader.close()
+            connection = psycopg.connect(
+                os.environ["MONITORING_DATABASE_URL"],
+                options="-c default_transaction_read_only=on",
+            )
+            override_reader = inputs.PostgresOverrideReader(connection)
+        override_window = window or ev.window(args.window_hours)
+        try:
+            override_rows = override_reader.read(*override_window) if override_reader is not None else None
+            report = rep.build_report(
+                parsed, model_version=version, score_spec=score_spec, feature_spec=feature_spec, reader=reader,
+                window=window, duplicates_dropped=duplicates, min_events=args.min_events,
+                override_rows=override_rows,
+            )
+        finally:
+            if override_reader is not None:
+                override_reader.close()
+        if isinstance(source, ev.JsonlEventSource):
+            report["source"] = {"type": "jsonl", "path": args.events_file, "line_count": source.line_count}
+        elif isinstance(source, ev.KafkaEventSource):
+            report["source"] = {"type": "kafka", "topic": args.kafka_topic, "offsets": source.offsets}
+        if bucket:
+            report = _persist_report(client, bucket, key, report, window, version)
     text = prometheus.render(report)
     for target, content in ((args.report_out, json.dumps(report, indent=2, sort_keys=True) + "\n"), (args.prom_file, text)):
         Path(target).parent.mkdir(parents=True, exist_ok=True)
         Path(target).write_text(content, encoding="utf-8")
     sink_failures: list[str] = []
-    durable_report = None
-    if args.report_s3_bucket:
-        durable_report = _persist_report(report, bucket=args.report_s3_bucket, prefix=args.report_s3_prefix)
     published = None
-    if writer is not None or getattr(args, "publish_clickhouse", False):
+    if publish_clickhouse:
         # Publishing is additive: a ClickHouse failure is logged and the JSON and Prometheus outputs stand.
         try:
             published = publish.publish(report, score_spec, writer or _clickhouse_writer())

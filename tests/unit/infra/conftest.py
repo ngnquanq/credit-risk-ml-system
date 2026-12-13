@@ -32,6 +32,6 @@ def pytest_runtest_makereport(item, call):
     if os.environ.get("CRS_REQUIRE_TOOLS") != "1" or not report.skipped:
         return
     reason = report.longrepr[2] if isinstance(report.longrepr, tuple) else str(report.longrepr)
-    if "not installed" in reason:
+    if reason.removeprefix("Skipped: ").startswith("CRS_TOOL_MISSING "):
         report.outcome = "failed"
         report.longrepr = f"required tool missing (CRS_REQUIRE_TOOLS=1): {reason}"

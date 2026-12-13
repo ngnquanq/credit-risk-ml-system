@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from tools import requires_tool
 
 ROOT = Path(__file__).resolve().parents[3]
 TARGET = ROOT / "platform/targets/eks-oss"
@@ -16,7 +17,7 @@ sys.path.insert(0, str(TF))
 
 import render_outputs  # noqa: E402
 
-pytestmark = pytest.mark.skipif(shutil.which("kubectl") is None, reason="kubectl not installed")
+pytestmark = requires_tool("kubectl")
 
 SAMPLE = {
     "region": {"value": "us-east-1"},

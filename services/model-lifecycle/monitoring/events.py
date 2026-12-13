@@ -119,6 +119,7 @@ class JsonlEventSource:
     def __init__(self, stream: TextIO):
         self._stream = stream
         self.skipped = 0
+        self.line_count = 0
 
     @classmethod
     def from_path(cls, path: str) -> "JsonlEventSource":
@@ -126,6 +127,7 @@ class JsonlEventSource:
 
     def read(self) -> Iterator[Mapping[str, Any]]:
         for line in self._stream:
+            self.line_count += 1
             line = line.strip()
             if not line:
                 continue
@@ -151,6 +153,7 @@ class KafkaEventSource:
         self._bootstrap, self._topic = bootstrap_servers, topic
         self._since, self._until = since, until
         self._timeout = timeout_s
+        self.offsets: dict[str, dict[str, int | None]] = {}
 
     def read(self) -> Iterator[Mapping[str, Any]]:
         from confluent_kafka import Consumer, TopicPartition
@@ -172,6 +175,11 @@ class KafkaEventSource:
             until_ms = int(self._until.timestamp() * 1000)
             starts = consumer.offsets_for_times([TopicPartition(self._topic, p, since_ms) for p in partitions], timeout=self._timeout)
             ends = {p: consumer.get_watermark_offsets(TopicPartition(self._topic, p), timeout=self._timeout)[1] for p in partitions}
+            # The end offsets are exclusive. A null start means there was no offset for the start timestamp.
+            self.offsets = {
+                str(tp.partition): {"start": tp.offset if tp.offset >= 0 else None, "end": ends[tp.partition]}
+                for tp in starts
+            }
             active = {tp.partition: tp.offset for tp in starts if tp.offset >= 0 and tp.offset < ends[tp.partition]}
             if not active:
                 return
@@ -185,9 +193,12 @@ class KafkaEventSource:
                 if message.error():
                     continue
                 partition = message.partition()
-                if message.offset() + 1 >= ends[partition]:
+                if partition not in active:
+                    continue
+                offset = message.offset()
+                if offset + 1 >= ends[partition]:
                     active.pop(partition, None)
-                if message.timestamp()[1] >= until_ms:
+                if offset >= ends[partition] or message.timestamp()[1] >= until_ms:
                     continue
                 try:
                     value = json.loads(message.value())

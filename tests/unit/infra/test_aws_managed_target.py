@@ -1,13 +1,13 @@
 """Target aws-managed (P3): renderer, kustomize overlays (MSK, RDS, ElastiCache settings on top of target eks-oss) and secrets loader."""
 
 import importlib.util
-import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 import yaml
+from tools import requires_tool
 
 ROOT = Path(__file__).resolve().parents[3]
 TF = ROOT / "infra/terraform/targets/aws-managed"
@@ -24,7 +24,7 @@ def _load(name: str, path: Path):
 render_outputs = _load("aws_managed_render_outputs", TF / "render_outputs.py")
 put_secrets = _load("aws_managed_put_secrets", TF / "put_secrets.py")
 
-kubectl = pytest.mark.skipif(shutil.which("kubectl") is None, reason="kubectl not installed")
+kubectl = requires_tool("kubectl")
 
 BOOTSTRAP = "b-1.crs.abc123.c2.kafka.us-east-1.amazonaws.com:9096,b-2.crs.abc123.c2.kafka.us-east-1.amazonaws.com:9096"
 RDS = "crs-aws-managed-ops.abc123.us-east-1.rds.amazonaws.com"
