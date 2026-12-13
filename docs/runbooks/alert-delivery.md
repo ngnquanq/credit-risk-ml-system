@@ -2,12 +2,12 @@
 
 **Notice.** `DriftReceiverDiscordFailing` (a post to the Discord alert channel failed in the last 15 minutes) or `AlertPathSilent` (no Watchdog heartbeat reached the drift receiver for two hours). Also: the "Alert path alive" message, posted every 6 hours, stopped appearing in the channel.
 
-**What already happens.** When a post fails the receiver answers 503 and Alertmanager retries with its own backoff, so a short outage loses nothing; the channel can see the same alert twice. The Airflow retraining bridge is idempotent and is not blocked by Discord. The heartbeat is the always-firing `Watchdog` alert: Alertmanager repeats it hourly, the receiver posts one message to the channel every 6 hours and exports `drift_receiver_watchdog_last_seen_timestamp_seconds`.
+**What already happens.** When a post fails the receiver answers 503 and Alertmanager retries with its own backoff, so a short outage loses nothing; the channel can see the same alert twice. The Airflow retraining bridge is idempotent and is not blocked by Discord. The heartbeat is the always-firing `AlertPathHeartbeat` alert (our own, not the stack's `Watchdog`, which carries no namespace label and so is not routed on the lab): Alertmanager repeats it hourly, the receiver posts one message to the channel every 6 hours and exports `drift_receiver_watchdog_last_seen_timestamp_seconds`.
 
 **Do.**
 1. `kubectl -n monitoring logs deploy/drift-receiver --since=30m | grep discord_delivery`: read the `status` of each post. `429` is a rate limit, `URLError` or `TimeoutError` is the network, `401` or `404` is a revoked or deleted webhook.
 2. Revoked or deleted webhook: create a new one in the channel settings (Integrations, Webhooks), then `export DISCORD_WEBHOOK_URL=...` and `make k8s-discord-webhook`.
-3. No `discord_delivery` lines and no `alert_routed` lines: the problem is upstream. Check `kubectl -n monitoring get pods` for Alertmanager and the receiver, and the Alertmanager logs for notify errors. The `Watchdog` alert should be firing in Prometheus.
+3. No `discord_delivery` lines and no `alert_routed` lines: the problem is upstream. Check `kubectl -n monitoring get pods` for Alertmanager and the receiver, and the Alertmanager logs for notify errors. `AlertPathHeartbeat` should be firing in Prometheus.
 4. Receiver pod not ready or restarting: `kubectl -n monitoring describe pod -l app=drift-receiver`. Its restart resets the heartbeat clock to the pod start time.
 
 **Confirm.** The channel shows an "Alert path alive" message and `drift_receiver_discord_deliveries_total{status="204"}` increases.

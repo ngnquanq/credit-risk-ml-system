@@ -111,7 +111,7 @@ An asynchronous system fails quietly: no HTTP 500, only applications that never 
 | The daily monitoring report is fresh | CronJob `model-monitoring`; [`monitoring-stale.md`](monitoring-stale.md) | Today's report is in the `credit-risk-snapshots` bucket |
 | Reporting publish ran and the dashboards updated | CronJob `reporting-publish` writes the ClickHouse monitoring tables | The four read-only dashboards show new data |
 | A drift alert reaches its receiver and the channel | Alertmanager to drift-receiver, then Discord if `make k8s-discord-webhook` was run; fire a test alert | The receiver logged it, the Discord channel shows it (red alerts ping the role) and, if enabled, an `evaluate_credit_retraining` run exists |
-| The alert path itself is alive | An "Alert path alive" message arrives in the channel every 6 hours; `DriftReceiverDiscordFailing` and `AlertPathSilent` are quiet; see [alert delivery](alert-delivery.md) | The latest heartbeat is under 7 hours old and Discord deliveries are 2xx |
+| The alert path itself is alive | An "Alert path alive" message arrives in the channel every 6 hours; `DriftReceiverDiscordFailing` and `AlertPathSilent` are quiet and `AlertPathHeartbeat` is firing; see [alert delivery](alert-delivery.md) | The latest heartbeat is under 7 hours old and Discord deliveries are 2xx |
 | Champion, routing and Triton agree | `scoring-routing` ConfigMap against the model loaded in Triton | The same version in both places |
 
 ### B5. Fail and recover

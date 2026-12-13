@@ -1,4 +1,4 @@
-# Watches the alert path itself: failed Discord posts and a silent Watchdog heartbeat. Metrics come from the
+# Watches the alert path itself: failed Discord posts and a silent heartbeat. Metrics come from the
 # drift-receiver (../alert-routing/receiver.py). Both alerts travel the path they watch, so the hourly heartbeat message
 # in the channel (every 6 hours) is the check a person can see; see docs/runbooks/alert-delivery.md.
 # The release label is what the kube-prometheus-stack ruleSelector matches (release name: kube-prometheus-stack).
@@ -14,10 +14,20 @@ spec:
   groups:
     - name: crs-alert-path
       rules:
+        # Always firing. Our own heartbeat, not the stack's Watchdog: it carries namespace="monitoring", which the operator
+        # requires before a route in this namespace sees an alert when the matcher strategy is the default.
+        - alert: AlertPathHeartbeat
+          expr: vector(1)
+          for: 0m
+          labels: {severity: none, owner: platform, tier: "3", namespace: monitoring}
+          annotations:
+            runbook_url: https://github.com/ngnquanq/credit-risk-ml-system/blob/master/docs/runbooks/alert-delivery.md
+            summary: "Always firing: proves Prometheus, Alertmanager and the drift receiver are connected"
+            description: "This alert is meant to fire. If the Alert path alive message stops arriving in the channel, follow docs/runbooks/alert-delivery.md."
         - alert: DriftReceiverDiscordFailing
           expr: sum(increase(drift_receiver_discord_deliveries_total{status!~"2.."}[15m])) > 0
           for: 0m
-          labels: {severity: warning, owner: platform, tier: "2"}
+          labels: {severity: warning, owner: platform, tier: "2", namespace: monitoring}
           annotations:
             runbook_url: https://github.com/ngnquanq/credit-risk-ml-system/blob/master/docs/runbooks/alert-delivery.md
             summary: "Discord posts from the drift receiver are failing"
@@ -25,7 +35,7 @@ spec:
         - alert: AlertPathSilent
           expr: (time() - drift_receiver_watchdog_last_seen_timestamp_seconds > 7200) or absent(drift_receiver_watchdog_last_seen_timestamp_seconds)
           for: 10m
-          labels: {severity: warning, owner: platform, tier: "2"}
+          labels: {severity: warning, owner: platform, tier: "2", namespace: monitoring}
           annotations:
             runbook_url: https://github.com/ngnquanq/credit-risk-ml-system/blob/master/docs/runbooks/alert-delivery.md
             summary: "No Watchdog heartbeat reached the drift receiver for two hours"

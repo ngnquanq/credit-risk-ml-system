@@ -187,7 +187,7 @@ def test_metrics_count_outcomes_and_hold_no_secret(monkeypatch):
 
 def test_the_watchdog_is_recorded_every_time_but_posted_once_per_window(monkeypatch):
     _reset(monkeypatch)
-    beat = receiver.sme_message({"status": "firing", "labels": {"alertname": "Watchdog"}}, "watchdog")
+    beat = receiver.sme_message({"status": "firing", "labels": {"alertname": receiver.WATCHDOG_ALERT}}, "watchdog")
     monkeypatch.setattr(receiver.time, "time", lambda: 1_000_000.0)
     assert receiver.note_watchdog([beat]) == [beat]
     monkeypatch.setattr(receiver.time, "time", lambda: 1_000_000.0 + 3600)
@@ -200,7 +200,7 @@ def test_the_watchdog_is_recorded_every_time_but_posted_once_per_window(monkeypa
 
 
 def test_the_watchdog_embed_is_green_and_never_pings():
-    beat = receiver.sme_message({"status": "firing", "labels": {"alertname": "Watchdog"}}, "watchdog")
+    beat = receiver.sme_message({"status": "firing", "labels": {"alertname": receiver.WATCHDOG_ALERT}}, "watchdog")
     payload = receiver.discord_payload(beat, ROLE)
     assert payload["embeds"][0]["color"] == receiver.COLOURS["green"]
     assert "content" not in payload and payload["allowed_mentions"] == {"parse": []}
@@ -229,9 +229,9 @@ def test_the_handler_answers_503_when_discord_fails_and_serves_metrics(monkeypat
 def test_the_alert_path_is_watched_and_routed():
     import yaml
     rules = yaml.safe_load((ROUTING.parent / "rules/alert-path.yaml").read_text())["spec"]["groups"][0]["rules"]
-    assert {r["alert"] for r in rules} == {"DriftReceiverDiscordFailing", "AlertPathSilent"}
+    assert {r["alert"] for r in rules} == {"DriftReceiverDiscordFailing", "AlertPathSilent", "AlertPathHeartbeat"}
     config = yaml.safe_load((ROUTING / "alertmanager-config.yaml").read_text())["spec"]
-    assert config["route"]["routes"][0]["matchers"] == [{"name": "alertname", "value": "Watchdog"}]
+    assert config["route"]["routes"][0]["matchers"] == [{"name": "alertname", "value": receiver.WATCHDOG_ALERT}]
     assert "watchdog" in receiver.QUEUES and "watchdog" in {r["name"] for r in config["receivers"]}
     kustomization = (ROUTING.parent / "rules/kustomization.yaml").read_text()
     assert "alert-path.yaml" in kustomization

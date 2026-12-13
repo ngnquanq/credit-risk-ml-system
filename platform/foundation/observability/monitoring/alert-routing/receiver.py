@@ -28,7 +28,7 @@ QUEUES = {
     "platform": "Platform owner: availability, latency and probes (docs/runbooks/slo.md).",
     "model": "Model owner: scoring availability, decision completeness and overrides.",
     "data": "Data owner: dead letters, feature coverage and warehouse freshness.",
-    "watchdog": "Heartbeat: the always-firing Watchdog alert proves Prometheus, Alertmanager and this receiver are alive.",
+    "watchdog": "Heartbeat: the always-firing AlertPathHeartbeat alert proves Prometheus, Alertmanager and this receiver are connected.",
 }
 PSI_BANDS = "stable below 0.10, investigate 0.10 to 0.25, shift at or above 0.25"
 ACTIONS = {
@@ -128,7 +128,7 @@ def submit_score_drift(queue: str, payload: dict) -> None:
 
 
 STARTED = time.time()
-WATCHDOG_ALERT = "Watchdog"
+WATCHDOG_ALERT = "AlertPathHeartbeat"
 WATCHDOG_POST_EVERY = 6 * 3600  # Alertmanager repeats the heartbeat hourly; the channel sees one message per 6 hours
 _deliveries: dict[str, int] = {}
 _state = {"watchdog_seen": STARTED, "watchdog_posted": 0.0}
