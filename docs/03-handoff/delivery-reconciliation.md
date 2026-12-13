@@ -40,7 +40,7 @@ Store run artifacts under `~/crs-release-evidence/<candidate>/` on the lab or li
 | O5 Scale and survive | E8, E15 | `tests/unit/infra/test_broker_fault_evidence.py`, `tests/unit/infra/test_ops_db_restore_replay_hook.py` | Run the load, scoring, broker and database drills on the candidate target and verify RPO and RTO | Platform | Candidate evidence directory, load results, fault reconciliation and restore report |
 | O6 Safe change | E7, E16 | `tests/unit/training/test_lineage.py`, `tests/unit/model_lifecycle/promoter/test_promoter.py` | Reproduce the training data digest and record promotion, rollback and UAT | Release manager | Signed candidate release checklist with lineage and bundle digests, rollback logs and UAT sign-off |
 | O7 Data protection | E9, E11 | `tests/unit/identity`, `tests/unit/authz`, `tests/integration/identity` | KMS unwrap and masked identifier check on the candidate, security scans green | Security | Candidate evidence directory: KMS unwrap output with masked identifiers, scan reports (see [security baseline](E9-security-baseline.md)) |
-| O8 Accountable | E13, E14 | `tests/unit/audit`, `tests/integration/audit`, `tests/unit/decisions/test_applicant_reasons.py` | Audit chain verification on the candidate | Compliance | Candidate evidence directory: `audit-verify` job output (`audit_chain_ok 1`) and a sample decision with its applicant reasons |
+| O8 Accountable | E13, E14 | `tests/unit/audit`, `tests/integration/audit`, `tests/unit/decisions/test_applicant_reasons.py` | Audit chain verification on the candidate | Compliance | Candidate evidence directory: audit-verify job output (audit_chain_ok 1) and a sample decision with its applicant reasons |
 
 ## ADR implementation and verification
 
