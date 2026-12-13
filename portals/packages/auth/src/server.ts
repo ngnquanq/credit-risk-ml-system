@@ -105,7 +105,9 @@ export class ApiError extends Error {
 export function submissionKey(realm: Realm, body: string): string {
   // Keyed with the portal's client secret: the body holds a citizen ID and a phone number, and a bare digest of a
   // low-entropy payload could be guessed offline from the stored key.
-  return createHmac("sha256", portal(realm).config.clientSecret).update(body).digest("hex");
+  // The document ids are random per upload, so a retry that re-uploads the same files must not change the key.
+  const { document_ids: _uploads, ...stable } = JSON.parse(body) as Record<string, unknown>;
+  return createHmac("sha256", portal(realm).config.clientSecret).update(JSON.stringify(stable)).digest("hex");
 }
 
 /** Calls the Loan API with the user's access token (token relay). Never exposes the token to the browser. */

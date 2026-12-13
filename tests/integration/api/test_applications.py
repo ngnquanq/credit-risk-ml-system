@@ -69,6 +69,19 @@ class TestCreateApplication:
         second = await api_client.post("/api/v1/applications", json=changed, headers=headers)
         assert second.status_code == 409
 
+    async def test_idempotency_key_ignores_the_random_upload_ids_of_a_retry(
+        self, api_client, valid_payload, mock_workflow
+    ):
+        headers = {"Idempotency-Key": "req-reupload-001"}
+        first = await api_client.post("/api/v1/applications", json=valid_payload, headers=headers)
+        assert first.status_code == 201
+        reuploaded = dict(valid_payload, document_ids={"document_id_2": "reuploaded-id-0001"})
+        second = await api_client.post("/api/v1/applications", json=reuploaded, headers=headers)
+        assert second.status_code == 200
+        assert second.headers.get("Idempotency-Replayed") == "true"
+        assert second.json()["id"] == first.json()["id"]
+        assert mock_workflow.execute.await_count == 1
+
     async def test_idempotency_key_is_scoped_per_caller(
         self, api_client, act_as, mock_workflow, valid_payload
     ):

@@ -202,7 +202,8 @@ def _utc_aware(dt: datetime) -> datetime:
 
 def _idempotency_request_hash(actor_sub: str, key: str, submission: ApplicationSubmission) -> str:
     canonical = json.dumps(
-        {"actor_sub": actor_sub, "key": key, "payload": submission.model_dump(mode="json")},
+        # Upload ids are random per attempt; a retry that re-uploads the same files is still the same request.
+        {"actor_sub": actor_sub, "key": key, "payload": submission.model_dump(mode="json", exclude={"document_ids"})},
         sort_keys=True,
         separators=(",", ":"),
         ensure_ascii=False,
