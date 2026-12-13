@@ -510,7 +510,11 @@ build-promoter: ## Build the promoter image into the Minikube daemon (tags: git 
 	docker build -f services/model-lifecycle/promoter/Dockerfile -t crs/promoter:$(GIT_SHA) -t crs/promoter:$(IMAGE_TAG) .
 	@echo "crs/promoter:$(GIT_SHA) built"
 
-build-scoring: ## Build the scoring service image into the Minikube daemon
+.PHONY: check-production-policy
+check-production-policy: ## Validate the checked-in production policy with scoring's startup gate
+	PYTHONPATH=services $(PYTHON) -m scoring.policy
+
+build-scoring: $(if $(filter prod,$(ENV)),check-production-policy) ## Build the scoring service image into the Minikube daemon
 	@eval $$(minikube -p $(MINIKUBE_PROFILE) docker-env) && \
 	docker build -f services/scoring/Dockerfile -t dev.local/crs/scoring:$(GIT_SHA) -t dev.local/crs/scoring:$(IMAGE_TAG) .
 
@@ -696,7 +700,7 @@ k8s-target-eks-oss-eso: ## External Secrets Operator, the store and the External
 	kubectl apply -k $(if $(filter prod,$(ENV)),$(EKS_OSS)/stores-prod,platform/foundation/external-secrets/stores)
 	kubectl apply -k $(if $(filter prod,$(ENV)),$(EKS_OSS)/secret-mappings-prod,platform/foundation/external-secrets/secret-mappings)
 
-k8s-target-eks-oss: ## Apply target eks-oss on top of the running stack (ENV=test|prod; run target-eks-oss-render and put-secrets first; SKIP_ESO=1 skips the operator)
+k8s-target-eks-oss: $(if $(filter prod,$(ENV)),check-production-policy) ## Apply target eks-oss on top of the running stack (ENV=test|prod; run target-eks-oss-render and put-secrets first; SKIP_ESO=1 skips the operator)
 	@test -f $(EKS_OSS)/rendered/target-config.env || (echo "run: make target-eks-oss-render ENV=$(ENV)" >&2 && exit 2)
 	@test "$(TRITON_DEVICE)" = gpu -o "$(TRITON_DEVICE)" = cpu || (echo "TRITON_DEVICE must be gpu or cpu" >&2 && exit 2)
 	$(if $(filter test,$(ENV)),EMULATOR_STATE_DIR=$(EMULATOR_STATE_DIR) bash $(EKS_OSS)/scripts/emulator-prepare.sh)

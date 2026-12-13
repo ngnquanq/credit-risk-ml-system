@@ -94,3 +94,14 @@ def test_missing_file_is_refused_in_prod_and_falls_back_in_dev(tmp_path):
 
 def test_file_wins_over_the_environment_values(tmp_path):
     assert build_policy(settings(write(tmp_path, SIGNED), "prod")).bands["approve_below"] == 0.2
+
+
+def test_production_preflight_uses_startup_sign_off_gate(tmp_path, capsys):
+    from scoring.policy import main
+
+    signed = write(tmp_path, SIGNED.replace("2026-12-01", "2020-12-01"))
+    assert main([str(signed)]) == 0
+    assert "Production policy v2 passed" in capsys.readouterr().out
+    unsigned = write(tmp_path, signed.read_text().replace("2020-12-01T09:00:00Z", "null"))
+    assert main([str(unsigned)]) == 1
+    assert "is not signed off" in capsys.readouterr().err

@@ -1,5 +1,5 @@
 # Publishes thresholds, model versions, sign-offs, score bin edges and development gains to ClickHouse model_monitoring.
-# Needs Secret model-monitoring-writer (make reporting-writer-user) in kserve; reads MLflow and writes ClickHouse only.
+# Needs Secret model-monitoring-writer (make reporting-writer-user) in kserve; reads scoring routing and MLflow, then writes ClickHouse.
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -58,10 +58,13 @@ spec:
               volumeMounts:
                 - {name: tmp, mountPath: /tmp}
                 - {name: thresholds, mountPath: /etc/reporting-thresholds, readOnly: true}
+                - {name: routing, mountPath: /etc/scoring-routing, readOnly: true}
                 # - {name: training-data, mountPath: /data, readOnly: true}
           volumes:
             - name: tmp
               emptyDir: {sizeLimit: 1Gi}
+            - name: routing
+              configMap: {name: scoring-routing, optional: true}
             - name: thresholds
               configMap: {name: reporting-thresholds}
             # - name: training-data

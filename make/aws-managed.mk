@@ -27,7 +27,7 @@ target-aws-managed-put-secrets: ## Write the Secrets Manager values Terraform do
 	$(PYTHON) $(AWS_MANAGED_TF)/put_secrets.py $(foreach f,$(EKS_OSS_ENV_FILES),--env-file $(f)) \
 	$(if $(filter test,$(ENV)),--emulator-credentials $(EMULATOR_STATE_DIR)/emulator_credentials) $(if $(APPLY),--apply)
 
-k8s-target-aws-managed: ## Apply target aws-managed on top of the eks-oss S3/KMS pieces (ENV=test|prod; render and put-secrets first; test needs CONFIRM_KAFKA_SWITCH=1)
+k8s-target-aws-managed: $(if $(filter prod,$(ENV)),check-production-policy) ## Apply target aws-managed on top of the eks-oss S3/KMS pieces (ENV=test|prod; render and put-secrets first; test needs CONFIRM_KAFKA_SWITCH=1)
 	@test -f $(AWS_MANAGED)/rendered/target-config.env || (echo "run: make target-aws-managed-render ENV=$(ENV)" >&2 && exit 2)
 	@test "$(TRITON_DEVICE)" = gpu -o "$(TRITON_DEVICE)" = cpu || (echo "TRITON_DEVICE must be gpu or cpu" >&2 && exit 2)
 	$(if $(filter test,$(ENV)),@test -n "$(CONFIRM_KAFKA_SWITCH)" || (echo "ENV=test repoints every Kafka client of the running stack to the emulator MSK and replaces the kafka-ca ConfigMaps; set CONFIRM_KAFKA_SWITCH=1 to do it" >&2 && exit 2))

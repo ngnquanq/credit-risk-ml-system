@@ -343,8 +343,14 @@ def test_job_end_to_end_with_fakes_writes_report_prom_and_log(tmp_path, capsys):
         d.mkdir(parents=True)
         (d / "score_bins.json").write_text(json.dumps(SCORE_SPEC))
         (d / "feature_bins.json").write_text(json.dumps(FEATURE_SPEC))
+    from serving_bundle import SCORING_FILES, sha256_bytes
+
+    for name in SCORING_FILES:
+        (d / name).write_text("{}")
+    manifest = json.dumps({"files": {path.name: sha256_bytes(path.read_bytes()) for path in d.iterdir()}}).encode()
+    (d / "manifest.json").write_bytes(manifest)
     routing = tmp_path / "routing.json"
-    routing.write_text(json.dumps({"champion": "7", "challenger": None}))
+    routing.write_text(json.dumps({"champion": "7", "manifests": {"7": sha256_bytes(manifest)}}))
     args = job.build_parser().parse_args([
         "--events-file", "-", "--routing-file", str(routing), "--bundle-dir", str(tmp_path / "bundles"),
         "--report-out", str(tmp_path / "out" / "r.json"), "--prom-file", str(tmp_path / "out" / "m.prom"),
@@ -363,7 +369,7 @@ def test_job_end_to_end_with_fakes_writes_report_prom_and_log(tmp_path, capsys):
 def test_dir_bundle_store_reads_version_folder(tmp_path):
     (tmp_path / "3").mkdir()
     (tmp_path / "3" / "x.json").write_text('{"k": 1}')
-    assert bundles.DirBundleStore(str(tmp_path)).get_json("3", "x.json") == {"k": 1}
+    assert bundles.DirBundleStore(str(tmp_path)).read("3", "x.json") == b'{"k": 1}'
 
 
 def test_kafka_event_source_applies_client_security(monkeypatch):

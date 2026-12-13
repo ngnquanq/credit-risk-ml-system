@@ -2,7 +2,6 @@
 # shared-endpoints, which shared-config sets). For TRITON_DEVICE=cpu point resources at ../../../ml/triton/cpu.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
-namespace: model-serving
 resources:
   - ../../../../ml/triton
 components:
@@ -13,3 +12,5 @@ patches:
       - op: replace
         path: /spec/strategy
         value: {type: Recreate}   # one GPU: the new pod cannot be scheduled while the old one holds it (a rolling update never finishes)
+transformers:
+  - namespace.yaml

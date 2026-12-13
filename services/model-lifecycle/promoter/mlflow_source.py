@@ -29,6 +29,7 @@ class Desired:
 
 class Source(Protocol):
     def desired(self) -> Desired: ...
+    def by_version(self, version: str) -> ModelVersion: ...
 
     def download(self, version: ModelVersion, dest: Path) -> Path:
         """Download the run's ``serving/`` artifacts into ``dest`` and return the folder holding them."""
@@ -59,6 +60,9 @@ class MlflowSource:
             if "RESOURCE_DOES_NOT_EXIST" in str(exc) or "not found" in str(exc).lower():
                 return None
             raise
+        return self._model_version(mv)
+
+    def _model_version(self, mv) -> ModelVersion:
         commit, metrics, author = None, {}, {}
         try:
             data = self._client.get_run(mv.run_id).data
@@ -69,6 +73,9 @@ class MlflowSource:
             pass  # a run that cannot be read has no metrics, and the validation gate then refuses it
         tags = {**dict(getattr(mv, "tags", None) or {}), **author}
         return ModelVersion(version=str(mv.version), run_id=mv.run_id, git_commit=commit, tags=tags, metrics=metrics)
+
+    def by_version(self, version: str) -> ModelVersion:
+        return self._model_version(self._client.get_model_version(self._model, version))
 
     def desired(self) -> Desired:
         champion = self._alias(CHAMPION)

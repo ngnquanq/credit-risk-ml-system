@@ -53,11 +53,13 @@ if __package__ in (None, ""):
     from feature_catalog.catalog import Catalog, load_set_status
     from feature_preprocessing import build_preprocessor, ece_score, load_feature_set, select_training_data
     from lineage import stage_frame, stage_holdout
+    from registration_artifacts import registration_signature
     from serving_export import export_serving_artifacts
 else:
     from feature_catalog.catalog import Catalog, load_set_status
     from .feature_preprocessing import build_preprocessor, ece_score, load_feature_set, select_training_data
     from .lineage import stage_frame, stage_holdout
+    from .registration_artifacts import registration_signature
     from .serving_export import export_serving_artifacts
 
 
@@ -79,13 +81,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--experiment", default="credit-risk", help="MLflow experiment name")
     p.add_argument("--register-name", default="credit_risk_model", help="MLflow registered model name")
     p.add_argument("--alias", choices=("champion", "challenger"), default=None,
-                   help="Optional registered-model alias to point at the new version")
+                   help="Assign a serving alias after the complete serving bundle is verified")
     p.add_argument("--test-size", type=float, default=0.2)
     p.add_argument("--random-state", type=int, default=42)
     return p
 
 
 def main() -> int:
+
     logger.remove()
     logger.add(lambda msg: print(msg, end=""), level="INFO")
     args = build_parser().parse_args()
@@ -99,7 +102,7 @@ def main() -> int:
         CALIBRATION_METHOD: Optional[str] = model_config.get("calibration_method")
         THRESHOLD         = float(model_config.get("threshold", 0.3))
         logger.info(
-            f"📋 Loaded config from {args.config}\n"
+            f"Loaded config from {args.config}\n"
             f"   model={MODEL_TYPE}  calibration={CALIBRATION_METHOD}  threshold={THRESHOLD}\n"
             + (f"   CV AUC (dev) = {float(model_config['cv_auc_mean']):.4f} "
                f"± {float(model_config.get('cv_auc_std', 0)):.4f}\n" if "cv_auc_mean" in model_config else "")
@@ -113,18 +116,19 @@ def main() -> int:
         CALIBRATION_METHOD = None
         THRESHOLD          = 0.3
         logger.warning(
-            "⚠️  No --config provided. Using hardcoded fallback XGBoost params.\n"
+            "No --config provided. Using hardcoded fallback XGBoost params.\n"
             "   Run services/model-lifecycle/training/model_pipeline.py first to generate best_model_config.json.\n"
         )
 
-    logger.info(f"📥 Loading data from: {args.data}\n")
+    logger.info(f"Loading data from: {args.data}\n")
     df = pd.read_csv(args.data)
     feature_set = load_feature_set(args.feature_set or model_config.get("feature_set_version"))
     expected_digest = model_config.get("feature_set_sha256")
     if expected_digest and feature_set.digest != expected_digest:
         raise ValueError("Feature set differs from the one used to tune the model")
     set_status = load_set_status(feature_set.version)
-    catalog_check = Catalog.load().check_set(feature_set.columns, set_status)
+    catalog = Catalog.load()
+    catalog_check = catalog.check_set(feature_set.columns, set_status)
     if not catalog_check.ok:
         raise ValueError(
             f"Feature set {feature_set.version} ({set_status}) fails the catalog check: "
@@ -132,11 +136,11 @@ def main() -> int:
         )
     if catalog_check.protected_used:
         logger.warning(
-            f"⚠️  Feature set {feature_set.version} is legacy and uses protected attributes "
+            f"Feature set {feature_set.version} is legacy and uses protected attributes "
             f"{list(catalog_check.protected_used)}. Train new candidates with --feature-set v2-no-gender.\n"
         )
     features = feature_set.columns
-    logger.info("🔎 Validating columns present and splitting features/target\n")
+    logger.info("Validating columns present and splitting features/target\n")
     try:
         X, y = select_training_data(df, feature_set)
     except ValueError as exc:
@@ -144,13 +148,13 @@ def main() -> int:
     cat_cols = feature_set.group("cat")
     num_cols = [column for column in features if column not in cat_cols]
 
-    logger.info("✂️  Train/test split (stratified)")
+    logger.info("Train/test split (stratified)")
     X_train, X_test, y_train, y_test = train_test_split(
         X, y, test_size=args.test_size, random_state=args.random_state, stratify=y
     )
     logger.info(f"   Train: {X_train.shape}, Test: {X_test.shape}\n")
 
-    logger.info("🧹 Building the preprocessor (clip + impute + encode)")
+    logger.info("Building the preprocessor (clip + impute + encode)")
     pre = build_preprocessor(feature_set=feature_set)
 
     # ── Construct classifier ─────────────────────────────────────────────────
@@ -169,7 +173,7 @@ def main() -> int:
             verbose=False,
             random_seed=args.random_state,
         )
-        logger.info(f"🔧 Estimator: CatBoost  params={cat_params}")
+        logger.info(f"Estimator: CatBoost  params={cat_params}")
     else:
         clf = XGBClassifier(
             **MODEL_PARAMS,
@@ -177,19 +181,19 @@ def main() -> int:
             n_jobs=-1,
             random_state=args.random_state,
         )
-        logger.info(f"🔧 Estimator: XGBoost  params={MODEL_PARAMS}")
+        logger.info(f"Estimator: XGBoost  params={MODEL_PARAMS}")
 
     pipe: Pipeline | CalibratedClassifierCV = Pipeline([("pre", pre), ("clf", clf)])
 
     if CALIBRATION_METHOD:
-        logger.info(f"🎯 Wrapping in CalibratedClassifierCV (method={CALIBRATION_METHOD}, cv=5)")
+        logger.info(f"Wrapping in CalibratedClassifierCV (method={CALIBRATION_METHOD}, cv=5)")
         pipe = CalibratedClassifierCV(pipe, method=CALIBRATION_METHOD, cv=5)
 
-    logger.info("🚀 Training pipeline...")
+    logger.info("Training pipeline...")
     pipe.fit(X_train, y_train)
-    logger.info("✅ Training complete")
+    logger.info("Training complete")
     
-    logger.info("📈 Evaluating metrics on test set")
+    logger.info("Evaluating metrics on test set")
     proba = pipe.predict_proba(X_test)[:, 1]
     y_np  = y_test.to_numpy()
 
@@ -219,7 +223,7 @@ def main() -> int:
     import mlflow
     import mlflow.sklearn
 
-    logger.info("📝 Logging to MLflow")
+    logger.info("Logging to MLflow")
     mlflow.set_experiment(args.experiment)
     with mlflow.start_run() as run:
         # Persist only the selected model inputs and target. select_training_data
@@ -298,7 +302,10 @@ def main() -> int:
         audit_cols = [c for c in ("CODE_GENDER",) if c in df.columns]
         audit_test = df.loc[X_test.index, audit_cols] if audit_cols else None
         fairness_report = fairness_validation.evaluate_fairness(y_np, proba, X_test, audit_df=audit_test)
-        protected_defs = [name for name, feat in Catalog.load().features.items() if feat.protected]
+        protected_defs = [
+            name for name in catalog.names()
+            if catalog.definition(name).sensitivity == "protected" and name not in features
+        ]
         model_card_md = fairness_validation.render_model_card(
             model_name=args.register_name,
             model_type=MODEL_TYPE,
@@ -316,13 +323,21 @@ def main() -> int:
         threshold_policy_md = fairness_validation.render_threshold_policy(y_np, proba, eval_threshold=THRESHOLD)
         fairness_validation.log_to_mlflow(mlflow, fairness_report, model_card_md, threshold_policy_md)
 
-        # Input example for signature
-        input_example = X_train.iloc[:1]
+        model_options = {}
+        if hasattr(mlflow.sklearn, "SERIALIZATION_FORMAT_SKOPS"):
+            # MLflow 3 uses skops by default. Allow the custom types used by this pipeline.
+            model_options["skops_trusted_types"] = [
+                f"{type(pre).__module__}.{type(pre).__qualname__}",
+                f"{type(clf).__module__}.{type(clf).__qualname__}",
+                "xgboost.core.Booster",
+                "sklearn.calibration._CalibratedClassifier",
+            ]
         model_info = mlflow.sklearn.log_model(
             sk_model=pipe,
             artifact_path="model",
-            input_example=input_example,
+            signature=registration_signature(X_train, cat_cols),
             registered_model_name=args.register_name,
+            **model_options,
         )
         logger.info(f"   Run ID: {run.info.run_id}")
         logger.info(f"   Tracking URI: {mlflow.get_tracking_uri()}")
@@ -355,6 +370,7 @@ def main() -> int:
             "feature_mapping": {f.lower(): f for f in features},
         }
         import yaml
+        serving_ready = False
         with tempfile.TemporaryDirectory() as workdir:
             feast_metadata_path = Path(workdir) / "feast_metadata.yaml"
             with open(feast_metadata_path, "w") as f:
@@ -370,11 +386,12 @@ def main() -> int:
                     reference_frame=X_train,
                 )
                 mlflow.log_artifacts(str(bundle), artifact_path="serving")
+                serving_ready = True
                 logger.info(f"   Logged serving bundle ({manifest['n_features']} features, "
                             f"{manifest['golden_rows']} golden rows)\n")
             else:
                 logger.warning(
-                    "Serving bundle not exported: only Pipeline(pre, XGBClassifier) is supported "
+                    "Evaluation-only registration: only Pipeline(pre, XGBClassifier) can export a serving bundle "
                     "(calibrated and CatBoost models would not match a raw booster).\n"
                 )
                 mlflow.log_artifact(str(feast_metadata_path), artifact_path="serving")
@@ -405,11 +422,14 @@ def main() -> int:
             }
             for tag, value in version_tags.items():
                 client.set_model_version_tag(args.register_name, str(version), tag, str(value))
-            if args.alias:
+            if args.alias and serving_ready:
                 client.set_registered_model_alias(args.register_name, args.alias, str(version))
                 logger.info(f"   Alias '{args.alias}' -> version {version}\n")
 
-    logger.info(f"🏁 Run complete. AUC={auc:.4f}, Accuracy@0.3={acc:.4f}. Registered under '{args.register_name}'.\n")
+    if args.alias and (not serving_ready or version is None):
+        logger.error("Requested serving alias '{}' was not assigned", args.alias)
+        return 1
+    logger.info(f"Run complete. AUC={auc:.4f}, Accuracy@0.3={acc:.4f}. Registered under '{args.register_name}'.\n")
     return 0
 
 

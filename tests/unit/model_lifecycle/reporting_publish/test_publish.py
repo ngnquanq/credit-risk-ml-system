@@ -146,3 +146,106 @@ def _write(tmp_path, frame):
     path = tmp_path / "bad.parquet"
     frame.to_parquet(path)
     return path
+
+
+def test_current_dashboard_assignments_track_route_through_rejection_promotion_and_rollback(tmp_path, monkeypatch):
+    import sqlite3
+    from pathlib import Path
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[4] / "platform/analytics/superset"))
+    from crs_bi.contract import DATASETS, REPORTING_ENVIRONMENT
+    from crs_bi.dashboards.governance import CARDS
+
+    client = FakeClient()
+    old, candidate = client.mv.values()
+    old.tags = {"signoff.development": "approved"}
+    candidate.tags = {"signoff.development": "rejected"}
+    original_download = client.download_artifacts
+
+    def download(run_id, artifact, dest):
+        if run_id == "r8" and artifact == "serving":
+            path = Path(dest) / "serving"
+            path.mkdir()
+            (path / "feast_metadata.yaml").write_text("{}")
+            return str(path)
+        return original_download(run_id, artifact, dest)
+
+    client.download_artifacts = download
+    client.get_model_version = lambda name, version: {"7": old, "8": candidate}[version]
+    ns = job.build_parser().parse_args([
+        "--parts", "versions,sign_offs", "--routing-file", str(tmp_path / "routing.json"),
+        "--environment", REPORTING_ENVIRONMENT,
+    ])
+    db = sqlite3.connect(":memory:")
+    db.executescript("""
+        ATTACH DATABASE ':memory:' AS model_monitoring;
+        CREATE TABLE model_monitoring.model_role_assignments (
+            environment, role, model_version, activated_at, PRIMARY KEY (environment, role));
+        CREATE TABLE model_monitoring.model_versions (
+            model_version PRIMARY KEY, alias, auc, gini, ks, feature_set_name, feature_set_sha256, validated_by,
+            validated_at, parity_gap, validation_evidence);
+        CREATE TABLE model_monitoring.sign_offs (
+            model_version, stage, status, signed_at, PRIMARY KEY (model_version, stage));
+        INSERT INTO model_monitoring.model_versions (model_version, alias) VALUES ('99', 'champion');
+        INSERT INTO model_monitoring.sign_offs VALUES ('99', 'development', 'approved', NULL);
+        INSERT INTO model_monitoring.model_role_assignments VALUES ('elsewhere', 'champion', '99', '2026-12-13');
+    """)
+
+    def current_rows(dataset):
+        # SQLite exercises the dashboard SQL against rows after ClickHouse's FINAL deduplication.
+        sql = DATASETS[dataset].virtual_sql.replace(" FINAL", "")
+        return db.execute(sql).fetchall()
+
+    def publish(route, requested, at, previous=None):
+        def lookup(name, alias):
+            if alias == "champion":
+                return {"7": old, "8": candidate}[requested]
+            raise RuntimeError("alias not found")
+
+        client.get_model_version_by_alias = lookup
+        Path(ns.routing_file).write_text(json.dumps({
+            "champion": route, "champion_activated_at": at, "previous": previous,
+            "updated_at": "2026-12-13T12:00:00Z",
+        }))
+        writer = FakeWriter()
+        result = job.run(ns, writer=writer, client=client)
+        assert not result["failed"]
+        for table in ("model_role_assignments", "sign_offs", "model_versions"):
+            for row in writer.tables[table]:
+                columns = [key for key in row if key not in {"generated_at", "promoted_at"}]
+                params = ",".join("?" for _ in columns)
+                db.execute(f"INSERT OR REPLACE INTO model_monitoring.{table} ({','.join(columns)}) VALUES ({params})",
+                           [row[key] for key in columns])
+
+    for active, requested, day, previous in [
+        ("7", "8", "01", None),  # Rejected request remains visible only as a requested assignment.
+        ("8", "8", "02", "7"),   # The old champion loses its requested alias.
+        ("7", "7", "03", "8"),   # Rollback records a new activation for the previous champion.
+    ]:
+        publish(active, requested, f"2026-12-{day}T00:00:00Z", previous)
+        assert current_rows("active_champion") == [(active, f"2026-12-{day} 00:00:00")]
+        assert {row[0] for row in current_rows("sign_offs")} == {active}
+        versions = {row[0]: row for row in current_rows("model_versions")}
+        assert {version for version, row in versions.items() if row[-2]} == {requested}
+        assert versions["99"][-3] is None
+        assert {row[0] for row in current_rows("model_versions")} == {"7", "8", "99"}
+
+    assert CARDS[0].dataset == "active_champion"
+    assert CARDS[2].dataset == "sign_offs"
+    assert "status = 'approved'" in CARDS[2].params["metrics"][0]["sqlExpression"]
+
+
+def test_historical_kfp_evidence_is_flagged_and_excluded_from_policy_analysis(tmp_path):
+    client = FakeClient({"validation.approved": "true", "validation.approved_by": "test reviewer"})
+    data = client.get_run("r7").data
+    data.metrics["auc_ci_lower"] = 0.73
+    client.get_run = lambda _: SimpleNamespace(data=data)
+    route = tmp_path / "routing.json"
+    route.write_text('{"champion": "7"}')
+    writer = FakeWriter()
+    ns = job.build_parser().parse_args(["--parts", "versions,strategy", "--routing-file", str(route)])
+    outcome = job.run(ns, writer=writer, client=client)
+    history = next(row for row in writer.tables["model_versions"] if row["model_version"] == "7")
+    assert history["validation_evidence"] == "tuning_exposed"
+    assert history["validated_by"] is None
+    assert "tuning-exposed" in outcome["failed"]["strategy"]

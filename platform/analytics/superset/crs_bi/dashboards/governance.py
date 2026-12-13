@@ -13,10 +13,10 @@ LOGGED = "kind IS NOT NULL"
 NAMED = f"{LOGGED} AND reason_code IS NOT NULL AND lower(reason_code) NOT IN ('', 'other')"
 
 CARDS = [
-    C("kpi_champion", "Champion model", "model_versions", "handlebars", kpi(
-        "Champion model", value_line("{{version}}", "since {{since}}"),
-        [metric("version", "maxIf(model_version, alias = 'champion')"),
-         metric("since", "formatDateTime(maxIf(promoted_at, alias = 'champion'), '%d %b %Y')")]), 3, 22),
+    C("kpi_champion", "Champion model", "active_champion", "handlebars", kpi(
+        "Champion model", value_line("{{version}}", "Active since {{since}}"),
+        [metric("version", "max(model_version)"),
+         metric("since", "coalesce(formatDateTime(max(activated_at), '%d %b %Y'), 'unknown')")]), 3, 22),
     C("kpi_named", "Decisions against the model with a named reason", "override_log", "handlebars", kpi(
         "Decisions against the model with a named reason",
         value_line("{{pct}}%", "{{formatNumber n}} of {{formatNumber d}} · none marked other"),
@@ -25,7 +25,7 @@ CARDS = [
          metric("d", f"SUM(CASE WHEN {LOGGED} THEN 1 ELSE 0 END)")]), 3, 22),
     C("kpi_signoffs", "Open sign-offs", "sign_offs", "handlebars", kpi(
         "Open sign-offs", value_line("{{open}}", "stages of the champion not yet signed"),
-        [metric("open", "greatest(0, 4 - countIf(status = 'signed'))")]), 2, 22),
+        [metric("open", "greatest(0, 4 - countIf(status = 'approved'))")]), 2, 22),
 
     C("kpi_evidence", "Decisions with full evidence", "mart_decision_reporting_daily", "handlebars", kpi(
         "Decisions with full evidence",
@@ -36,16 +36,17 @@ CARDS = [
          metric("d", "SUM(decision_record_count)")]), 2, 22),
 
     C("versions", "Model versions", "model_versions", "table", table(
-        [], [], raw_columns=["model_version", "alias", "auc", "gini", "ks", "feature_set_name", "feature_set_sha256",
-                             "validated_by", "validated_at", "promoted_at", "parity_gap"],
-        order_by='["promoted_at", false]',
+        [], [], raw_columns=["model_version", "requested_champion", "requested_challenger",
+                             "auc", "gini", "ks", "feature_set_name", "feature_set_sha256",
+                             "validation_evidence", "validated_by", "validated_at", "activated_at", "parity_gap"],
+        order_by='["activated_at", false]',
         formats={"auc": ".3f", "gini": ".3f", "ks": ".3f", "parity_gap": ".1e"}), 12, 28),
     C("thresholds", "Thresholds agreed before go-live", "reporting_thresholds", "table", table(
         [], [], raw_columns=["measure", "investigate", "act", "agreed_by"], order_by='["measure", true]',
         cond=[fill("agreed_by", "==", "proposed", "#FEF3E2")]), 6, 30),
     C("signoffs", "Sign-offs for the champion", "sign_offs", "table", table(
         [], [], raw_columns=["stage", "status", "signed_at"], order_by='["signed_at", true]',
-        cond=[fill("status", "!=", "signed", "#FEF3E2")]), 6, 30),
+        cond=[fill("status", "!=", "approved", "#FEF3E2")]), 6, 30),
     C("override_log", "Decisions against the model", "override_log", "table", table(
         [], [], raw_columns=["decided_at", "public_id", "kind", "recommendation", "final_disposition", "reason_code",
                              "decided_by_role"], order_by='["decided_at", false]', limit=50,
@@ -93,7 +94,7 @@ DASHBOARD = Dashboard(
     filters=[
         NativeFilter("period", "Period (UTC)", "time", default=LAST_30_DAYS),
         NativeFilter("model", "Model version", "select", "model_version",
-                     ("model_versions", "sign_offs", "mart_override_matrix_daily",
+                     ("model_versions", "mart_override_matrix_daily",
                       "policy_strategy_curve", "policy_recommendation")),
     ],
 )

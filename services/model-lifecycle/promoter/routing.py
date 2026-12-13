@@ -18,6 +18,8 @@ class Routing:
     updated_at: str = ""
     manifests: dict[str, str] = field(default_factory=dict)
 
+    champion_activated_at: str | None = None
+
     def versions(self) -> list[str]:
         """Every version scoring may still ask Triton for, champion first."""
         seen: list[str] = []
@@ -35,6 +37,7 @@ class Routing:
                 "previous": self.previous,
                 "updated_at": self.updated_at,
                 "manifests": self.manifests,
+                "champion_activated_at": self.champion_activated_at,
             },
             sort_keys=True,
         )
@@ -48,6 +51,7 @@ class Routing:
             challenger=None if raw.get("challenger") is None else str(raw["challenger"]),
             previous=None if raw.get("previous") is None else str(raw["previous"]),
             updated_at=raw.get("updated_at", ""),
+            champion_activated_at=raw.get("champion_activated_at"),
             manifests={str(k): v for k, v in (raw.get("manifests") or {}).items()},
         )
 
@@ -75,13 +79,15 @@ class RoutingStore(Protocol):
 
 
 class ConfigMapRoutingStore:
-    def __init__(self, namespace: str, name: str, api=None):
+    def __init__(self, namespace: str, name: str, api=None, *, in_cluster_only: bool = False):
         if api is None:
             from kubernetes import client, config
 
             try:
                 config.load_incluster_config()
             except config.ConfigException:
+                if in_cluster_only:
+                    raise
                 config.load_kube_config()
             api = client.CoreV1Api()
         self._api = api

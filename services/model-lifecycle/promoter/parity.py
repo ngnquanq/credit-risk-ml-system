@@ -43,6 +43,9 @@ def check_parity(
     order = json.loads((bundle / ORDER).read_text(encoding="utf-8"))
     golden = pd.read_parquet(bundle / GOLDEN)
 
+    if golden.empty:
+        raise ParityError("empty_golden", "golden.parquet has no rows")
+
     # 1. The serving preprocessing reproduces the training matrix exactly.
     matrix = transform(params, golden[order])
     stored = golden[[MATRIX_PREFIX + c for c in order]].to_numpy(dtype=np.float32)
