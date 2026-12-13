@@ -2,6 +2,8 @@
 
 The decision path needs CDC application ETL and bureau aggregation ETL. A JobManager restart can lose the running job graphs. The Kubernetes submit Jobs are one-off launchers, so a completed launcher can remain even when its Flink job is gone.
 
+In the test environment, `make test-env-flink-recover TARGET=eks-oss|aws-managed` performs the recovery described below with the repository checkpoint target; the manual steps are for other environments and for choosing a policy yourself.
+
 ## Verify both jobs
 
 Run the JobManager REST check before smoke, after reboot and after any resubmission.
