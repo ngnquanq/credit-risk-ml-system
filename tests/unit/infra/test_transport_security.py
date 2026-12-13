@@ -158,3 +158,47 @@ def test_new_targets_exist_and_no_existing_target_applies_the_operator():
     others = re.sub(r"^k8s-target-eks-oss(?:-eso)?:.*?(?=^\S|\Z)", "", others, flags=re.M | re.S)
     # Component, store and mapping paths are fine elsewhere; only the operator root must stay in its own target.
     assert not re.search(r"-k platform/foundation/external-secrets/?(?=\s|$)", others, re.M)
+
+
+def test_kafka_init_job_security_config_matches_the_shared_module(monkeypatch):
+    """The Job inlines its own security_config (it runs in a vendor image with no repo code); it must not drift."""
+    import textwrap
+    import yaml
+
+    from transport_security.kafka_security import kafka_client_config
+
+    manifest = yaml.safe_load((ROOT / "platform/foundation/integration/message-broker/04-kafka-init.yaml").read_text().split("\n---")[0])
+    source = textwrap.dedent(manifest["data"]["create_topics.py"])
+    inline = source[source.index("def security_config"):source.index("def create_topics")]
+    namespace = {"os": __import__("os")}
+    exec(inline, namespace)
+    cases = [
+        {},
+        {"KAFKA_SECURITY_PROTOCOL": "SSL", "KAFKA_SSL_CA_LOCATION": "/ca.pem"},
+        {"KAFKA_SECURITY_PROTOCOL": "sasl_ssl", "KAFKA_SASL_USERNAME": "u", "KAFKA_SASL_PASSWORD": "p"},
+        {"KAFKA_SECURITY_PROTOCOL": "SASL_SSL", "KAFKA_SASL_MECHANISM": "SCRAM-SHA-256", "KAFKA_SASL_USERNAME": "u",
+         "KAFKA_SASL_PASSWORD": "p", "KAFKA_SSL_CA_LOCATION": "/ca.pem"},
+    ]
+    for env in cases:
+        for key in list(__import__("os").environ):
+            if key.startswith("KAFKA_"):
+                monkeypatch.delenv(key)
+        for key, value in env.items():
+            monkeypatch.setenv(key, value)
+        assert namespace["security_config"]() == kafka_client_config(env), env
+
+
+def test_kafka_init_job_rejects_a_sasl_mechanism_the_shared_module_rejects(monkeypatch):
+    import textwrap
+    import pytest
+    import yaml
+
+    manifest = yaml.safe_load((ROOT / "platform/foundation/integration/message-broker/04-kafka-init.yaml").read_text().split("\n---")[0])
+    source = textwrap.dedent(manifest["data"]["create_topics.py"])
+    namespace = {"os": __import__("os")}
+    exec(source[source.index("def security_config"):source.index("def create_topics")], namespace)
+    for key, value in {"KAFKA_SECURITY_PROTOCOL": "SASL_SSL", "KAFKA_SASL_MECHANISM": "PLAIN",
+                       "KAFKA_SASL_USERNAME": "u", "KAFKA_SASL_PASSWORD": "p"}.items():
+        monkeypatch.setenv(key, value)
+    with pytest.raises(ValueError):
+        namespace["security_config"]()

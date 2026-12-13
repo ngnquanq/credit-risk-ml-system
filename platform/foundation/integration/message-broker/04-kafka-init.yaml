@@ -17,7 +17,10 @@ data:
             return {}
         cfg = {"security.protocol": protocol}
         if protocol.startswith("SASL"):
-            cfg["sasl.mechanism"] = os.getenv("KAFKA_SASL_MECHANISM", "SCRAM-SHA-512")
+            mechanism = os.getenv("KAFKA_SASL_MECHANISM", "SCRAM-SHA-512")
+            if mechanism not in ("SCRAM-SHA-512", "SCRAM-SHA-256"):
+                raise ValueError(f"KAFKA_SASL_MECHANISM={mechanism!r} is not allowed")
+            cfg["sasl.mechanism"] = mechanism
             cfg["sasl.username"] = os.environ["KAFKA_SASL_USERNAME"]
             cfg["sasl.password"] = os.environ["KAFKA_SASL_PASSWORD"]
         if os.getenv("KAFKA_SSL_CA_LOCATION"):
