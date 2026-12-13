@@ -174,6 +174,14 @@ sequenceDiagram
 
 A set is immutable once a model is registered with it. Changing model inputs means a new set (for example `v2-no-gender` in [E6 Governed model](../02-product/epics.md#e6-fair-governed-credit-model)).
 
+**Moving to a set with a different number of inputs.** One Triton `config.pbtxt` serves one input width, and the routing file carries one top-level `model` name. The promoter therefore refuses a version whose feature count differs from the versions already routed (`n_features_changed`). Today a width change is a replacement, not a side-by-side rollout:
+1. Register the new set's model under a new Triton model name and a new serving model name in MLflow; do not reuse the current name.
+2. Route nothing to it until its bundle passes the promoter parity gate on its own.
+3. Switch the routing, the promoter model name and the scoring and monitoring settings together, in one release, and keep the previous model name and its last routed bundle so a rollback is a switch back, not a rebuild.
+4. After the switch, confirm `champion_loaded` on `/healthz`, one scored decision with the new model version, and the monitoring report for the new version.
+
+Running two widths at the same time (champion on the old set, challenger on the new one) is not supported yet. It needs per-role model names in the routing file, which is tracked as finding L3-03 of the architecture review.
+
 Initial definitions: import the 43 + 57 + 156 fields from today's `feature_schema/*.json` with a one-off script, then fill meaning, ranges, `protected` and `reason_code` by hand for the 24 entries of `legacy-v1`.
 
 **`DAYS_EMPLOYED` at serving** (`cdc_udfs.calculate_days_employed`)
