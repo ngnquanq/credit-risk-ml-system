@@ -1,6 +1,10 @@
 """API access control (E11 AC1–AC12, ADR-0013) with audited decisions (E13)."""
 
+import json
+import shutil
+import subprocess
 from datetime import date, datetime, timezone
+from pathlib import Path
 
 import pytest
 from sqlalchemy.future import select
@@ -93,29 +97,106 @@ async def test_underwriter_sees_the_explanation(api_client, act_as, apps):
     assert body["score"] == 0.31 and body["contributions"] == {"EXT_SOURCE_2": 0.84}
 
 
-async def test_explanation_names_the_committed_reviewer_not_a_refused_attempt(api_client, act_as, apps):
-    path = f"/api/v1/applications/{apps['S1']}/explanation"
-    act_as("aud-1", "staff", {"auditor"})
-    before = await api_client.get(path)
-    assert before.status_code == 200, before.text
-    assert before.json()["review"] is None
+def _export_staff_evidence(node, application_id, snapshots):
+    # Run the real route and loader against snapshots from the Loan API, with the session and transport stubbed.
+    result = subprocess.run([node, "--experimental-strip-types", "--input-type=module", "-e", """
+        import assert from 'node:assert/strict';
+        import { readFileSync } from 'node:fs';
+        import { registerHooks } from 'node:module';
+
+        const modules = {
+          '@crs/api': `export const paths = {
+            audit: () => 'audit', explanation: () => 'explanation', decision: () => 'decision'
+          };`,
+          '@crs/auth/server': `export class ApiError extends Error {}
+            export const requireSession = async () => ({});
+            export const api = async (_, session, path) => globalThis.snapshot[path];`,
+        };
+        registerHooks({ resolve(specifier, context, next) {
+          if (Object.hasOwn(modules, specifier)) {
+            return { url: 'data:text/javascript,' + encodeURIComponent(modules[specifier]), shortCircuit: true };
+          }
+          return next(specifier === '../load' ? '../load.ts' : specifier, context);
+        } });
+        const { GET } = await import('./portals/apps/staff-portal/app/audit/evidence/route.ts');
+        const { applicationId, snapshots } = JSON.parse(readFileSync(0, 'utf8'));
+        const exports = [];
+        for (const snapshot of snapshots) {
+          globalThis.snapshot = snapshot;
+          const response = await GET(new Request(`http://test/audit/evidence?id=${applicationId}`));
+          assert.equal(response.status, 200);
+          assert.equal(response.headers.get('Content-Disposition'), 'attachment; filename="application-evidence.json"');
+          exports.push(await response.json());
+        }
+        process.stdout.write(JSON.stringify(exports));
+    """], cwd=Path(__file__).resolve().parents[3], text=True, capture_output=True,
+        input=json.dumps({"applicationId": application_id, "snapshots": snapshots}), timeout=15)
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout)
+
+
+@pytest.mark.parametrize("staff_export", [False, True], ids=["api", "staff-export"])
+async def test_review_evidence_correlates_commits_and_labels_attempts(api_client, act_as, apps, monkeypatch, staff_export):
+    from core import settings
+
+    if staff_export:
+        node = shutil.which("node")
+        if not node or tuple(map(int, subprocess.check_output([node, "-p", "process.versions.node"],
+                                                             text=True).split("."))) < (22, 15, 0):
+            pytest.skip("staff evidence export requires Node.js 22.15 or newer")
+
+    monkeypatch.setattr(settings, "review_leases_enabled", True)
+    application_id = apps["S1"]
+    application = f"/api/v1/applications/{application_id}"
+    path = f"/api/v1/reviews/{application_id}/decision"
+
+    async def sources():
+        act_as("aud-1", "staff", {"auditor"})
+        responses = {
+            "audit": await api_client.get("/api/v1/audit", params={"resource": f"application:{application_id}"}),
+            "explanation": await api_client.get(f"{application}/explanation"),
+            "decision": await api_client.get(f"{application}/decision"),
+        }
+        assert all(response.status_code == 200 for response in responses.values())
+        return {key: response.json() for key, response in responses.items()}
+
     act_as("off-1", "staff", {"loan_officer"})
-    refused = await api_client.post(f"/api/v1/reviews/{apps['S1']}/decision", json={
+    refused = await api_client.post(path, json={
         "outcome": "rejected", "reason_code": "INCOME_UNVERIFIED", "reason": "A refused attempt must not show"})
     assert refused.status_code == 403
-    act_as("aud-1", "staff", {"auditor"})
-    assert (await api_client.get(path)).json()["review"] is None
     act_as("uw-1", "staff", {"underwriter"})
-    done = await api_client.post(f"/api/v1/reviews/{apps['S1']}/decision", json={
-        "outcome": "approved", "reason_code": "INCOME_VERIFIED", "reason": "Payslips confirm the income"})
-    assert done.status_code == 201
-    act_as("aud-1", "staff", {"auditor"})
-    final = await api_client.get(path)
-    assert final.status_code == 200, final.text
-    review = final.json()["review"]
+    body = {"outcome": "approved", "reason_code": "INCOME_VERIFIED", "reason": "Payslips confirm the income"}
+    assert (await api_client.post(path, json=body)).status_code == 409
+    rejected = await sources()
+
+    act_as("uw-1", "staff", {"underwriter"})
+    assert (await api_client.post(f"/api/v1/reviews/{application_id}/claim")).status_code == 200
+    assert (await api_client.post(path, json=body)).status_code == 201
+    assert (await api_client.post(path, json=body)).status_code == 403
+    final = await sources()
+
+    if staff_export:
+        rejected, final = _export_staff_evidence(node, application_id, [rejected, final])
+    else:
+        rejected, final = ({"review": source["explanation"]["review"], "events": source["audit"]["events"]}
+                           for source in (rejected, final))
+
+    assert rejected["review"] is None
+    assert [(event["action"], event["outcome"]) for event in rejected["events"] if event["action"].startswith("review_")] == [
+        ("review_decision_attempt", "denied"), ("review_decision_attempt", "allowed"),
+    ]
+    review = final["review"]
     assert review["reviewer"] == "uw-1" and review["outcome"] == "approved"
     assert review["superseded"] is False
     assert review["reason_code"] == "INCOME_VERIFIED" and review["event_id"].startswith("review:")
+    assert review["reason"] == body["reason"]
+    (committed,) = [event for event in final["events"] if event["action"] == "review_recorded"]
+    assert committed["actor_sub"] == review["reviewer"]
+    assert committed["details"] == {"event_id": review["event_id"], "status": review["outcome"],
+                                    "reason_code": review["reason_code"]}
+    attempts = [event for event in final["events"] if event["action"] == "review_decision_attempt"]
+    assert [event["outcome"] for event in attempts] == ["denied", "allowed", "allowed", "denied"]
+    assert all("event_id" not in event["details"] for event in attempts)
 
 
 async def test_underwriter_cannot_review_own_submission(api_client, act_as, apps):
@@ -289,7 +370,8 @@ async def test_auditor_traces_a_decision_and_the_search_is_audited(api_client, a
     act_as("au-1", "staff", {"auditor"})
     body = (await api_client.get("/api/v1/audit", params={"resource": f"application:{apps['B1']}"})).json()
     actions = [e["action"] for e in body["events"]]
-    assert "review_decision" in actions
+    assert "review_decision_attempt" in actions
+    assert "review_recorded" in actions
     assert actions[-1] == "read_audit"
 
 
@@ -438,9 +520,14 @@ async def test_override_is_role_scoped_idempotent_and_audited(api_client, act_as
     replay = await api_client.post(path, json=body)
     assert replay.status_code == 200 and replay.json()["replayed"]
     assert (await api_client.post(path, json={**body, "event_id": "another-event"})).status_code == 409
+    act_as("aud-1", "staff", {"auditor"})
+    trace = await api_client.get("/api/v1/audit", params={"resource": f"application:{row.public_id}"})
+    events = trace.json()["events"]
+    assert sum(event["action"] == "override_recorded" for event in events) == 1
+    assert any(event["action"] == "override_decision_attempt" and event["outcome"] == "denied" for event in events)
 
 
-async def test_explanation_names_the_senior_who_overrode(api_client, act_as, db_session):
+async def test_explanation_names_the_senior_who_overrode(api_client, act_as, db_session, audit):
     row = await _application(db_session, "OVR4", channel="self", created_by_sub="cust-b")
     await _status(db_session, "OVR4", "rejected", score=0.42, score_orientation="higher_is_riskier")
     act_as("senior", "staff", {"senior_underwriter"})
@@ -451,6 +538,8 @@ async def test_explanation_names_the_senior_who_overrode(api_client, act_as, db_
     review = (await api_client.get(f"/api/v1/applications/{row.public_id}/explanation")).json()["review"]
     assert review["reviewer"] == "senior" and review["event_id"].startswith("override:")
     assert review["reason_code"] == "OVR_DOCUMENTS_VERIFIED" and review["superseded"] is False
+    (recorded,) = [event for event in audit.events if event["action"] == "override_recorded"]
+    assert recorded["details"]["event_id"] == review["event_id"]
 
 
 @pytest.mark.parametrize("score", [0.46, "NaN"])

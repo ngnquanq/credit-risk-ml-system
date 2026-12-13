@@ -16,6 +16,7 @@ _ALLOWED: dict[str, frozenset[str]] = {
                            "feature_set_sha256", "decided_at"}),
     "decision_fallback": frozenset({"reasons", "missing_groups", "error"}),
     "review_decision": frozenset({"from_status", "to_status", "reason_code", "reason"}),
+    "review_recorded": frozenset({"reason_code"}),
     "override_decision": frozenset({"direction", "reason_code", "from_status"}),
     "override_recorded": frozenset({"direction", "reason_code", "from_status"}),
     "claim_review": frozenset({"operation"}),

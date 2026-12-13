@@ -6,7 +6,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from audit.writer import AuditWriter
+from audit.writer import AuditEvent, AuditWriter
 from authz import Action, Principal, Resource, authorize
 from core import get_db, settings
 from decisions.status_log import REVIEW_LOCK_NAMESPACE
@@ -254,15 +254,26 @@ async def decide_review(
             await db.rollback()
             raise HTTPException(status_code=status.HTTP_409_CONFLICT,
                                 detail="Claim this review before recording a decision")
+    event_id = f"review:{uuid.uuid4().hex}"
     db.add(DbApplicationStatusLog(
         sk_id_curr=row.sk_id_curr,
         status=body.outcome,
         created_by=principal.sub,
-        event_id=f"review:{uuid.uuid4().hex}",
+        event_id=event_id,
         event_metadata={"reviewer": principal.sub, "from_status": resource.status,
                         "reason_code": body.reason_code, "reason": body.reason},
     ))
     if settings.review_leases_enabled:
         await db.delete(lease)
     await db.commit()
+    await audit.record(AuditEvent(
+        actor_sub=principal.sub,
+        actor_realm=principal.realm,
+        actor_roles=tuple(principal.roles),
+        action="review_recorded",
+        resource_type=resource.type,
+        resource_id=resource.id,
+        outcome="allowed",
+        details={"event_id": event_id, "status": body.outcome, "reason_code": body.reason_code},
+    ))
     return {"application_id": resource.id, "status": body.outcome}

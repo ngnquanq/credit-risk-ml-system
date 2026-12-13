@@ -483,7 +483,12 @@ async def audit_trace(
     await require_action(principal, Action.READ_AUDIT, Resource(type=resource_type, id=resource_id), audit)
     if reader is None:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Audit store is not configured")
-    return {"resource": resource, "events": await reader.trace(resource_type, resource_id)}
+    events = await reader.trace(resource_type, resource_id)
+    # These actions record authorization, including historical rows written before review_recorded existed.
+    for event in events:
+        if event["action"] in {"review_decision", "override_decision"}:
+            event["action"] += "_attempt"
+    return {"resource": resource, "events": events}
 
 
 # ---------------------------------------------------------------------------
