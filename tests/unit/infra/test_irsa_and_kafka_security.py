@@ -14,9 +14,6 @@ import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[3]
-EKS = ROOT / "platform/targets/eks-oss"
-AWS = ROOT / "platform/targets/aws-managed"
-RENDERED = EKS / "rendered"
 TF = ROOT / "infra/terraform/targets/eks-oss"
 sys.path.insert(0, str(TF))
 
@@ -46,46 +43,24 @@ def _write(files: dict[str, str], target: Path):
         (target / name).write_text(text)
 
 
-def _snapshot(path: Path):
-    backup = path.parent / f"{path.name}.keep-irsa"
-    if path.exists():
-        shutil.copytree(path, backup, dirs_exist_ok=True)
-        return backup
-    return None
-
-
-def _restore(path: Path, backup):
-    for item in path.iterdir():
-        if item.name != ".gitignore":
-            shutil.rmtree(item) if item.is_dir() else item.unlink()
-    if backup:
-        shutil.copytree(backup, path, dirs_exist_ok=True)
-        shutil.rmtree(backup)
+@pytest.fixture
+def prod_rendered(overlay_targets):
+    eks = overlay_targets / "eks-oss"
+    _write(render_outputs.render(SAMPLE, "prod"), eks / "rendered")
+    return eks
 
 
 @pytest.fixture
-def prod_rendered():
-    """Render sample prod outputs into the git-ignored rendered folder of eks-oss, and put it back afterwards."""
-    backup = _snapshot(RENDERED)
-    _write(render_outputs.render(SAMPLE, "prod"), RENDERED)
-    yield
-    _restore(RENDERED, backup)
-
-
-@pytest.fixture
-def aws_rendered():
-    aws_rendered_dir = AWS / "rendered"
-    backups = [(RENDERED, _snapshot(RENDERED)), (aws_rendered_dir, _snapshot(aws_rendered_dir))]
+def aws_rendered(overlay_targets):
+    managed = overlay_targets / "aws-managed"
     spec = importlib.util.spec_from_file_location("aws_managed_render_outputs_irsa", ROOT / "infra/terraform/targets/aws-managed/render_outputs.py")
     aws = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(aws)
     sample = {**SAMPLE, "rds_address": {"value": "ops.abc.us-east-1.rds.amazonaws.com"}, "redis_primary_endpoint": {"value": "master.feast.abc.cache.amazonaws.com"},
               "msk_bootstrap_brokers_sasl_scram": {"value": "b-1.crs.abc.c2.kafka.us-east-1.amazonaws.com:9096"}}
-    _write(aws.render(sample, "prod"), aws_rendered_dir)
-    _write(aws.eks_oss.render(sample, "prod", object_store="s3"), RENDERED)
-    yield
-    for path, backup in backups:
-        _restore(path, backup)
+    aws.write(aws.render(sample, "prod"), managed / "rendered", ())
+    aws.write(aws.eks_oss.render(sample, "prod", object_store="s3"), overlay_targets / "eks-oss/rendered", ())
+    return managed
 
 
 def _build(path: Path, *extra: str) -> list[dict]:
@@ -108,8 +83,8 @@ EKS_OSS_NO_AWS_CALLER = {"flink"}
 def test_every_first_party_iam_role_is_attached_to_its_service_account_in_the_prod_overlays(prod_rendered):
     found: dict[str, str] = {}
     for overlay in ("api/prod", "scoring/prod", "monitoring/prod", "feast/prod", "promoter/prod", "triton/prod", "flink"):
-        found.update(_annotated(_build(EKS / overlay)))
-    found.update(_annotated(_build(EKS / "external-secrets-prod")))
+        found.update(_annotated(_build(prod_rendered / overlay)))
+    found.update(_annotated(_build(prod_rendered / "external-secrets-prod")))
     for key, ns_sa in ROLES.items():
         sa = ns_sa.split("/")[1]
         if key in EKS_OSS_NO_AWS_CALLER:
@@ -123,16 +98,16 @@ def test_every_first_party_iam_role_is_attached_to_its_service_account_in_the_pr
 def test_aws_managed_prod_overlays_inherit_the_irsa_annotations(aws_rendered):
     found: dict[str, str] = {}
     for overlay in ("api/prod", "flink/prod", "feast/prod", "monitoring/prod", "scoring/prod"):
-        found.update(_annotated(_build(AWS / overlay)))
+        found.update(_annotated(_build(aws_rendered / overlay)))
     assert {"api-service", "flink"} <= set(found), found
 
 
 def test_prod_carries_no_static_aws_keys_and_eso_uses_web_identity(prod_rendered):
-    store = next(d for d in _build(EKS / "stores-prod") if d["kind"] == "ClusterSecretStore")
+    store = next(d for d in _build(prod_rendered / "stores-prod") if d["kind"] == "ClusterSecretStore")
     auth = store["spec"]["provider"]["aws"]["auth"]
     assert "jwt" in auth and "secretRef" not in auth
     for overlay in ("api/prod", "scoring/prod", "feast/prod", "promoter/prod", "triton/prod"):
-        text = yaml.safe_dump(_build(EKS / overlay))
+        text = yaml.safe_dump(_build(prod_rendered / overlay))
         assert "AWS_SECRET_ACCESS_KEY" not in text and "aws-credentials" not in text, overlay
 
 
@@ -166,8 +141,8 @@ def _env(container: dict) -> dict[str, str]:
 
 
 @pytest.fixture(scope="module")
-def secure_messaging():
-    return _build(EKS / "messaging/prod")
+def secure_messaging(overlay_targets):
+    return _build(overlay_targets / "eks-oss" / "messaging/prod")
 
 
 def test_broker_listens_only_with_sasl_ssl_for_clients(secure_messaging):

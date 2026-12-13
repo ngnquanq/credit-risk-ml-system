@@ -15,6 +15,11 @@ variable "ca_bundle" {
   description = "CA file for the emulator endpoint (or set AWS_CA_BUNDLE)"
 }
 
+variable "expected_aws_account" {
+  type    = string
+  default = null
+}
+
 locals {
   emulated = var.emulator_endpoint != ""
 }
@@ -23,7 +28,8 @@ locals {
 # credential chain). Nothing is stored here.
 provider "aws" {
   region                      = var.region
-  custom_ca_bundle            = var.ca_bundle
+  allowed_account_ids         = var.expected_aws_account == null ? null : [var.expected_aws_account]
+  custom_ca_bundle            = var.ca_bundle == "" ? null : var.ca_bundle
   s3_use_path_style           = local.emulated
   skip_credentials_validation = local.emulated
   skip_metadata_api_check     = local.emulated

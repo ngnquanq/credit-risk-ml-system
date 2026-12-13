@@ -12,6 +12,7 @@ import json
 import os
 import threading
 import time
+from pathlib import Path
 from typing import Dict, Any, Optional, List
 from kafka import KafkaConsumer, KafkaProducer
 from loguru import logger
@@ -46,41 +47,25 @@ TS_FIELDS = {
 FEATURE_READY_TOPIC = os.getenv("FEAST_TOPIC_READY_FEATURE", "hc.feature_ready")
 FEATURE_TIMEOUT_TOPIC = os.getenv("FEAST_TOPIC_TIMEOUT_FEATURE", "hc.feature_timeout")
 
+LIVENESS_FILE = Path("/tmp/feast-stream-live")
+READINESS_FILE = Path("/tmp/feast-stream-ready")
+PROGRESS_TIMEOUT_S = 120
+
+
 class FeastStreamProcessor:
     """Stream processor that materializes Kafka data to Feast online store with micro-batching."""
 
     def __init__(self, repo_path: str = "."):
         """Initialize feature store, Kafka producer, and batching infrastructure."""
         self.repo_path = repo_path
+        self.consumer_progress: dict[str, float] = {}
+        self.ready_consumers: set[str] = set()
 
         # Batching configuration
         self.batch_size = int(os.getenv("FEAST_BATCH_SIZE", 200))
         self.batch_timeout_sec = float(os.getenv("FEAST_BATCH_TIMEOUT_MS", 300)) / 1000.0
 
-        # Initialize Feast store using existing configuration
-        try:
-            self.fs = FeatureStore(repo_path=repo_path)
-            logger.info(f"Feast FeatureStore initialized from {repo_path}")
-
-            # Force refresh registry to get latest feature views (avoid stale cache)
-            try:
-                self.fs.refresh_registry()
-                logger.info("Registry refreshed from disk")
-            except Exception as refresh_error:
-                logger.warning(f"Could not refresh registry: {refresh_error}")
-
-            # Log available feature views for debugging
-            try:
-                stream_feature_views = [fv.name for fv in self.fs.list_stream_feature_views()]
-                logger.info(f"Available StreamFeatureViews: {stream_feature_views}")
-                if not stream_feature_views:
-                    logger.error("No StreamFeatureViews found! feast-apply may not have completed successfully.")
-            except Exception as list_error:
-                logger.warning(f"Could not list StreamFeatureViews during init: {list_error}")
-
-        except Exception as e:
-            logger.error(f"Failed to initialize Feast: {e}")
-            raise
+        self.fs = FeatureStore(repo_path=repo_path)
 
         logger.info(f"Kafka brokers: {KAFKA_BROKERS}")
         logger.info(f"Topics: {TOPICS}")
@@ -369,6 +354,8 @@ class FeastStreamProcessor:
                         value_deserializer=lambda x: x,
                         **kafka_python_config(),
                     )
+                    if not consumer.partitions_for_topic(topic):
+                        raise RuntimeError(f"Kafka topic {topic} has no visible partitions")
                     logger.info(f"Started {source} consumer for topic: {topic}")
 
                 while True:
@@ -377,13 +364,16 @@ class FeastStreamProcessor:
                         max_records=self.batch_size,
                     )
                     records = [message for partition_records in polled.values() for message in partition_records]
-                    if not records:
-                        continue
-                    offsets = self.process_kafka_batch(records, source)
-                    if offsets:
-                        consumer.commit(offsets=offsets)
+                    if records:
+                        offsets = self.process_kafka_batch(records, source)
+                        if offsets:
+                            consumer.commit(offsets=offsets)
+                    # An idle topic is healthy if polling still succeeds.
+                    self.consumer_progress[source] = time.monotonic()
+                    self.ready_consumers.add(source)
 
             except Exception as e:
+                self.ready_consumers.discard(source)
                 logger.error(f"Consumer error for {source}: {e}")
                 if consumer:
                     consumer.close()
@@ -394,22 +384,22 @@ class FeastStreamProcessor:
         """Start stream processor with consumer threads for all topics."""
         logger.info("Starting Feast Stream Processor with micro-batching...")
 
-        # Test Feast online store connectivity
-        try:
-            # Try a simple query to verify setup
-            self.fs.get_online_features(
-                features=["application_features:cnt_children"],
-                entity_rows=[{"sk_id_curr": "test_connectivity"}]
-            )
-            logger.info("Feast online store connectivity verified")
-        except Exception as e:
-            logger.warning(f"Feast connectivity test failed: {e}")
+        self.fs.refresh_registry()
+        registered = {view.name for view in self.fs.list_stream_feature_views()}
+        missing = set(self.feature_view_map.values()) - registered
+        if missing:
+            raise RuntimeError(f"Missing Feast stream feature views: {', '.join(sorted(missing))}")
+        self.fs.get_online_features(
+            features=["application_features:cnt_children"],
+            entity_rows=[{"sk_id_curr": "test_connectivity"}],
+        )
+        logger.info("Feast registry and online store connectivity verified")
 
         threading.Thread(target=self._readiness_sweeper_thread, daemon=True, name="ReadinessSweeper").start()
         logger.info(f"Started readiness sweeper every {self.sweep_interval_s}s")
 
         # Start consumer threads
-        threads = []
+        threads = {}
         for source, topic in TOPICS.items():
             thread = threading.Thread(
                 target=self.run_consumer_thread,
@@ -417,20 +407,38 @@ class FeastStreamProcessor:
                 daemon=True,
                 name=f"Consumer-{source}"
             )
+            self.consumer_progress[source] = time.monotonic()
             thread.start()
-            threads.append(thread)
+            threads[source] = thread
 
         logger.info(f"Started {len(threads)} consumer threads")
 
-        # Main monitoring loop
         try:
             while True:
-                time.sleep(30)
-                alive_threads = sum(1 for t in threads if t.is_alive())
-                logger.info(f"Status: {alive_threads}/{len(threads)} consumers running")
-
+                self.update_health(threads)
+                time.sleep(5)
         except KeyboardInterrupt:
             logger.info("Shutting down stream processor...")
+        finally:
+            READINESS_FILE.unlink(missing_ok=True)
+            LIVENESS_FILE.unlink(missing_ok=True)
+
+    def update_health(self, threads):
+        now = time.monotonic()
+        for source, thread in threads.items():
+            if not thread.is_alive() or now - self.consumer_progress[source] > PROGRESS_TIMEOUT_S:
+                raise RuntimeError(f"Feast consumer stopped making progress: {source}")
+
+        LIVENESS_FILE.touch()
+        if all(source in self.ready_consumers for source in threads):
+            try:
+                self.redis_client.ping()
+            except redis.exceptions.RedisError:
+                READINESS_FILE.unlink(missing_ok=True)
+            else:
+                READINESS_FILE.touch()
+        else:
+            READINESS_FILE.unlink(missing_ok=True)
 
 
 def main():
@@ -439,6 +447,8 @@ def main():
     script_dir = os.path.dirname(os.path.abspath(__file__))
     os.chdir(script_dir)
 
+    READINESS_FILE.unlink(missing_ok=True)
+    LIVENESS_FILE.unlink(missing_ok=True)
     configure_tracing()
     # Initialize and start processor
     processor = FeastStreamProcessor(repo_path=".")

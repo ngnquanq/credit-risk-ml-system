@@ -12,7 +12,7 @@
 | Data scientist | Notebooks, `train_register.py`, Kubeflow runs, MLflow promotion | Promoting a version to `Production` is the only deployment action a human takes. |
 | Platform engineer | `make k8s-*`, port-forwards, Kafka UI, Grafana, Kibana, load tests | |
 | Home Credit Default Risk dataset | CSVs mounted into Minikube and read by notebooks | Stands in for **both** the lender's internal history and the external credit bureau. The applicant's `sk_id_curr` must match a Kaggle `SK_ID_CURR` for any history or bureau feature to exist. |
-| Public container registries | Image pulls | `ngnquanq/credit-risk-api`, `-consumers`, `feast-repo:v18` are pushed by the author. `flink-pyflink`, `dbt-clickhouse` and the scoring images are built into Minikube's Docker daemon. |
+| Public container registries | Image pulls | `ngnquanq/credit-risk-api`, `-consumers`, `feast-repo:v19` are pushed by the author. `flink-pyflink`, `dbt-clickhouse` and the scoring images are built into Minikube's Docker daemon. |
 | GitHub | Source, CI, and a build-time dependency | The bento-builder Job clones the repo during every promotion, so a model rollout depends on GitHub being reachable. |
 
 ## 2.2 Containers (L2)

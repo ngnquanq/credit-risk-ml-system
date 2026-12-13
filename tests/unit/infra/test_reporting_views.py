@@ -139,7 +139,7 @@ def test_014_override_log_is_codes_and_role_only_and_granted():
 
 
 def test_clickhouse_user_targets_merge_their_key_and_never_replace_the_configmap():
-    makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
+    makefile = (ROOT / "make/observability-rules.mk").read_text(encoding="utf-8")
     target = makefile.split("k8s-monitoring-clickhouse-user:")[1].split("\nk8s-model-monitoring:")[0]
     assert "kubectl patch cm clickhouse-extra-users" in target and "--type=merge" in target
     assert "create configmap clickhouse-extra-users" not in target and "kubectl apply -f -" not in target.split("monitoring.xml")[0]

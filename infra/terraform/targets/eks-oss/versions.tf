@@ -7,13 +7,6 @@ terraform {
     }
   }
 
-  # Test: local state (terraform.tfstate in this folder, ignored by git through the repository's tfstate rules).
-  # Prod: remote state in S3 with locking; uncomment and fill in, then `terraform init -migrate-state`.
-  # backend "s3" {
-  #   bucket       = "<state bucket, versioned, SSE-KMS>"
-  #   key          = "credit-risk/eks-oss/terraform.tfstate"
-  #   region       = "us-east-1"
-  #   use_lockfile = true
-  #   encrypt      = true
-  # }
+  # The test root uses local state. scripts/prod-terraform.sh stages this root
+  # with a separate S3 backend configured for locking and encryption.
 }

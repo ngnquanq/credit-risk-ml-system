@@ -70,7 +70,7 @@ def _ints(text: str) -> list[int]:
 
 
 def build_summary(*, api_flow_text: str, api_flow_rc: int, applications: int, decision_rows: list[int],
-                  feature_ready_delta: int, dlq_delta: int, pii: str, triton_source: str, triton_ready: list[str]) -> dict:
+                  feature_ready_delta: int, dlq_delta: int, stream_events: bool, pii: str, triton_source: str, triton_ready: list[str]) -> dict:
     """The checks of the load test that are about correctness, applied to what one e2e run produced."""
     flow = parse_api_flow(api_flow_text)
     checks = [
@@ -81,6 +81,8 @@ def build_summary(*, api_flow_text: str, api_flow_rc: int, applications: int, de
          "detail": f"{applications} applications, decision rows per decided application {decision_rows}"},
         {"name": "feature_ready_equals_applications", "ok": applications > 0 and feature_ready_delta == applications,
          "detail": f"hc.feature_ready +{feature_ready_delta}, applications {applications}"},
+        {"name": "synthetic_application_on_feature_and_scoring_topics", "ok": stream_events,
+         "detail": "Matched the smoke application ID on both topics" if stream_events else "Missing matching stream events"},
         {"name": "no_new_enrichment_dlq", "ok": dlq_delta == 0, "detail": f"hc.enrichment.dlq +{dlq_delta}"},
         {"name": "pii_readable_through_api", "ok": pii == "ok", "detail": pii},
         {"name": "triton_model_from_s3", "ok": triton_source == "s3" and bool(triton_ready),
@@ -144,6 +146,7 @@ def main(argv: list[str] | None = None) -> int:
         api_flow_text=_read(d, "api_flow.out"), api_flow_rc=rc[0] if rc else 1,
         applications=apps[0] if apps else 0, decision_rows=_ints(_read(d, "decision_rows.txt")),
         feature_ready_delta=fr[0] if fr else -1, dlq_delta=dlq[0] if dlq else -1,
+        stream_events=_read(d, "stream_events.txt").strip() == "ok",
         pii=_read(d, "pii.txt", "not checked").strip(), triton_source=_read(d, "triton_source.txt", "unknown").strip(),
         triton_ready=parse_triton_index(_read(d, "triton_index.json")),
     )

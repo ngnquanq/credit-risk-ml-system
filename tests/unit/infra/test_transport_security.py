@@ -151,7 +151,7 @@ def test_cdc_role_defaults_to_alter_role_and_can_use_rds_replication():
 
 
 def test_new_targets_exist_and_no_existing_target_applies_the_operator():
-    makefile = (ROOT / "Makefile").read_text()
+    makefile = (ROOT / "make/security.mk").read_text()
     assert re.search(r"^k8s-external-secrets:", makefile, re.M) and re.search(r"^k8s-transport-ca:", makefile, re.M)
     others = re.sub(r"^k8s-external-secrets:.*?(?=^\S)", "", makefile, flags=re.M | re.S)
     # Target eks-oss installs the operator on purpose (its own target, not part of any existing one).

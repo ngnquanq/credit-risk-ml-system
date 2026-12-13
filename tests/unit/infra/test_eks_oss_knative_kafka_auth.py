@@ -6,7 +6,9 @@ import re
 import pytest
 import yaml
 
-from test_irsa_and_kafka_security import EKS, ROOT, _build, prod_rendered  # noqa: F401  (fixture)
+from test_irsa_and_kafka_security import ROOT, _build, prod_rendered  # noqa: F401  (fixture)
+
+EKS = ROOT / "platform/targets/eks-oss"
 
 ACLS = EKS / "components/kafka-client-users/apply-acls.sh"
 ENDPOINTS = (ROOT / "platform/config/endpoints/endpoints.env").read_text()
@@ -87,9 +89,8 @@ def test_acl_scopes_match_what_each_client_uses():
         )
 
 
-@pytest.mark.usefixtures("prod_rendered")
-def test_broker_enforces_acls_and_runs_the_acl_sidecar():
-    docs = _build(EKS / "messaging/prod")
+def test_broker_enforces_acls_and_runs_the_acl_sidecar(prod_rendered):
+    docs = _build(prod_rendered / "messaging/prod")
     sts = _one(docs, "StatefulSet", "kafka-broker")
     containers = {c["name"]: c for c in sts["spec"]["template"]["spec"]["containers"]}
     env = {e["name"]: e for e in containers["kafka"]["env"]}
@@ -128,9 +129,8 @@ def test_broker_enforces_acls_and_runs_the_acl_sidecar():
     }
 
 
-@pytest.mark.usefixtures("prod_rendered")
-def test_scoring_knative_resources_use_tls_scram_with_their_own_secret():
-    docs = _build(EKS / "scoring/prod")
+def test_scoring_knative_resources_use_tls_scram_with_their_own_secret(prod_rendered):
+    docs = _build(prod_rendered / "scoring/prod")
     source = _one(docs, "KafkaSource", "feature-ready-source")["spec"]
     assert source["bootstrapServers"] == [BOOTSTRAP]
     assert source["net"]["sasl"]["enable"] and source["net"]["tls"]["enable"]
@@ -159,9 +159,8 @@ def test_scoring_knative_resources_use_tls_scram_with_their_own_secret():
     assert "PLAINTEXT" not in yaml.safe_dump(docs)
 
 
-@pytest.mark.usefixtures("prod_rendered")
-def test_monitoring_job_reads_the_scoring_topic_over_tls_scram_as_its_own_user():
-    docs = _build(EKS / "monitoring/prod")
+def test_monitoring_job_reads_the_scoring_topic_over_tls_scram_as_its_own_user(prod_rendered):
+    docs = _build(prod_rendered / "monitoring/prod")
     cron = _one(docs, "CronJob", "model-monitoring")
     pod = cron["spec"]["jobTemplate"]["spec"]["template"]["spec"]
     container = pod["containers"][0]

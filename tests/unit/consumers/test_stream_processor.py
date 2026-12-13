@@ -142,6 +142,9 @@ class TestProcessKafkaBatch:
             commits = []
             polls = 0
 
+            def partitions_for_topic(self, topic):
+                return {0}
+
             def poll(self, **kwargs):
                 self.polls += 1
                 if self.polls == 1:
@@ -179,6 +182,9 @@ class TestProcessKafkaBatch:
         class Consumer:
             commits = []
             polls = 0
+
+            def partitions_for_topic(self, topic):
+                return {0}
 
             def poll(self, **kwargs):
                 self.polls += 1
@@ -330,3 +336,62 @@ class TestTransportSecurity:
             stream_processor.FeastStreamProcessor(repo_path="/tmp/fake")
         assert "security_protocol" not in MockKP.call_args.kwargs
         assert "ssl" not in MockRedis.call_args.kwargs and "password" not in MockRedis.call_args.kwargs
+
+
+@pytest.mark.parametrize("failure", ["registry", "online store", "stopped consumer"])
+def test_deployed_stream_command_initializes_tracing_and_fails_unhealthy_workers(failure, monkeypatch, tmp_path):
+    import runpy
+    from pathlib import Path
+
+    module = _processor_module()
+    processor = _build_processor()
+    processor._mock_fs.list_stream_feature_views.return_value = [
+        SimpleNamespace(name=name) for name in processor.feature_view_map.values()
+    ]
+    if failure == "registry":
+        processor._mock_fs.refresh_registry.side_effect = RuntimeError("registry")
+    if failure == "online store":
+        processor._mock_fs.get_online_features.side_effect = RuntimeError("online store")
+    monkeypatch.setattr(module, "FeastStreamProcessor", lambda **kwargs: processor)
+    tracing = MagicMock()
+    monkeypatch.setattr(module, "configure_tracing", tracing)
+    monkeypatch.setattr(module.os, "chdir", lambda _: None)
+    monkeypatch.setattr(module, "LIVENESS_FILE", tmp_path / "live")
+    monkeypatch.setattr(module, "READINESS_FILE", tmp_path / "ready")
+    monkeypatch.setitem(sys.modules, "stream_processor", module)
+    for name, attrs in (
+        ("entities", ("customer",)),
+        ("feature_views", ("fv_application_features", "fv_external", "fv_dwh")),
+        ("feature_services", ("realtime_scoring_v1",)),
+    ):
+        dependency = types.ModuleType(name)
+        for attr in attrs:
+            setattr(dependency, attr, object())
+        monkeypatch.setitem(sys.modules, name, dependency)
+    monkeypatch.setattr(module.threading, "Thread", lambda **_: SimpleNamespace(start=lambda: None, is_alive=lambda: False))
+
+    repository = Path(module.__file__).with_name("repository.py")
+    monkeypatch.setattr(sys, "argv", [str(repository), "stream"])
+    reason = "stopped making progress" if failure == "stopped consumer" else failure
+    with pytest.raises(RuntimeError, match=reason):
+        runpy.run_path(str(repository), run_name="__main__")
+    tracing.assert_called_once()
+    assert not (tmp_path / "live").exists() and not (tmp_path / "ready").exists()
+
+
+def test_consumer_progress_controls_readiness_and_liveness(monkeypatch, tmp_path):
+    module = _processor_module()
+    processor = _build_processor()
+    monkeypatch.setattr(module, "LIVENESS_FILE", tmp_path / "live")
+    monkeypatch.setattr(module, "READINESS_FILE", tmp_path / "ready")
+    live_thread = SimpleNamespace(is_alive=lambda: True)
+    threads = {"application": live_thread}
+    processor.consumer_progress["application"] = module.time.monotonic()
+    processor.update_health(threads)
+    assert (tmp_path / "live").exists() and not (tmp_path / "ready").exists()
+    processor.ready_consumers.add("application")
+    processor.update_health(threads)
+    assert (tmp_path / "ready").exists()
+    processor.consumer_progress["application"] -= module.PROGRESS_TIMEOUT_S + 1
+    with pytest.raises(RuntimeError, match="stopped making progress"):
+        processor.update_health(threads)

@@ -49,7 +49,7 @@ def test_issuer_kustomization_lists_the_issuer_file():
 
 
 def test_make_creates_the_ca_before_keycloak_and_waits_for_it():
-    make = (ROOT / "Makefile").read_text()
+    make = (ROOT / "make/security.mk").read_text()
     assert re.search(r"^k8s-identity: .*\bk8s-certificates\b", make, re.M)
     assert re.search(r"^k8s-certificates: k8s-cert-manager", make, re.M)
     block = make.split("k8s-certificates: k8s-cert-manager", 1)[1].split("\n\n", 1)[0]

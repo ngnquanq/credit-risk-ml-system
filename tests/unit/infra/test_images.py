@@ -36,6 +36,7 @@ def test_images_without_a_tag_are_tagged_by_the_component():
 def test_the_makefile_builds_with_the_tag_the_manifests_expect():
     makefile = (ROOT / "Makefile").read_text()
     default = re.search(r"^IMAGE_TAG \?= (\S+)", makefile, re.M).group(1)
+    recipes = "\n".join(path.read_text() for path in (ROOT / "make").glob("*.mk"))
     for name in ("ngnquanq/credit-risk-api", "ngnquanq/credit-risk-consumers", "flink-pyflink", "dbt-clickhouse", "crs/promoter"):
         assert TAGS[name] == default, f"{name}: component says {TAGS[name]}, Makefile builds {default}"
-        assert f"-t {name}:$(IMAGE_TAG)" in makefile, f"the Makefile does not tag {name} with IMAGE_TAG"
+        assert f"-t {name}:$(IMAGE_TAG)" in recipes, f"the Makefile does not tag {name} with IMAGE_TAG"

@@ -10,6 +10,7 @@ metadata:
     app: flink-submit
     job: bureau-aggregation-etl
 spec:
+  activeDeadlineSeconds: 420
   backoffLimit: 5
   template:
     metadata:
@@ -36,8 +37,11 @@ spec:
             - bash
             - -lc
             - |
+              set -euo pipefail
               echo "Waiting for Flink JobManager..."
-              until curl -sf http://flink-jobmanager:8081/overview > /dev/null 2>&1; do
+              for attempt in $(seq 1 30); do
+                if curl --max-time 3 -sf http://flink-jobmanager:8081/overview > /dev/null 2>&1; then break; fi
+                if [ "$attempt" = 30 ]; then echo "Flink JobManager did not become ready" >&2; exit 1; fi
                 sleep 5
               done
               echo "Submitting Bureau Aggregation ETL job..."
@@ -46,7 +50,7 @@ spec:
                 -pyexec python3 \
                 -py /opt/app/jobs/bureau_aggregation_etl.py \
                 -pyfs /opt/app/jobs
-              echo "✅ Bureau Aggregation ETL job submitted"
+              echo "Bureau Aggregation ETL job submitted"
           env:
             # Unset keeps earliest-offset; latest-offset avoids a full CDC replay on a resubmit without checkpoints.
             - name: FLINK_SCAN_STARTUP_MODE

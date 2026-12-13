@@ -31,7 +31,7 @@ def test_scripts_parse(script):
 )
 def test_make_targets_have_help_and_phony(target):
     assert re.search(rf"^{target}: ## \S.+$", LAB_MK, re.MULTILINE)
-    assert target in re.search(r"^\.PHONY:(.*)$", LAB_MK, re.MULTILINE).group(1)
+    assert f".PHONY: {target}\n" in LAB_MK
     assert not re.search(rf"^{target}:", (ROOT / "Makefile").read_text(), re.MULTILINE)
 
 
@@ -71,7 +71,7 @@ def test_lab_cpu_overlay_builds_on_cpu_and_gpu_overlay_on_base():
 
 
 def test_eks_oss_test_apply_patches_lab_memory():
-    main = (ROOT / "Makefile").read_text()
+    main = (ROOT / "make/eks-oss.mk").read_text()
     assert "$(TRITON_LAB_PATCH)" in main and "filter test,$(ENV)" in main
 
 
@@ -92,7 +92,7 @@ def test_ingress_nginx_status_codes_are_in_the_repo_and_k8s_up():
     )
     assert kust["resources"] == ["configmap.yaml"]
     up = re.search(
-        r"^k8s-up:.*?(?=^\S)", (ROOT / "Makefile").read_text(), re.MULTILINE | re.DOTALL
+        r"^k8s-up:.*?(?=^\S)", LAB_MK, re.MULTILINE | re.DOTALL
     ).group(0)
     assert "platform/foundation/ingress-nginx" in up
 

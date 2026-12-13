@@ -1,7 +1,6 @@
 # E13 audit trail wiring for a Minikube cluster. The audit database is separate from `operations` and is not part of
 # 03-db-init, so this target creates it. Passwords are generated here, applied to the roles over stdin and written to
 # the Secret; they are never printed.
-.PHONY: k8s-audit
 
 AUDIT_PG_NAMESPACE ?= data-services
 AUDIT_PG_POD ?= ops-postgres-0
@@ -14,6 +13,7 @@ AUDIT_SECRETS_SOURCE ?= env
 AUDIT_SCHEMA_DIR := services/loan-api/schema/audit
 AUDIT_PSQL := kubectl exec -i -n $(AUDIT_PG_NAMESPACE) $(AUDIT_PG_POD) -- sh -c 'exec psql -q -v ON_ERROR_STOP=1 -U "$$POSTGRES_USER" -d "$$0"'
 
+.PHONY: k8s-audit
 k8s-audit: ## Create the audit database, roles and Secret audit-secrets, then restart the API (AUDIT_SECRETS_SOURCE=env|eso)
 	@test "$(AUDIT_SECRETS_SOURCE)" = env -o "$(AUDIT_SECRETS_SOURCE)" = eso || (echo "AUDIT_SECRETS_SOURCE must be env or eso" && exit 2)
 	@echo "SELECT 'CREATE DATABASE audit' WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'audit') \\gexec" | $(AUDIT_PSQL) postgres
@@ -32,3 +32,15 @@ k8s-audit: ## Create the audit database, roles and Secret audit-secrets, then re
 	fi
 	kubectl rollout restart deployment/$(AUDIT_API_DEPLOYMENT) -n api-gateway
 	kubectl rollout status deployment/$(AUDIT_API_DEPLOYMENT) -n api-gateway --timeout=300s
+
+.PHONY: k8s-decision-recorder
+k8s-decision-recorder: ## Deploy the decision recorder and the daily audit verification job
+	kubectl apply -k services/loan-api/deploy/decision-recorder/
+
+.PHONY: chaos-drill
+chaos-drill: ## Failover drill under load: make chaos-drill TARGET=scoring|kafka-1|ops-db|api|decision-recorder|keycloak-0
+	TARGET=$(TARGET) scripts/chaos/drill.sh
+
+.PHONY: restore-drill
+restore-drill: ## Restore the operational DB from backup into a new cluster and check RPO/RTO
+	scripts/chaos/restore.sh

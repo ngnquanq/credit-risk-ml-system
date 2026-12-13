@@ -1,0 +1,165 @@
+"""Local regression checks for the deployment command entry points."""
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+from types import ModuleType, SimpleNamespace
+
+import pytest
+import yaml
+
+from conftest import copy_overlay_sources
+
+ROOT = Path(__file__).resolve().parents[3]
+
+
+def test_bare_make_lists_documented_commands_and_every_command_is_phony(tmp_path):
+    stub = tmp_path / "kubectl"
+    stub.write_text("#!/bin/sh\nexit 97\n")
+    stub.chmod(0o700)
+    env = {"PATH": f"{tmp_path}:{os.defpath}", "HOME": str(tmp_path)}
+    default = subprocess.check_output(["make"], cwd=ROOT, env=env, text=True)
+    assert default == subprocess.check_output(["make", "help"], cwd=ROOT, env=env, text=True)
+    assert "k8s-audit " in default and "test-env-up " in default
+    for path in (ROOT / "Makefile", *(ROOT / "make").glob("*.mk")):
+        source = path.read_text()
+        for target in re.findall(r"^([a-zA-Z][\w-]*):(?![=])", source, re.M):
+            assert f".PHONY: {target}\n{target}:" in source
+
+
+def test_render_copy_excludes_and_preserves_preexisting_deployment_outputs(tmp_path):
+    source = tmp_path / "source"
+    scratch = tmp_path / "scratch"
+    for directory in ("platform", "services", "portals", "contracts"):
+        (source / directory).mkdir(parents=True)
+    files = {
+        "eks-oss/rendered/irsa/deploy-output.yaml": b"original-eks-oss",
+        "aws-managed/rendered/managed-endpoints/config.yaml": b"original-managed",
+    }
+    for name, content in files.items():
+        path = source / "platform/targets" / name
+        path.parent.mkdir(parents=True)
+        path.write_bytes(content)
+    copy_overlay_sources(source, scratch)
+    for name, original in files.items():
+        copied = scratch / "platform/targets" / name
+        assert not copied.exists()
+        copied.parent.mkdir(parents=True, exist_ok=True)
+        copied.write_bytes(b"generated-for-test")
+        assert (source / "platform/targets" / name).read_bytes() == original
+
+
+@pytest.mark.parametrize("visible_after_create", [False, True])
+def test_topic_job_fails_unless_every_topic_exists_after_creation(monkeypatch, visible_after_create):
+    script = next(yaml.safe_load_all(
+        (ROOT / "platform/foundation/integration/message-broker/04-kafka-init.yaml").read_text()
+    ))["data"]["create_topics.py"]
+    metadata = SimpleNamespace(error=None, partitions={0})
+    expected = "expected-topic"
+    requested = []
+    package = ModuleType("confluent_kafka")
+    admin = ModuleType("confluent_kafka.admin")
+
+    def creation_raced():
+        raise RuntimeError("creation raced")
+
+    class AdminClient:
+        def __init__(self, config):
+            self.config = config
+
+        def list_topics(self, *, timeout):
+            return SimpleNamespace(topics={expected: metadata} if requested and visible_after_create else {})
+
+        def create_topics(self, topics, *, request_timeout):
+            requested.extend(topics)
+            return {expected: SimpleNamespace(result=creation_raced)}
+
+    admin.AdminClient = AdminClient
+    admin.NewTopic = lambda name, **_: name
+    monkeypatch.setitem(sys.modules, "confluent_kafka", package)
+    monkeypatch.setitem(sys.modules, "confluent_kafka.admin", admin)
+    monkeypatch.setenv("KAFKA_BOOTSTRAP_SERVERS", "broker:9092")
+    monkeypatch.setenv("KAFKA_SECURITY_PROTOCOL", "PLAINTEXT")
+    monkeypatch.setenv("TOPIC_TEST_EXPECTED", expected)
+    monkeypatch.setenv("TOPIC_REPLICATION_FACTOR", "3")
+    monkeypatch.setattr("time.sleep", lambda _: None)
+    if visible_after_create:
+        exec(script, {})
+    else:
+        with pytest.raises(SystemExit, match="Missing Kafka topics: expected-topic"):
+            exec(script, {})
+    assert expected in requested and "3" not in requested
+
+
+@pytest.mark.parametrize("name", ["02-flink-submit-cdc.yaml", "03-flink-submit-bureau.yaml"])
+@pytest.mark.parametrize("manager_ready", [True, False])
+def test_flink_submit_fails_on_bad_submission_or_unavailable_manager(tmp_path, name, manager_ready):
+    container = yaml.safe_load((ROOT / "services/stream-features/deploy" / name).read_text())["spec"]["template"]["spec"]["containers"][0]
+    for command, body in {
+        "curl": f"exit {0 if manager_ready else 1}",
+        "flink": "exit 44",
+        "sleep": "exit 0",
+    }.items():
+        file = tmp_path / command
+        file.write_text(f"#!/bin/sh\n{body}\n")
+        file.chmod(0o700)
+    result = subprocess.run(["bash", "-c", container["command"][-1]], capture_output=True, text=True,
+                            env={"PATH": f"{tmp_path}:{os.defpath}"})
+    assert result.returncode == (44 if manager_ready else 1)
+    assert "submitted" not in result.stdout
+
+
+@pytest.mark.parametrize("mode", ["earliest-offset", "latest-offset"])
+def test_flink_recovery_sets_explicit_cold_start_and_separates_submit_jobs(mode, monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT / "scripts/test-env"))
+    from flink_recover import prepare_manifests
+
+    config = {"kind": "ConfigMap", "metadata": {"name": "flink-config"}, "data": {}}
+    names = ("flink-submit-pii", "flink-submit-bureau")
+    jobs = [{"kind": "Job", "metadata": {"name": name}} for name in names]
+    infra, submit = prepare_manifests(yaml.safe_dump_all([config, *jobs]), mode)
+    assert infra[0]["data"]["FLINK_SCAN_STARTUP_MODE"] == mode
+    assert [job["metadata"]["name"] for job in submit] == list(names)
+
+
+@pytest.mark.parametrize("target", ["eks-oss", "aws-managed"])
+@pytest.mark.parametrize("env", ["test", "prod"])
+def test_secret_make_dry_run_disables_writes_and_selects_the_expected_environment(tmp_path, target, env):
+    result = subprocess.check_output(
+        ["make", "-n", f"target-{target}-put-secrets", f"ENV={env}", "APPLY=0"],
+        cwd=ROOT, env={"PATH": os.defpath, "HOME": str(tmp_path)}, text=True,
+    )
+    assert "--apply" not in result and "verify-backend" not in result
+    assert f"--env {env}" in result
+    assert ("AWS_ENDPOINT_URL=" in result and "emulator_credentials" in result) == (env == "test")
+
+
+def test_prod_backend_checks_identity_before_init_and_enforces_locking(tmp_path):
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    aws = bin_dir / "aws"
+    aws.write_text('#!/bin/sh\nprintf "%s\\n" "$ACCOUNT"\n')
+    terraform = bin_dir / "terraform"
+    terraform.write_text(r"""#!/bin/bash
+set -eu
+stage="${1#-chdir=}"
+printf '%s\n' "${*:2}" >> "$TRACE"
+grep -q 'use_lockfile *= true' "$stage/backend_override.tf"
+grep -q 'allowed_account_ids = \["123456789012"\]' "$stage/backend_override.tf"
+test "$AWS_IGNORE_CONFIGURED_ENDPOINT_URLS" = true
+""")
+    aws.chmod(0o700)
+    terraform.chmod(0o700)
+    trace = tmp_path / "trace"
+    command = ["bash", "scripts/prod-terraform.sh", "aws-managed", "plan"]
+    env = {"PATH": f"{bin_dir}:{os.defpath}", "HOME": str(tmp_path), "TRACE": str(trace), "TMPDIR": str(tmp_path),
+           "TF_PROD_STATE_BUCKET": "test-state-bucket", "AWS_PROD_ACCOUNT_ID": "123456789012"}
+    failed = subprocess.run(command, cwd=ROOT, env={**env, "ACCOUNT": "333333333333"}, capture_output=True, text=True)
+    assert failed.returncode == 2 and not trace.exists()
+    allowed = subprocess.run(command, cwd=ROOT, env={**env, "ACCOUNT": "123456789012"}, capture_output=True, text=True)
+    assert allowed.returncode == 0, allowed.stderr
+    run = trace.read_text()
+    assert "-backend-config=key=credit-risk/aws-managed/terraform.tfstate" in run
+    assert "plan -var-file=prod.tfvars -lock=true" in run
+    assert "-var emulator_endpoint=" in run

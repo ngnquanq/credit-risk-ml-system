@@ -123,9 +123,11 @@ def apply():
 
 def start_stream_processor():
     """Start the Kafka stream processor to materialize data to online store."""
-    from stream_processor import FeastStreamProcessor
-    processor = FeastStreamProcessor(repo_path=".")
-    processor.start()
+    if __package__:
+        from .stream_processor import main
+    else:
+        from stream_processor import main
+    main()
 
 
 if __name__ == "__main__":

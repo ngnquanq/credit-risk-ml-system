@@ -29,7 +29,7 @@ def test_scripts_parse(script):
 @pytest.mark.parametrize("target", TARGETS)
 def test_make_target_has_help_text(target):
     assert re.search(rf"^{target}: ## \S.+$", MAKEFILE, re.MULTILINE), target
-    assert target in re.search(r"^\.PHONY:(.*)$", MAKEFILE, re.MULTILINE).group(1)
+    assert f".PHONY: {target}\n" in MAKEFILE
 
 
 def test_make_targets_do_not_redefine_existing_ones():
@@ -62,7 +62,7 @@ def test_flink_is_never_submitted_by_the_scripts():
     for path in SCRIPTS.glob("*.sh"):
         text = path.read_text()
         assert not re.search(r"\bflink run\s", text)
-        assert "flink-resubmit.sh" not in text.replace("bash ~/crs-logs/lt2/flink-resubmit.sh", "")
+        assert "flink-resubmit.sh" not in text
 
 
 def test_e2e_stops_before_submitting_when_flink_is_idle():
@@ -85,14 +85,14 @@ def test_parse_triton_index():
 
 
 def _summary(**over):
-    facts = dict(api_flow_text=GOOD_FLOW, api_flow_rc=0, applications=1, decision_rows=[1], feature_ready_delta=1, dlq_delta=0,
+    facts = dict(api_flow_text=GOOD_FLOW, api_flow_rc=0, applications=1, decision_rows=[1], feature_ready_delta=1, dlq_delta=0, stream_events=True,
                  pii="ok", triton_source="s3", triton_ready=["credit_risk"])
     return e2e_summary.build_summary(**{**facts, **over})
 
 
 def test_summary_passes_on_a_clean_run():
     result = _summary()
-    assert result["passed"] and all(c["ok"] for c in result["checks"]) and len(result["checks"]) == 6
+    assert result["passed"] and all(c["ok"] for c in result["checks"]) and len(result["checks"]) == 7
 
 
 @pytest.mark.parametrize("over,failed", [
@@ -100,6 +100,7 @@ def test_summary_passes_on_a_clean_run():
     ({"decision_rows": [2]}, "one_automated_decision_per_application"),
     ({"decision_rows": []}, "one_automated_decision_per_application"),
     ({"feature_ready_delta": 2}, "feature_ready_equals_applications"),
+    ({"stream_events": False}, "synthetic_application_on_feature_and_scoring_topics"),
     ({"dlq_delta": 1}, "no_new_enrichment_dlq"),
     ({"pii": "HTTP 500"}, "pii_readable_through_api"),
     ({"triton_source": "other"}, "triton_model_from_s3"),
@@ -113,7 +114,7 @@ def test_summary_fails_on_each_broken_check(over, failed):
 
 def test_summary_cli_exit_code(tmp_path):
     files = {"api_flow.out": GOOD_FLOW, "api_flow.rc": "0", "apps.txt": "1", "decision_rows.txt": "1\n", "feature_ready.txt": "1",
-             "dlq.txt": "0", "pii.txt": "ok", "triton_source.txt": "s3", "triton_index.json": TRITON}
+             "dlq.txt": "0", "stream_events.txt": "ok", "pii.txt": "ok", "triton_source.txt": "s3", "triton_index.json": TRITON}
     for name, text in files.items():
         (tmp_path / name).write_text(text)
     run = lambda: subprocess.run([sys.executable, str(SCRIPTS / "e2e_summary.py"), "summary", "--dir", str(tmp_path)], capture_output=True, text=True)  # noqa: E731
@@ -122,3 +123,199 @@ def test_summary_cli_exit_code(tmp_path):
     (tmp_path / "dlq.txt").write_text("3")
     bad = run()
     assert bad.returncode == 1 and json.loads(bad.stdout)["passed"] is False
+
+
+@pytest.fixture
+def stubbed_startup(tmp_path):
+    """An isolated Make project using the real entry points and a fake lab toolchain."""
+    import os
+    import shutil
+
+    work = tmp_path / "repo"
+    (work / "scripts").mkdir(parents=True)
+    shutil.copy(ROOT / "Makefile", work)
+    shutil.copytree(ROOT / "make", work / "make")
+    shutil.copytree(SCRIPTS, work / "scripts/test-env")
+    shutil.copy(ROOT / "scripts/wait-cdc-connector.sh", work / "scripts")
+    for target in ("eks-oss", "aws-managed"):
+        (work / "infra/terraform/targets" / target).mkdir(parents=True)
+        rendered_dir = work / "platform/targets" / target / "rendered"
+        rendered_dir.mkdir(parents=True)
+        (rendered_dir / "target-config.env").touch()
+    (work / "platform/targets/eks-oss/scripts").mkdir()
+    prepare = work / "platform/targets/eks-oss/scripts/emulator-prepare.sh"
+    prepare.write_text('echo "prepare $KUBECONFIG" >> "$TRACE"\n')
+    emulator_script = work / "infra/emulator/run.sh"
+    emulator_script.parent.mkdir()
+    emulator_script.write_text('echo "emulator $*" >> "$TRACE"\n')
+    emulator = tmp_path / "emulator"
+    emulator.mkdir()
+    (emulator / "ca.pem").write_text("test CA")
+    (emulator / "emulator_credentials").write_text("synthetic credentials")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    stub = bin_dir / "stub"
+    stub.write_text(f"""#!{sys.executable}
+import json
+import os
+import pathlib
+import sys
+
+tool = pathlib.Path(sys.argv[0]).name
+args = sys.argv[1:]
+config = pathlib.Path(os.environ["KUBECONFIG"])
+with open(os.environ["TRACE"], "a") as trace:
+    print(tool, *args, file=trace)
+if tool == "minikube":
+    if "status" in args:
+        print("Running/Running")
+    elif "update-context" in args:
+        config.write_text("https://test-cluster:8443")
+    else:
+        sys.exit("unexpected minikube command")
+elif tool == "kubectl":
+    if args[0] == "--context=mlops":
+        print(os.environ["CONFIGURED_SERVER"])
+    elif args[:2] == ["config", "view"]:
+        key = args[-1]
+        print("mlops" if key == "jsonpath={{.clusters[0].name}}" else
+              "" if "skip-tls" in key else config.read_text())
+    elif args[:2] == ["config", "set-cluster"]:
+        config.write_text("https://invalid.invalid")
+    elif args[:2] == ["config", "current-context"]:
+        print("mlops")
+    else:
+        assert config.read_text() == "https://test-cluster:8443", config
+        if "--raw" in args and "/connectors/" in args[-1]:
+            print(json.dumps({{"connector": {{"state": "RUNNING"}},
+                               "tasks": [{{"state": os.environ["CONNECT_TASK"]}}]}}))
+        elif "jsonpath={{.data.CDC_CONNECTOR_NAME}}" in args:
+            print("postgres-application-connector")
+        elif "create" in args and any("cdc-role-job" in arg for arg in args):
+            print("job.batch/cdc-role-test")
+elif tool == "terraform":
+    if "apply" in args:
+        assert os.environ["AWS_CA_BUNDLE"] == str(pathlib.Path(os.environ["EMULATOR_STATE_DIR"]) / "ca.pem")
+    if "output" in args:
+        print("{{}}")
+elif tool == "aws":
+    assert args[:2] == ["s3", "ls"]
+    print("registry.db")
+elif tool == "test-python":
+    if "render_outputs.py" in args:
+        sys.stdin.read()
+    elif args[0] == "-c" and "import boto3" not in args[1]:
+        os.execv({sys.executable!r}, [{sys.executable!r}, *args])
+""")
+    stub.chmod(0o700)
+    for name in ("kubectl", "minikube", "terraform", "aws", "test-python", "sleep"):
+        (bin_dir / name).symlink_to(stub)
+    home = tmp_path / "home"
+    home.mkdir()
+    unrelated = tmp_path / "other-kubeconfig"
+    unrelated.write_text("https://unrelated-cluster")
+    trace = tmp_path / "trace"
+    trace.touch()
+
+    def run(target, *args, server="https://test-cluster:8443", task="RUNNING"):
+        trace.write_text("")
+        result = subprocess.run(
+            [shutil.which("make"), "-s", target, "TARGET=aws-managed", "SKIP_ESO=1",
+             f"PYTHON={bin_dir / 'test-python'}", f"KUBECONFIG={unrelated}", *args],
+            cwd=work, capture_output=True, text=True,
+            env={"PATH": f"{bin_dir}:{os.defpath}", "HOME": str(home), "TRACE": str(trace),
+                 "EMULATOR_STATE_DIR": str(emulator), "CONFIGURED_SERVER": server, "CONNECT_TASK": task},
+        )
+        assert unrelated.read_text() == "https://unrelated-cluster"
+        return result, trace.read_text()
+
+    return run, emulator, prepare
+
+
+def test_managed_startup_uses_shared_apply_ca_and_pinned_context(stubbed_startup):
+    run, emulator, _ = stubbed_startup
+    result, trace = run("test-env-up", "CONFIRM_KAFKA_SWITCH=1")
+    assert result.returncode == 0 and "test-env-up finished" in result.stdout, result.stderr
+    assert "minikube status -p mlops" in trace and "minikube start" not in trace
+    assert "kubectl --context=mlops config view --minify --flatten --raw" in trace
+    assert f"-var msk_ca_certificate_file={emulator}/ca.pem" in trace
+    assert f"-var ca_bundle={emulator}/ca.pem" in trace
+    assert trace.count("terraform apply ") == 1
+    assert trace.count("prepare ") == 2
+    assert trace.index("get --raw=/readyz") < trace.index("emulator start")
+    assert trace.index("terraform apply ") < trace.index("prepare ")
+
+
+@pytest.mark.parametrize(("args", "message"), [
+    ([], "CONFIRM_KAFKA_SWITCH=1"),
+    (["CONFIRM_KAFKA_SWITCH=0"], "CONFIRM_KAFKA_SWITCH=1"),
+    (["CONFIRM_KAFKA_SWITCH=1", "TEST_ENV_RESET_PII=1"], "PII reset is disabled"),
+])
+def test_startup_requires_confirmation_and_refuses_unverified_pii_reset(stubbed_startup, args, message):
+    run, _, _ = stubbed_startup
+    result, trace = run("test-env-up", *args)
+    assert result.returncode == 2 and message in result.stderr
+    assert not trace
+
+
+def test_managed_startup_checks_shared_helper_before_terraform(stubbed_startup):
+    run, _, prepare = stubbed_startup
+    prepare.unlink()
+    result, trace = run("test-env-up", "CONFIRM_KAFKA_SWITCH=1")
+    assert result.returncode != 0 and "helper is missing" in result.stderr
+    assert not trace
+
+
+def test_mismatched_minikube_server_fails_before_writes(stubbed_startup):
+    run, _, _ = stubbed_startup
+    result, trace = run("test-env-up", "CONFIRM_KAFKA_SWITCH=1", server="https://unrelated-cluster")
+    assert result.returncode != 0 and "server does not match Minikube profile" in result.stderr
+    assert "kubectl --request-timeout" not in trace
+    assert "emulator start" not in trace and "terraform " not in trace and " exec " not in trace
+
+
+def test_managed_cdc_waits_in_order_for_roles_registration_and_task_health(stubbed_startup):
+    run, _, _ = stubbed_startup
+    result, trace = run("k8s-target-aws-managed", "CONFIRM_KAFKA_SWITCH=1")
+    assert result.returncode == 0, result.stderr
+    steps = [
+        "wait -n data-services --for=condition=complete job.batch/cdc-role-test",
+        "rollout status deployment/debezium-connect",
+        "apply -f platform/foundation/integration/cdc/02-connector-init.yaml",
+        "wait -n data-services --for=condition=complete job/cdc-connector-init",
+        "/connectors/postgres-application-connector/status",
+    ]
+    positions = [trace.index(step) for step in steps]
+    assert positions == sorted(positions)
+    failed, _ = run("k8s-target-aws-managed", "CONFIRM_KAFKA_SWITCH=1", task="FAILED")
+    assert failed.returncode != 0 and "did not reach RUNNING with all tasks" in failed.stderr
+
+
+def test_broker_probe_matches_the_smoke_application_only():
+    from types import SimpleNamespace
+    from broker_probe import matches_application
+
+    def message(key=None, value=None):
+        return SimpleNamespace(key=lambda: key, value=lambda: value)
+
+    assert matches_application(message(key=b"synthetic"), "synthetic")
+    assert matches_application(message(value=b'{"data":{"sk_id_curr":"synthetic"}}'), "synthetic")
+    assert not matches_application(message(value=b'{"data":{"sk_id_curr":"unrelated"}}'), "synthetic")
+    assert not matches_application(message(value=b"invalid"), "synthetic")
+
+
+def test_flink_requires_both_named_running_jobs_for_the_active_broker():
+    from flink_jobs import missing_jobs
+
+    jobs = [
+        {"name": "cdc-application-etl", "state": "RUNNING"},
+        {"name": "bureau-aggregation-etl", "state": "FAILED"},
+        {"name": "unrelated", "state": "RUNNING"},
+    ]
+    assert missing_jobs(jobs) == {"bureau-aggregation-etl"}
+    jobs[1]["state"] = "RUNNING"
+    assert missing_jobs(jobs) == set()
+    assert missing_jobs(jobs, "aws-managed") == {"cdc-application-etl", "bureau-aggregation-etl"}
+    for job in jobs[:2]:
+        job["name"] += "-aws-managed"
+    assert missing_jobs(jobs, "aws-managed") == set()
