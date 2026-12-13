@@ -6,7 +6,7 @@ RUN pip install --no-cache-dir dbt-core dbt-clickhouse clickhouse-connect 'psyco
 WORKDIR /dbt
 
 # Copy the entire dbt project
-COPY dbt_project.yml profiles.yml packages.yml package-lock.yml ./
+COPY dbt_project.yml profiles.yml packages.yml package-lock.yml selectors.yml ./
 COPY models/ models/
 COPY macros/ macros/
 COPY seeds/ seeds/

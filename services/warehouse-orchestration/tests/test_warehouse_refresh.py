@@ -349,7 +349,12 @@ def test_compare_command_reports_and_sets_the_exit_code(monkeypatch, capsys):
     client = _LedgerClient()
     monkeypatch.setattr(warehouse_refresh.boto3, "client", lambda *a, **kw: s3)
     monkeypatch.setattr(warehouse_refresh, "_push_publish_metric", lambda: None)
-    monkeypatch.setattr(warehouse_refresh, "resolve_latest_snapshot", lambda: snapshot)
+    def unreadable_upstream():
+        raise AssertionError("compare must not need the upstream latest.json")
+
+    monkeypatch.setattr(warehouse_refresh, "resolve_latest_snapshot", unreadable_upstream)
+    monkeypatch.setenv("TRAINING_SNAPSHOT_BUCKET", "bucket")
+    monkeypatch.setenv("TRAINING_SNAPSHOT_PREFIX", "snapshots")
     monkeypatch.setattr(warehouse_refresh, "ClickHouseHTTP", lambda: client)
     assert warehouse_refresh.main(["compare"]) == 1  # nothing published yet
     warehouse_refresh.publish_candidate(snapshot, client)

@@ -17,6 +17,7 @@ import subprocess
 import tempfile
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from types import SimpleNamespace
 from typing import Any, Iterable
 from urllib.parse import urlparse
 
@@ -580,7 +581,9 @@ def main(argv: list[str] | None = None) -> int:
     if args != ["compare"]:
         print("usage: warehouse_refresh.py compare", file=sys.stderr)
         return 2
-    report = compare_publication_pointers(resolve_latest_snapshot(), ClickHouseHTTP())
+    # Only the bucket and prefix are needed; reading the upstream latest.json would fail exactly when this check is wanted.
+    location = SimpleNamespace(bucket=os.environ["TRAINING_SNAPSHOT_BUCKET"], prefix=os.environ.get("TRAINING_SNAPSHOT_PREFIX", "snapshots"))
+    report = compare_publication_pointers(location, ClickHouseHTTP())
     print(json.dumps(report, sort_keys=True))
     return 0 if report["consistent"] else 1
 

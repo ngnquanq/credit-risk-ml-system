@@ -30,7 +30,7 @@ from loguru import logger
 from reporting_publish import holdout, registry, strategy, thresholds as thresholds_mod
 from validation.gate import TUNING_EXPOSED, validation_evidence
 
-PARTS = ("thresholds", "versions", "sign_offs", "edges", "gains", "policy", "strategy")
+PARTS = ("thresholds", "sign_offs", "versions", "edges", "gains", "policy", "strategy")
 HOLDOUT_ARTIFACT, DEVELOPMENT_ARTIFACT = "staging/holdout.parquet", "staging/training.parquet"
 LINEAGE_ARTIFACT = "lineage.json"
 # A missing artifact must fail in seconds, not after the client libraries' default retry ladder (about four minutes).
