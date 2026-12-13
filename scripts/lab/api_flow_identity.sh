@@ -11,7 +11,10 @@
 set -euo pipefail
 
 AUTH_HOST="${AUTH_HOST:-auth.credit.local}"
-TOKEN_FILE="${TOKEN_FILE:-/tmp/crs-token}"
+# The token goes to a private per-user directory, not a predictable world-visible path.
+token_dir="${XDG_RUNTIME_DIR:-$HOME/.cache}/crs"
+mkdir -p "$token_dir" && chmod 700 "$token_dir"
+TOKEN_FILE="${TOKEN_FILE:-$token_dir/crs-token}"
 USER_ENV="${USER_ENV:-$HOME/crs-lab-user.env}"
 EMAIL="lab-applicant@example.test"
 kc() { kubectl exec -i -n identity keycloak-0 -- env "${@:2}" bash -s <<<"$1"; }
