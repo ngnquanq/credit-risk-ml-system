@@ -420,7 +420,8 @@ async def create_loan_application(
                 response.status_code = status.HTTP_200_OK
                 response.headers["Idempotency-Replayed"] = "true"
                 return replayed
-        # One open application per customer (inherited from the data model; ADR-0014).
+        # One retained application per customer, whatever its status (the primary key of loan_applications; ADR-0014).
+        # A closed case does not free the customer; repeat lending would need a separate application identity.
         raise HTTPException(status_code=status.HTTP_409_CONFLICT,
                             detail="This customer already has an application; please contact the branch")
     ownership = {
