@@ -125,11 +125,11 @@ class ScoringEngine:
 
     # --- shadow ------------------------------------------------------------------------------------------
 
-    async def _shadow(self, row: Mapping[str, Any]) -> Optional[dict]:
-        version = self._registry.routing.challenger
+    async def _shadow(self, row: Mapping[str, Any], routing, bundles) -> Optional[dict]:
+        version = routing.challenger
         if not version:
             return None
-        bundle = self._registry.bundle(version)
+        bundle = bundles.get(version)
         if bundle is None:
             return {"version": version, "error": "bundle_unavailable"}
         try:
@@ -202,10 +202,10 @@ class ScoringEngine:
     async def decide(self, row: Mapping[str, Any], sk_id_curr: str, event_id: Optional[str] = None,
                      returning_customer: bool = False) -> dict:
         """The decision event for one application whose raw model inputs are already fetched."""
-        routing = self._registry.routing
+        routing, bundles = self._registry.snapshot()
         champion = routing.champion
-        bundle = self._registry.bundle(champion)
-        shadow_task = asyncio.create_task(self._shadow(row)) if routing.challenger else None
+        bundle = bundles.get(champion) if champion else None
+        shadow_task = asyncio.create_task(self._shadow(row, routing, bundles)) if routing.challenger else None
         try:
             if bundle is None:
                 cause = "no_champion" if champion is None else "bundle_unavailable"

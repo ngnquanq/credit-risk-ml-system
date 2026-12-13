@@ -310,3 +310,25 @@ async def test_lifespan_closes_owned_triton_scorer_on_shutdown(env, monkeypatch)
     async with app.router.lifespan_context(app):
         assert registry.bundle("7") is not None
     assert closed == [(env.settings.triton_url, env.settings.triton_model)]
+
+
+def test_routing_cutover_waits_for_the_new_champion_bundle(env):
+    env.route("7")
+    env.triton.set("7", 0.1, [0, 0, 0])
+    env.triton.set("8", 0.2, [0, 0, 0])
+    env.build()
+    assert env.registry.routing.champion == "7"
+
+    # The new champion's bundle is not in storage yet: version 7 keeps serving and the routing in force does not move.
+    env.route("8", manifests={"8": "0" * 64})
+    env.registry.refresh()
+    assert env.registry.routing.champion == "7"
+    assert env.registry.bundle("7") is not None and env.registry.bundle("8") is None
+    assert env.score().json()["model_version"] == "7"
+
+    # Once the bundle can be loaded, routing and bundles switch together.
+    env.route("8")
+    env.registry.refresh()
+    routing, bundles = env.registry.snapshot()
+    assert routing.champion == "8" and set(bundles) == {"8"}
+    assert env.score().json()["model_version"] == "8"

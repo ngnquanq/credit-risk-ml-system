@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 import time
-from typing import Callable, Optional
+from typing import Callable, Mapping, Optional
 
 from loguru import logger
 
@@ -34,16 +34,23 @@ class ModelRegistry:
         self._features = features
         self._retry = retry_seconds
         self._clock = clock
-        self._bundles: dict[str, Bundle] = {}
+        # One immutable (routing, bundles) pair. Readers take it in a single attribute read, so a request never sees a
+        # routing whose champion bundle is not in the mapping it is paired with.
+        self._state: tuple[Routing, Mapping[str, Bundle]] = (Routing(), {})
         # version -> (manifest sha it failed with, retry-not-before time or None when permanent)
         self._failed: dict[str, tuple[Optional[str], Optional[float]]] = {}
+        self._staged: dict[str, Bundle] = {}
 
     @property
     def routing(self) -> Routing:
-        return self._watcher.current
+        return self._state[0]
+
+    def snapshot(self) -> tuple[Routing, Mapping[str, Bundle]]:
+        """The routing in force and the bundles that serve it, read together."""
+        return self._state
 
     def bundle(self, version: Optional[str]) -> Optional[Bundle]:
-        return self._bundles.get(version) if version else None
+        return self._state[1].get(version) if version else None
 
     def refresh(self) -> None:
         previous = self._watcher.current
@@ -63,7 +70,9 @@ class ModelRegistry:
                 previous_challenger=previous.challenger,
             )
         wanted = routing.versions
-        loaded = {v: b for v, b in self._bundles.items() if v in wanted}
+        active_routing, active_bundles = self._state
+        # Bundles of the routing in force stay usable while the new routing is still loading.
+        loaded = {v: b for v, b in {**self._staged, **active_bundles}.items() if v in wanted}
         for version in wanted:
             expected = routing.manifests.get(version)
             current = loaded.get(version)
@@ -75,8 +84,22 @@ class ModelRegistry:
             bundle = self._load(version, expected)
             if bundle is not None:
                 loaded[version] = bundle
-        self._bundles = loaded
         self._failed = {v: f for v, f in self._failed.items() if v in wanted}
+        champion_ready = routing.champion is None or routing.champion in loaded
+        serving = active_routing.champion is not None and active_routing.champion in active_bundles
+        if not champion_ready and serving:
+            # Cutover is atomic: keep the routing and bundles in force until the new champion can serve, and keep the
+            # bundles loaded meanwhile so the next refresh does not start from nothing.
+            logger.warning(
+                "New champion not loaded yet, keeping the routing in force",
+                event="scoring.cutover_pending",
+                champion=active_routing.champion,
+                wanted_champion=routing.champion,
+            )
+            self._staged = {v: b for v, b in loaded.items() if v not in active_bundles}
+            return
+        self._staged = {}
+        self._state = (routing, loaded)
 
     def _should_try(self, version: str, expected: Optional[str]) -> bool:
         failure = self._failed.get(version)
