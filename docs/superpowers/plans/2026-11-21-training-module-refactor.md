@@ -1,5 +1,7 @@
 # Training Module Refactor Implementation Plan
 
+> **Historical.** This is a dated implementation plan. The code and the current documentation are the source of truth; do not follow it as instructions.
+
 **Goal** Give training callers one source of truth for feature selection, preprocessing and calibration measurement.
 
 **Architecture** Start at the in-process seam shared by CLI training and notebook experiments. Preserve ordered inputs, fitted transforms and existing artifact class locations. Extend the seam to Kubeflow after comparing its data and artifact contracts.

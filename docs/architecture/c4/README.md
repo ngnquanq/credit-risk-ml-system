@@ -4,7 +4,7 @@ The architecture of the Credit Risk Decisioning Platform in [Structurizr DSL](ht
 
 > **Two sets of diagrams.** This folder is the Structurizr model: one model, every view generated and checked in CI. For reading, start with the hand-laid [container and component diagrams](../diagrams/README.md) (one question per picture, evidence per arrow). They show the drift chain (Prometheus, Alertmanager, drift-receiver, Airflow), the model-monitoring inputs and outputs, and the Pushgateway, none of which `workspace.dsl` models yet. Update the DSL when you want them in the generated views.
 
-For the code-backed reading order, six domain summaries, deployment caveats and visual acceptance criteria, see the [C4 design handoff](CLAUDE-DESIGN-HANDOFF.md). Start with that guide before reviewing the detailed diagrams.
+For the code-backed reading order, six domain summaries, deployment caveats and visual acceptance criteria, see the [C4 reader path and visual criteria](reader-path-and-visual-criteria.md). Start with that guide before reviewing the detailed diagrams.
 
 | Path | What it is |
 |---|---|

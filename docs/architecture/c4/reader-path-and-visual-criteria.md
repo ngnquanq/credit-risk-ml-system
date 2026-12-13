@@ -1,6 +1,6 @@
-# C4 design handoff
+# C4 reader path and visual criteria
 
-This note gives Claude the source-backed architecture and visual requirements for refining the C4 diagrams. Keep the Structurizr model and these code paths as the authority for what connects. Treat this handoff as a map of evidence and presentation constraints, not a source of new runtime claims.
+This note gives authors and reviewers the source-backed architecture and visual requirements for refining the C4 diagrams. Keep the Structurizr model and these code paths as the authority for what connects. Treat this handoff as a map of evidence and presentation constraints, not a source of new runtime claims.
 
 ## Reader path
 

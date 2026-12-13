@@ -1,5 +1,7 @@
 # Production Encryption Implementation Plan
 
+> **Historical.** This is a dated implementation plan. The code and the current documentation are the source of truth; do not follow it as instructions.
+
 **Goal:** Verify protection of sensitive data in transit, at rest, and during key rotation and recovery.
 
 **Architecture:** Enforce transport security at both client and server. Combine field-level PII encryption with KMS-backed storage and scoped workload identities.

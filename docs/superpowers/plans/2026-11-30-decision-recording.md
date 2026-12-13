@@ -1,5 +1,7 @@
 # Decision Recording and Reporting Implementation Plan
 
+> **Historical.** This is a dated implementation plan. The code and the current documentation are the source of truth; do not follow it as instructions.
+
 Extend the existing Loan API decision recorder and final decision workflow to capture decision evidence when it is produced. Use Airflow to reconcile that evidence and publish verified ClickHouse aggregates for management BI.
 
 ## Record decisions at the source
