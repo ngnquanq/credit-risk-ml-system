@@ -243,3 +243,22 @@ def test_both_renderers_stamp_their_output_with_provenance(tmp_path):
     stamp = json.loads((eks_dir / "provenance.json").read_text())
     assert stamp["rendered_for"] == "eks-oss" and stamp["object_store"] == "minio" and stamp["env"] == "test"
     assert len(stamp["terraform_outputs_sha256"]) == 64
+
+
+def test_every_lab_emulator_address_in_config_matches_the_one_the_launcher_uses():
+    """The launcher default is the source: Terraform test values, egress policy and helper defaults must agree with it."""
+    ip = re.search(r'IP="\$\{EMULATOR_IP:-([0-9.]+)\}"', (ROOT / "infra/emulator/run.sh").read_text()).group(1)
+    port = "9297"
+    files = (
+        "infra/terraform/targets/aws-managed/test.tfvars",
+        "infra/terraform/targets/eks-oss/test.tfvars",
+        "platform/targets/eks-oss/scripts/emulator-prepare.sh",
+        "infra/emulator/probes/env.sh",
+        "platform/targets/eks-oss/egress-test/networkpolicies.yaml",
+    )
+    for name in files:
+        text = (ROOT / name).read_text()
+        found = set(re.findall(r"192\.168\.\d+\.\d+", text))
+        assert found == {ip}, f"{name} uses {found}, the launcher uses {ip}"
+    for name in files[:3]:
+        assert f"{ip}:{port}" in (ROOT / name).read_text(), name
