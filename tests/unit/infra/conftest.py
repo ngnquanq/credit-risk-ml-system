@@ -18,3 +18,24 @@ def overlay_targets(tmp_path_factory):
     work = tmp_path_factory.mktemp("kustomize")
     copy_overlay_sources(ROOT, work)
     return work / "platform/targets"
+
+
+import os
+
+import pytest
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    """With CRS_REQUIRE_TOOLS=1 (the infrastructure CI job) a check skipped for a missing tool fails instead.
+
+    A green run must mean the render and Terraform checks ran, not that the runner lacked kubectl or terraform.
+    """
+    outcome = yield
+    report = outcome.get_result()
+    if os.environ.get("CRS_REQUIRE_TOOLS") != "1" or not report.skipped:
+        return
+    reason = report.longrepr[2] if isinstance(report.longrepr, tuple) else str(report.longrepr)
+    if "not installed" in reason:
+        report.outcome = "failed"
+        report.longrepr = f"required tool missing (CRS_REQUIRE_TOOLS=1): {reason}"

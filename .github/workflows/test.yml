@@ -195,6 +195,30 @@ jobs:
             --cov-fail-under=75 \
             --tb=short -q
 
+  # ── Gate 7b: render and Terraform checks must run, not skip ───────────────
+  infra-tools:
+    name: "Infrastructure render and Terraform"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+      - uses: azure/setup-kubectl@v4
+        with:
+          version: v1.32.0
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.12.2
+          terraform_wrapper: false
+      - run: python -m pip install uv==0.12.3
+      - run: uv sync --locked --extra test --python ${{ env.PYTHON_VERSION }}
+      - name: Run infrastructure tests; a check skipped for a missing tool fails
+        env:
+          CRS_REQUIRE_TOOLS: "1"
+        run: uv run --no-sync python -m pytest tests/unit/infra --tb=short -q
+
   # ── Gate 8: Whole suite, so no test directory is silently left out of CI ──
   full-suite:
     name: "Full suite"
