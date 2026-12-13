@@ -83,7 +83,12 @@ for d in model-serving/triton model-serving/promoter api-gateway/api-service fea
   kubectl -n "${d%%/*}" rollout status "deploy/${d##*/}" --timeout=300s || die "${d} is not ready"
 done
 bash "$(dirname "$0")/status.sh"
-if ! "$PYTHON" "$ROOT/scripts/test-env/flink_jobs.py" --target "$TARGET"; then
+flink_rc=0
+"$PYTHON" "$ROOT/scripts/test-env/flink_jobs.py" --target "$TARGET" || flink_rc=$?
+if [ "$flink_rc" -eq 2 ]; then
+  echo "Flink JobManager is unreachable; check deploy/flink-jobmanager before resubmitting (docs/runbooks/flink-restore.md)." >&2
+  exit 3
+elif [ "$flink_rc" -ne 0 ]; then
   flink_user_step
   exit 3
 fi
