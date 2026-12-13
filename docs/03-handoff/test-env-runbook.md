@@ -78,7 +78,7 @@ kubectl -n kserve get ksvc,sequence,kafkasource
 kubectl -n identity get sts
 ```
 
-`test-env-up` can start a plain Minikube profile and continue to overlay work without this inventory. Its final rollout checks can emit warnings and still allow a successful exit.
+`test-env-up` can start a plain Minikube profile and continue to overlay work without this inventory. Its readiness checks stop the command when a workload does not become ready, and it exits with code 3 when a required Flink job is missing.
 
 ## Commands
 

@@ -40,7 +40,7 @@ make build-flink
 kubectl kustomize --load-restrictor LoadRestrictionsNone platform/targets/aws-managed/flink/test | kubectl apply -f -
 ```
 
-The managed test overlay uses the base submit Jobs and has no durable checkpoint backend. Checkpoint and group offsets from the in-cluster broker do not transfer when switching brokers. Check both jobs before opening the smoke window.
+The managed test overlay keeps checkpoints on the test cluster MinIO (`services/stream-features/overlays/checkpoints-minio`). Checkpoints and group offsets from the in-cluster broker do not transfer when switching to the emulator MSK broker, so start the jobs without state after a broker switch. Check both jobs before opening the smoke window.
 
 ### Restore from MinIO checkpoints
 

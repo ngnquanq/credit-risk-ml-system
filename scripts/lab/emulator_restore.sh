@@ -123,6 +123,6 @@ else
   [ "$ready" = "$total" ] || warn "some ExternalSecrets are not Ready: kubectl get externalsecret -A"
   aws kms list-keys --query 'length(Keys)' --output text 2>/dev/null | sed 's/^/KMS keys in the emulator: /' || true
   bash "$ROOT/scripts/test-env/status.sh"
-  echo "PII wrapped by the old emulator keys (key id kms*) cannot be read; see docs/03-handoff/test-env-runbook.md (TEST_ENV_RESET_PII=1 make test-env-up)"
+  echo "PII wrapped by the old emulator keys (key id kms*) cannot be read; see docs/03-handoff/test-env-runbook.md (the startup refuses to delete them automatically)"
 fi
 echo "emulator restore finished"

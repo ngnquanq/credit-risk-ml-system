@@ -78,7 +78,7 @@ apply-eks-oss-overlay:
 	$(if $(filter prod,$(ENV)),kubectl apply -k $(EKS_OSS)/knative-channel-prod)
 	$(if $(filter prod,$(ENV)),$(WAIT_EXTERNAL_SECRET) -n api-gateway externalsecret/kafka-client-credentials)
 	$(if $(filter prod,$(ENV)),$(WAIT_EXTERNAL_SECRET) -n feature-registry externalsecret/kafka-client-credentials)
-	$(if $(filter prod,$(ENV)),$(WAIT_EXTERNAL_SECRET) -n kserve externalsecret/kafka-client-credentials externalsecret/kafka-ca-bundle)
+	$(if $(filter prod,$(ENV)),$(WAIT_EXTERNAL_SECRET) -n kserve externalsecret/kafka-client-credentials externalsecret/kafka-ca-bundle externalsecret/knative-kafka-auth)
 	$(if $(filter prod,$(ENV)),$(WAIT_EXTERNAL_SECRET) -n knative-eventing externalsecret/knative-kafka-auth)
 	@echo "-- restart the pods that read the endpoints at start"
 	kubectl -n model-serving rollout restart deploy/triton deploy/promoter

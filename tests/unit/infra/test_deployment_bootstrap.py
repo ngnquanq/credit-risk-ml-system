@@ -163,3 +163,12 @@ test "$AWS_IGNORE_CONFIGURED_ENDPOINT_URLS" = true
     assert "-backend-config=key=credit-risk/aws-managed/terraform.tfstate" in run
     assert "plan -var-file=prod.tfvars -lock=true" in run
     assert "-var emulator_endpoint=" in run
+
+
+def test_no_recipe_ends_with_an_open_line_continuation():
+    """A moved or edited recipe must not stop in the middle of a multi-line command."""
+    for path in (ROOT / "Makefile", *(ROOT / "make").glob("*.mk")):
+        lines = path.read_text().split("\n")
+        for number, line in enumerate(lines[:-1], 1):
+            if line.endswith("\\") and not line.lstrip().startswith("#"):
+                assert lines[number].strip(), f"{path.name}:{number} continues into a blank line"

@@ -185,7 +185,7 @@ Environments ([ADR-0021](docs/adr/0021-environments-dev-test-on-aws-emulator-pro
 - Elasticsearch or Prometheus stay Pending on a small machine: skip `make k8s-logging` and `make k8s-monitoring`; the core platform works without them.
 - API pods in `ImagePullBackOff`: the images are built into the Minikube Docker daemon, not pulled. Run `make build-api build-consumers` first.
 - After the Minikube IP changes (restart): `minikube -p mlops stop && make k8s-up`. To start over: `minikube delete -p mlops`, then `make k8s-up`.
-- No decisions after a lab reboot: Flink has no checkpoints, so jobs must be resubmitted (see the runbook section "Flink is a user step").
+- No decisions after a lab reboot: Flink job graphs disappear with the JobManager. Run `make test-env-flink-recover TARGET=<eks-oss|aws-managed>` (see [Flink recovery](docs/03-handoff/test-env-runbook.md#flink-recovery)).
 
 ## Dataset and credit
 

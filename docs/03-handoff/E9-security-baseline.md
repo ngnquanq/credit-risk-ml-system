@@ -2,9 +2,9 @@
 
 | Epic | Outcome / KPI | Baseline → target | Size | Depends on |
 |---|---|---|---|---|
-| [E9 Security baseline](../02-product/epics.md#e9-security-baseline) | [O7](../01-business/business-outcomes.md#o7-applicant-data-is-protected) protect applicant data | Write endpoints are unauthenticated; credentials were committed; MLflow stores a real applicant row → API key on every `/api/v1` route, no tracked secrets, synthetic `input_example`, gitleaks before every commit | S | none |
+| [E9 Security baseline](../02-product/epics.md#e9-security-baseline) | [O7](../01-business/business-outcomes.md#o7-applicant-data-is-protected) protect applicant data | Write endpoints are unauthenticated; credentials were committed; MLflow stores a real applicant row → API key on every `/api/v1` route, no tracked secrets, a schema-only MLflow signature (no `input_example`), gitleaks before every commit | S | none |
 
-> **Scope change (2026-11-22).** People now sign in through Keycloak ([E11](E11-identity-access.md)): staff with MFA and applicants with a verified account. The API key in this package is the **interim** guard until [E11](../02-product/epics.md#e11-identity-and-access) ships, and afterwards protects only the load-test client. The rest of [E9 Security baseline](../02-product/epics.md#e9-security-baseline) (CORS, secrets hygiene, synthetic `input_example`, gitleaks, risk acceptance) stands as written. Security testing before release is in [E16](E16-uat-release.md) and the [threat model](../security/threat-model.md).
+> **Scope change (2026-11-22).** People now sign in through Keycloak ([E11](E11-identity-access.md)): staff with MFA and applicants with a verified account. The API key in this package is the **interim** guard until [E11](../02-product/epics.md#e11-identity-and-access) ships, and afterwards protects only the load-test client. The rest of [E9 Security baseline](../02-product/epics.md#e9-security-baseline) (CORS, secrets hygiene, schema-only MLflow signature, gitleaks, risk acceptance) stands as written. Security testing before release is in [E16](E16-uat-release.md) and the [threat model](../security/threat-model.md).
 
 ## 1. Why
 
@@ -122,7 +122,7 @@ sequenceDiagram
 | CORS | `allow_methods=["GET","POST"]`, `allow_headers=["Content-Type","X-API-Key"]`, `allow_credentials=False` (the API uses a header, not cookies) |
 | Make | `make k8s-secrets` requires `API_KEY` and adds `--from-literal=APP_API_KEYS="$(API_KEY)"` to `api-secrets` |
 | `.env.example` | `API_KEY=<set-locally>` |
-| Synthetic input example | One row: median of each numeric column, mode of each categorical column, computed on `X_train`. This is aggregate statistics, not an applicant |
+| Schema-only model signature (no input example) | One row: median of each numeric column, mode of each categorical column, computed on `X_train`. This is aggregate statistics, not an applicant |
 
 ## 6. Change list
 

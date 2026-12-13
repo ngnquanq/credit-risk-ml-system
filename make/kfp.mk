@@ -65,25 +65,8 @@ INSERT INTO FUNCTION s3(\
 SELECT a.*, t.TARGET \
 FROM application_mart.mart_application AS a \
 INNER JOIN application_mart.mart_application_train AS t \
-
-.PHONY: k8s-kubeflow
-k8s-kubeflow: ## Deploy Kubeflow Pipelines for training orchestration
-	@echo "Deploying Kubeflow Pipelines v2.14.3 (using local manifests)..."
-	@echo "Installing cluster-scoped resources..."
-	kubectl apply -k platform/ml/kubeflow/manifests/kustomize/cluster-scoped-resources
-	@echo "Waiting for CRDs to be established..."
-	kubectl wait --for condition=established --timeout=60s crd/applications.app.k8s.io
-	@echo "Installing dev environment..."
-	kubectl apply -k platform/ml/kubeflow/manifests/kustomize/env/dev
-	@echo "Installing platform-agnostic components..."
-	kubectl apply -k platform/ml/kubeflow/manifests/kustomize/env/platform-agnostic
-	@echo "Patching MinIO deployment with valid image..."
-	@kubectl patch deployment minio -n kubeflow --type='json' -p='[{"op": "replace", "path": "/spec/template/spec/containers/0/image", "value":"minio/minio:RELEASE.2024-01-01T16-36-33Z"}]' || true
-	@echo "Removing GCP-specific proxy-agent (not needed for on-prem)..."
-	@kubectl delete deployment proxy-agent -n kubeflow --ignore-not-found=true
-	@echo "Waiting for Kubeflow Pipelines components to be ready (this may take several minutes)..."
-	@echo "Kubeflow Pipelines deployed"
-	@echo "Port-forward: kubectl port-forward -n kubeflow svc/ml-pipeline-ui 8080:80"
+ON a.SK_ID_CURR = t.SK_ID_CURR"
+	@echo "Snapshot exported to s3://training-data/snapshots/ds=2025-09-19/loan_applications.csv"
 
 .PHONY: k8s-ray
 k8s-ray: ## Deploy Ray cluster for distributed hyperparameter tuning

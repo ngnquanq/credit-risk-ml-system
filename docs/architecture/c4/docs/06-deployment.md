@@ -32,7 +32,7 @@ A real-time-only cut (`Deploy-Minikube-RealTime`) leaves out training, observabi
 | `model-serving` | `serving-minio` + console, `serving-watcher` (2 containers), `docker-registry` | `k8s-model-serving` |
 | `model-registry` | `mlflow`, `mlflow-postgresql` STS, MLflow MinIO, `mlflow-watcher`, Jobs `bento-builder-v<N>` | `k8s-model-registry`, `k8s-mlflow-watcher` |
 | `training-data` | `training-minio` + console | `k8s-training-data-storage` |
-| `kubeflow` | Kubeflow Pipelines 2.14.3 (ml-pipeline, Argo, metadata, MinIO, …) | `k8s-kubeflow` |
+| `kubeflow` | Kubeflow Pipelines 2.14.3 (ml-pipeline, Argo, metadata, MinIO, …) | `k8s-kubeflow-lab` |
 | `ray` | kuberay-operator, RayCluster `raycluster-k8s` (1 head + 2 workers) | `k8s-ray` |
 | `monitoring` | kube-prometheus-stack (Prometheus, operator, Grafana, kube-state-metrics, node-exporter) | `k8s-monitoring` |
 | `logging` | elastic-operator, Elasticsearch, Kibana, Filebeat DaemonSet | `k8s-logging` |
@@ -55,7 +55,7 @@ flowchart TD
     kn --> ms[k8s-model-serving<br/>serving-minio, watcher, registry]
     ms --> mw[k8s-mlflow-watcher]
     ms --> fr[k8s-feature-registry<br/>needs serving-minio for registry.db]
-    snap --> kfp[k8s-kubeflow, k8s-ray]
+    snap --> kfp[k8s-kubeflow-lab, k8s-ray]
     stream --> fr
     core -.-> obs["k8s-monitoring, k8s-logging (optional)"]
 ```
