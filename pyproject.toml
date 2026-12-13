@@ -161,7 +161,7 @@ source_modules = ["scoring"]
 forbidden_modules = ["audit", "authz", "core", "decisions", "domain", "entrypoints", "identity", "infrastructure", "workflows", "training", "flink", "feast_repo", "promoter"]
 
 [[tool.importlinter.contracts]]
-name = "model-lifecycle does not import the other services"
+name = "training does not import the other services (promoter, validation and monitoring have their own contracts)"
 type = "forbidden"
 source_modules = ["training"]
 forbidden_modules = ["audit", "authz", "core", "decisions", "domain", "entrypoints", "identity", "infrastructure", "workflows", "scoring", "flink", "feast_repo", "promoter"]
