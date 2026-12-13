@@ -240,3 +240,20 @@ jobs:
         run: |
           uv run --no-sync make contracts PYTHON=python
           git diff --exit-code contracts/
+
+  # ── Gate 11: each image starts far enough to import its entry modules ─────
+  image-smoke:
+    name: "Image import smoke"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the images from the repository root
+        run: |
+          docker build -q -t smoke-api -f services/loan-api/Dockerfile .
+          docker build -q -t smoke-consumers -f services/loan-api/src/entrypoints/Dockerfile .
+          docker build -q -t smoke-promoter -f services/model-lifecycle/promoter/Dockerfile .
+      - name: Import each image's entry modules with its own interpreter
+        run: |
+          docker run --rm --entrypoint python smoke-api -c "import run; from entrypoints.api import main"
+          docker run --rm --entrypoint python smoke-consumers -c "import entrypoints.bureau_consumer, entrypoints.feature_consumer"
+          docker run --rm --entrypoint python smoke-promoter -c "import promoter.storage, promoter.reconcile; from training.lineage import dataset_digest"
