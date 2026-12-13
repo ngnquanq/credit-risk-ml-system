@@ -62,14 +62,14 @@ CARDS = [
         [metric("value", "COALESCE(SUM(applications), 0)"),
          metric("oldest", "COALESCE(ROUND(MAX(oldest_wait_seconds) / 3600.0, 0), 0)"),
          metric("over", _bucket("over_24h"))]), 2, 22),
-    C("kpi_auto_p90", "Automated decision, p90", "time_to_decision_daily", "handlebars", kpi(
-        "Automated decision, p90",
+    C("kpi_auto_p90", "Automated decision, p90 (daily average)", "time_to_decision_daily", "handlebars", kpi(
+        "Automated decision, p90 (daily average)",
         value_line("{{p90}} s", "p50 {{p50}} s · target under {{target}} s"),
         [metric("p90", "ROUND(SUM(p90_seconds * decided) / nullIf(SUM(decided), 0), 1)"),
          metric("p50", "ROUND(SUM(p50_seconds * decided) / nullIf(SUM(decided), 0), 1)"),
          metric("target", "MAX(target_seconds)")], ["lane = 'automated'"]), 2, 22),
-    C("kpi_manual_p50", "Manual decision, p50", "time_to_decision_daily", "handlebars", kpi(
-        "Manual decision, p50",
+    C("kpi_manual_p50", "Manual decision, p50 (daily average)", "time_to_decision_daily", "handlebars", kpi(
+        "Manual decision, p50 (daily average)",
         "{{#if n}}" + value_line("{{h}} h {{m}} m", "{{formatNumber n}} reviewed · target under {{target}} h")
         + "{{else}}" + value_line("None yet", "no manual decisions in the period") + "{{/if}}",
         [metric("h", "FLOOR(SUM(p50_seconds * decided) / nullIf(SUM(decided), 0) / 3600)"),
@@ -117,8 +117,8 @@ DASHBOARD = Dashboard(
         [CARDS[8], CARDS[9]],
         [Markdown("footnote", '<p class="crs-note">Counts only. No applicant names or IDs on any dashboard. '
                               'Time to decision runs from submission to the decision row; targets: automated under '
-                              '10 s, manual under 8 h. Percentiles over several days are decided-weighted averages of '
-                              'the daily values.</p>', 12, 9)],
+                              '10 s, manual under 8 h. The percentile tiles are decided-weighted averages of daily percentiles, not the percentile of '
+                              'all decisions in the period.</p>', 12, 9)],
     ],
     filters=[
         NativeFilter("period", "Period (UTC)", "time", default=LAST_7_DAYS),
