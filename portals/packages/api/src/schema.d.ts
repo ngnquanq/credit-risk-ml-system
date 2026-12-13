@@ -106,6 +106,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/applications/{application_id}/erasure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Erase Applicant Data
+         * @description Crypto-shred the person behind an application. Admin only; the decision record stays.
+         */
+        post: operations["erase_applicant_data_api_v1_applications__application_id__erasure_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/applications/{application_id}/explanation": {
         parameters: {
             query?: never;
@@ -632,6 +652,35 @@ export interface components {
          * @enum {string}
          */
         EducationType: "Secondary / secondary special" | "Higher education" | "Incomplete higher" | "Lower secondary" | "Academic degree";
+        /** ErasureRequest */
+        ErasureRequest: {
+            /**
+             * Confirm
+             * @description Must be true: erasure cannot be undone
+             */
+            confirm: boolean;
+            /**
+             * Reason
+             * @description Why, e.g. the request reference; no personal data
+             */
+            reason: string;
+        };
+        /** ErasureResponse */
+        ErasureResponse: {
+            /** Already Erased */
+            already_erased: boolean;
+            /** Application Id */
+            application_id: string;
+            /** Documents Deleted */
+            documents_deleted: number;
+            /**
+             * Erased
+             * @default true
+             */
+            erased: boolean;
+            /** Notes Redacted */
+            notes_redacted: number;
+        };
         /**
          * FamilyStatus
          * @enum {string}
@@ -712,6 +761,12 @@ export interface components {
             documents?: string[];
             /** Employment Start Date */
             employment_start_date: string | null;
+            /**
+             * Erased
+             * @description The applicant's personal data was erased (ADR-0027)
+             * @default false
+             */
+            erased: boolean;
             /** Flag Email */
             flag_email: number;
             /** Flag Emp Phone */
@@ -920,7 +975,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                authorization?: string | null;
+                "Idempotency-Key"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -931,6 +986,16 @@ export interface operations {
             };
         };
         responses: {
+            /** @description Replayed the original response for this caller and Idempotency-Key */
+            200: {
+                headers: {
+                    "Idempotency-Replayed"?: "true";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubmissionResponse"];
+                };
+            };
             /** @description Successful Response */
             201: {
                 headers: {
@@ -939,6 +1004,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SubmissionResponse"];
                 };
+            };
+            /** @description The key was reused with a different payload or the customer already has an application */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -954,9 +1026,7 @@ export interface operations {
     get_loan_application_api_v1_applications__application_id__get: {
         parameters: {
             query?: never;
-            header?: {
-                authorization?: string | null;
-            };
+            header?: never;
             path: {
                 application_id: string;
             };
@@ -987,9 +1057,7 @@ export interface operations {
     customer_profile_api_v1_applications__application_id__customer_profile_get: {
         parameters: {
             query?: never;
-            header?: {
-                authorization?: string | null;
-            };
+            header?: never;
             path: {
                 application_id: string;
             };
@@ -1020,9 +1088,7 @@ export interface operations {
     get_decision_api_v1_applications__application_id__decision_get: {
         parameters: {
             query?: never;
-            header?: {
-                authorization?: string | null;
-            };
+            header?: never;
             path: {
                 application_id: string;
             };
@@ -1053,9 +1119,7 @@ export interface operations {
     attach_document_api_v1_applications__application_id__documents_post: {
         parameters: {
             query?: never;
-            header?: {
-                authorization?: string | null;
-            };
+            header?: never;
             path: {
                 application_id: string;
             };
@@ -1087,12 +1151,45 @@ export interface operations {
             };
         };
     };
+    erase_applicant_data_api_v1_applications__application_id__erasure_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ErasureRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErasureResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_explanation_api_v1_applications__application_id__explanation_get: {
         parameters: {
             query?: never;
-            header?: {
-                authorization?: string | null;
-            };
+            header?: never;
             path: {
                 application_id: string;
             };
@@ -1123,9 +1220,7 @@ export interface operations {
     reveal_identity_api_v1_applications__application_id__identity_reveal_post: {
         parameters: {
             query?: never;
-            header?: {
-                authorization?: string | null;
-            };
+            header?: never;
             path: {
                 application_id: string;
             };
@@ -1160,9 +1255,7 @@ export interface operations {
     list_case_notes_api_v1_applications__application_id__notes_get: {
         parameters: {
             query?: never;
-            header?: {
-                authorization?: string | null;
-            };
+            header?: never;
             path: {
                 application_id: string;
             };
@@ -1193,9 +1286,7 @@ export interface operations {
     add_case_note_api_v1_applications__application_id__notes_post: {
         parameters: {
             query?: never;
-            header?: {
-                authorization?: string | null;
-            };
+            header?: never;
             path: {
                 application_id: string;
             };
@@ -1230,9 +1321,7 @@ export interface operations {
     override_decision_api_v1_applications__application_id__override_post: {
         parameters: {
             query?: never;
-            header?: {
-                authorization?: string | null;
-            };
+            header?: never;
             path: {
                 application_id: string;
             };
@@ -1267,9 +1356,7 @@ export interface operations {
     get_application_status_api_v1_applications__application_id__status_get: {
         parameters: {
             query?: never;
-            header?: {
-                authorization?: string | null;
-            };
+            header?: never;
             path: {
                 application_id: string;
             };
@@ -1302,9 +1389,7 @@ export interface operations {
             query: {
                 resource: string;
             };
-            header?: {
-                authorization?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -1333,9 +1418,7 @@ export interface operations {
     lookup_customer_api_v1_customers_lookup_post: {
         parameters: {
             query?: never;
-            header?: {
-                authorization?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -1368,9 +1451,7 @@ export interface operations {
     my_applications_api_v1_me_applications_get: {
         parameters: {
             query?: never;
-            header?: {
-                authorization?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -1385,15 +1466,6 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     override_policy_api_v1_overrides_policy_get: {
@@ -1401,9 +1473,7 @@ export interface operations {
             query?: {
                 locale?: "en" | "vi";
             };
-            header?: {
-                authorization?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -1432,9 +1502,7 @@ export interface operations {
     list_policy_changes_api_v1_policy_changes_get: {
         parameters: {
             query?: never;
-            header?: {
-                authorization?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -1449,23 +1517,12 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     propose_policy_change_api_v1_policy_changes_post: {
         parameters: {
             query?: never;
-            header?: {
-                authorization?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -1498,9 +1555,7 @@ export interface operations {
     decide_policy_change_api_v1_policy_changes__change_id__decision_post: {
         parameters: {
             query?: never;
-            header?: {
-                authorization?: string | null;
-            };
+            header?: never;
             path: {
                 change_id: number;
             };
@@ -1535,9 +1590,7 @@ export interface operations {
     get_presigned_url_api_v1_presigned_url_post: {
         parameters: {
             query?: never;
-            header?: {
-                authorization?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -1574,9 +1627,7 @@ export interface operations {
                 /** @description Only referrals opened with one of these reason codes (repeat the parameter for several). */
                 reason?: string[] | null;
             };
-            header?: {
-                authorization?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -1605,9 +1656,7 @@ export interface operations {
     claim_review_api_v1_reviews__application_id__claim_post: {
         parameters: {
             query?: never;
-            header?: {
-                authorization?: string | null;
-            };
+            header?: never;
             path: {
                 application_id: string;
             };
@@ -1638,9 +1687,7 @@ export interface operations {
     release_review_api_v1_reviews__application_id__claim_delete: {
         parameters: {
             query?: never;
-            header?: {
-                authorization?: string | null;
-            };
+            header?: never;
             path: {
                 application_id: string;
             };
@@ -1671,9 +1718,7 @@ export interface operations {
     decide_review_api_v1_reviews__application_id__decision_post: {
         parameters: {
             query?: never;
-            header?: {
-                authorization?: string | null;
-            };
+            header?: never;
             path: {
                 application_id: string;
             };
