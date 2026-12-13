@@ -61,6 +61,6 @@ contracts: ## Regenerate cross-language contracts (OpenAPI for the portals, reas
 check: ## Local gate: lint, tests, and contracts unchanged
 	ruff check --select F services/loan-api/src services tests scripts
 	lint-imports
-	OTEL_SDK_DISABLED=true $(PYTHON) -m pytest tests/unit tests/integration -q
+	OTEL_SDK_DISABLED=true $(PYTHON) -m pytest tests/unit tests/integration services/warehouse-orchestration/tests -q
 	$(MAKE) contracts
 	git diff --exit-code contracts/

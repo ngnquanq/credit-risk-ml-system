@@ -33,7 +33,7 @@ Each row links an outcome to its epic, the automated checks that exist in the re
 
 | Outcome | Epic | Automated checks | Manual or run evidence still needed | Owner |
 |---|---|---|---|---|
-| O1 Fast answer | E1, E3, E4, E12 | `tests/unit/scoring`, `tests/unit/decisions/test_submit_to_decision_metric.py` | Load run on the candidate target with first-decision p95 | Platform |
+| O1 Fast answer | E1, E3, E4, E12 | `tests/unit/scoring`, `tests/unit/decisions/test_submit_to_decision_metric.py` | Portal-visible release acceptance (see the O1 portal-visible release acceptance section) | Platform |
 | O2 Clear decision | E5 | `tests/unit/decisions`, `tests/integration/api` | One decision per application on the candidate, DLQ drained | Platform |
 | O3 Risk quality | E2, E6, E10 | `tests/unit/training`, `tests/unit/scoring/test_decision_policy.py`, `tests/unit/scoring/test_policy_file.py` | Signed credit policy and holdout evidence for the promoted version | Risk owner |
 | O4 Fair lending | E6 | `tests/unit/model_lifecycle/promoter` | Feature manifest inspection and approval-rate ratio review | Risk owner |

@@ -13,6 +13,8 @@ kubectl -n data-services exec deploy/flink-jobmanager -- \
   curl -fsS --max-time 5 http://localhost:8081/jobs/overview
 ```
 
+On the aws-managed target the job names carry the suffix `-aws-managed` (for example `cdc-application-etl-aws-managed`); on eks-oss they are `cdc-application-etl` and `bureau-aggregation-etl`.
+
 A failed command or invalid response means the JobManager could not be queried. Check JobManager rollout, pod logs and connectivity before resubmitting. A successful response with missing or non-running jobs means the JobManager is reachable and the stream is incomplete. Check the `name` and `state` of each entry. Look for one `RUNNING` job each for CDC application ETL (SQL sink `application_features`) and bureau aggregation ETL (SQL sink `external_features`). Flink can display SQL-generated names containing those sinks. The Kubernetes launchers `flink-submit-pii` and `flink-submit-bureau` and their logs identify the corresponding submissions. Two arbitrary running jobs or two completed launchers are insufficient.
 
 ## Choose the recovery policy

@@ -6,13 +6,14 @@ Start here to understand how the platform is built. The pages are ordered from t
 
 | Step | Read | You learn |
 |---|---|---|
-| 1 | [System overview](system-overview.md) | What the platform does and its main parts |
+| 1 | [C4 context and containers](c4/docs/02-context-and-containers.md) | What the platform does and its main parts |
 | 2 | [Container diagrams (C2)](diagrams/README.md#c2-containers) | How the running pieces talk: intake, feature pipeline, scoring, warehouse, model lifecycle |
 | 3 | [Component diagrams (C3)](diagrams/README.md#c3-components) | What is inside the services that run custom code |
 | 4 | [Runtime sequences](c4/docs/04-runtime-sequences.md) and [data flow](c4/docs/05-data-flow.md) | Payloads, retries, failure branches, topic catalogue |
 | 5 | [Deployment](c4/docs/06-deployment.md) and [environments](environments.md) | Where it runs: lab, test on the AWS Emulator, AWS targets |
 | 6 | [Codebase guide](codebase-guide.md) | Follow a decision and a model through the source |
 | 7 | [Findings](c4/docs/07-findings.md) | Where the build differs from the design |
+| Summary only | [System overview](system-overview.md) | A short summary, not the current runtime reference |
 
 ## Questions and where they are answered
 

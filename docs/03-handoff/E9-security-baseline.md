@@ -122,7 +122,7 @@ sequenceDiagram
 | CORS | `allow_methods=["GET","POST"]`, `allow_headers=["Content-Type","X-API-Key"]`, `allow_credentials=False` (the API uses a header, not cookies) |
 | Make | `make k8s-secrets` requires `API_KEY` and adds `--from-literal=APP_API_KEYS="$(API_KEY)"` to `api-secrets` |
 | `.env.example` | `API_KEY=<set-locally>` |
-| Schema-only model signature (no input example) | One row: median of each numeric column, mode of each categorical column, computed on `X_train`. This is aggregate statistics, not an applicant |
+| Schema-only model signature (no input example) | The MLflow signature holds column names and types only. No row values and no input example are logged, so no applicant data or aggregate computed from `X_train` reaches the model store. |
 
 ## 6. Change list
 

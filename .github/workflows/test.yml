@@ -189,7 +189,7 @@ jobs:
             --cov-fail-under=75 \
             --tb=short -q
 
-  # ── Gate 7: Whole suite, so no test directory is silently left out of CI ──
+  # ── Gate 8: Whole suite, so no test directory is silently left out of CI ──
   full-suite:
     name: "Full suite"
     runs-on: ubuntu-latest
@@ -206,7 +206,7 @@ jobs:
           uv run --no-sync python -m pytest tests/unit tests/integration services/warehouse-orchestration/tests \
             --tb=short -q
 
-  # ── Gate 8: the checked-in Kubeflow pipeline must match pipeline.py ──────
+  # ── Gate 9: the checked-in Kubeflow pipeline must match pipeline.py ──────
   pipeline-compiled:
     name: "Kubeflow pipeline is compiled"
     runs-on: ubuntu-latest
