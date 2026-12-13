@@ -399,3 +399,68 @@ def test_kafka_event_source_applies_client_security(monkeypatch):
         list(events.KafkaEventSource("b:9092", "t", now, now).read())
     assert seen["security.protocol"] == "SASL_SSL" and seen["sasl.username"] == "u"
     assert seen["bootstrap.servers"] == "b:9092"
+
+
+def _parse(*extra):
+    return job.build_parser().parse_args(["--events-file", "-", *extra])
+
+
+def test_explicit_window_needs_both_bounds_with_timezone_and_order():
+    assert job._explicit_window(_parse()) is None
+    start, end = job._explicit_window(_parse("--window-start", "2026-01-01T00:00:00Z", "--window-end", "2026-01-02T00:00:00+00:00"))
+    assert start < end and start.tzinfo is not None
+    for bad in (("--window-start", "2026-01-01T00:00:00Z"),
+                ("--window-start", "2026-01-01T00:00:00", "--window-end", "2026-01-02T00:00:00Z"),
+                ("--window-start", "2026-01-02T00:00:00Z", "--window-end", "2026-01-01T00:00:00Z")):
+        with pytest.raises(ValueError):
+            job._explicit_window(_parse(*bad))
+
+
+def test_durable_report_without_a_bounded_window_fails_before_any_work(tmp_path):
+    args = _parse("--report-s3-bucket", "reports", "--routing-file", str(tmp_path / "missing.json"))
+    with pytest.raises(ValueError, match="bounded window"):
+        job.run(args, raw_events=iter([]))
+
+
+def test_kafka_read_that_times_out_before_the_end_offsets_is_an_error(monkeypatch):
+    import sys
+    import types
+    from datetime import datetime, timezone
+
+    class Partition:
+        offset = 0
+        partition = 0
+
+    class FakeConsumer:
+        def __init__(self, config):
+            pass
+
+        def list_topics(self, topic, timeout):
+            return types.SimpleNamespace(topics={topic: types.SimpleNamespace(partitions={0: None})})
+
+        def offsets_for_times(self, partitions, timeout):
+            return [Partition()]
+
+        def get_watermark_offsets(self, tp, timeout):
+            return (0, 10)
+
+        def assign(self, partitions):
+            pass
+
+        def poll(self, timeout):
+            return None
+
+        def close(self):
+            pass
+
+    monkeypatch.setitem(sys.modules, "confluent_kafka", types.SimpleNamespace(Consumer=FakeConsumer, TopicPartition=lambda *a: a))
+    now = datetime.now(timezone.utc)
+    with pytest.raises(TimeoutError, match="end offsets"):
+        list(events.KafkaEventSource("b:9092", "t", now, now).read())
+
+
+def test_main_exits_nonzero_when_a_sink_failed_after_writing_the_report(monkeypatch):
+    monkeypatch.setattr(job, "run", lambda args: {"sink_failures": ["clickhouse"]})
+    assert job.main(["--events-file", "-"]) == 2
+    monkeypatch.setattr(job, "run", lambda args: {"sink_failures": []})
+    assert job.main(["--events-file", "-"]) == 0

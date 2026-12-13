@@ -33,6 +33,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--kafka-topic", default=os.getenv("SCORING_TOPIC"),
                    help="Decision-event topic (env SCORING_TOPIC, from the shared-topics ConfigMap); needs KAFKA_BOOTSTRAP_SERVERS")
     p.add_argument("--window-hours", type=float, default=24.0, help="Kafka window ending now (default 24)")
+    p.add_argument("--window-start", help="ISO-8601 start (with timezone) of an explicit event window")
+    p.add_argument("--window-end", help="ISO-8601 end (with timezone) of an explicit event window")
     p.add_argument("--model-version", help="Version to monitor; default: champion in --routing-file")
     p.add_argument("--routing-file", default=os.getenv("ROUTING_FILE", "/etc/scoring-routing/routing.json"))
     p.add_argument("--bundle-dir", help="Local bundle folders <dir>/<version>/ instead of the bucket (testing)")
@@ -121,17 +123,31 @@ def _persist_report(report: dict, *, bucket: str, prefix: str) -> str:
     return f"s3://{bucket}/{key}"
 
 
+def _explicit_window(args: argparse.Namespace):
+    start, end = getattr(args, "window_start", None), getattr(args, "window_end", None)
+    if not start and not end:
+        return None
+    if not (start and end):
+        raise ValueError("Give both --window-start and --window-end")
+    bounds = tuple(datetime.fromisoformat(value.replace("Z", "+00:00")) for value in (start, end))
+    if any(b.tzinfo is None for b in bounds) or bounds[0] >= bounds[1]:
+        raise ValueError("The window needs timezone-aware bounds with start before end")
+    return bounds
+
+
 def run(args: argparse.Namespace, store=None, reader=None, raw_events=None, writer=None) -> dict:
     """The job. ``store``, ``reader`` and ``raw_events`` can be injected (tests); otherwise built from ``args``."""
-    window = None
+    window = _explicit_window(args)
     if raw_events is None:
         if args.events_file:
             raw_events = ev.JsonlEventSource(sys.stdin if args.events_file == "-" else open(args.events_file, encoding="utf-8")).read()
         else:
             if not args.kafka_topic:
                 raise ValueError("Give --events-file or --kafka-topic (or set SCORING_TOPIC)")
-            window = ev.window(args.window_hours)
+            window = window or ev.window(args.window_hours)
             raw_events = ev.KafkaEventSource(os.environ["KAFKA_BOOTSTRAP_SERVERS"], args.kafka_topic, *window).read()
+    if args.report_s3_bucket and window is None:
+        raise ValueError("A durable report needs a bounded window: use --kafka-topic or give --window-start and --window-end")
     parsed, duplicates = ev.dedupe(ev.parse_event(r) for r in raw_events)
 
     routing = json.loads(Path(args.routing_file).read_text(encoding="utf-8"))
@@ -167,6 +183,7 @@ def run(args: argparse.Namespace, store=None, reader=None, raw_events=None, writ
     for target, content in ((args.report_out, json.dumps(report, indent=2, sort_keys=True) + "\n"), (args.prom_file, text)):
         Path(target).parent.mkdir(parents=True, exist_ok=True)
         Path(target).write_text(content, encoding="utf-8")
+    sink_failures: list[str] = []
     durable_report = None
     if args.report_s3_bucket:
         durable_report = _persist_report(report, bucket=args.report_s3_bucket, prefix=args.report_s3_prefix)
@@ -176,11 +193,13 @@ def run(args: argparse.Namespace, store=None, reader=None, raw_events=None, writ
         try:
             published = publish.publish(report, score_spec, writer or _clickhouse_writer())
         except Exception as exc:
+            sink_failures.append("clickhouse")
             logger.warning("ClickHouse publish failed", event="model.monitoring_publish_failed", error=repr(exc)[:200])
     if args.pushgateway_url:
         try:
             _push(args.pushgateway_url, text)
         except OSError as exc:
+            sink_failures.append("pushgateway")
             logger.warning("Pushgateway unreachable", event="model.monitoring_push_failed", error=repr(exc)[:200])
     top = report["csi"].get("ranked", [])[:5]
     logger.info(
@@ -192,7 +211,9 @@ def run(args: argparse.Namespace, store=None, reader=None, raw_events=None, writ
         csi_top=[{"feature": r["feature"], "csi": r["csi"], "status": r["status"]} for r in top],
         report_uri=durable_report,
         published_rows=published,
+        sink_failures=sink_failures,
     )
+    report["sink_failures"] = sink_failures
     return report
 
 
@@ -201,7 +222,11 @@ def main(argv=None) -> int:
 
     configure_logging(service="model-monitoring", component="monitoring")
     try:
-        run(build_parser().parse_args(argv))
+        report = run(build_parser().parse_args(argv))
+        if report.get("sink_failures"):
+            logger.error("Monitoring report written but a sink failed", event="model.monitoring_sink_failed",
+                         sinks=report["sink_failures"])
+            return 2
     except Exception as exc:
         logger.error("Monitoring job failed", event="model.monitoring_failed", error=repr(exc)[:300])
         return 1

@@ -179,7 +179,9 @@ class KafkaEventSource:
             while active:
                 message = consumer.poll(5.0)
                 if message is None:
-                    break
+                    # The end offsets seen at start were not reached: the window is incomplete, so say so instead of
+                    # reporting statistics over a partial read.
+                    raise TimeoutError(f"timed out before reading partitions {sorted(active)} of {self._topic} to their end offsets")
                 if message.error():
                     continue
                 partition = message.partition()
