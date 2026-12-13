@@ -197,10 +197,12 @@ def main(argv: list[str] | None = None) -> int:
     outputs = json.loads(raw)
     files = render(outputs, args.env)
     write(files, Path(args.out_dir), ("ops-postgres",))
+    (Path(args.out_dir) / "provenance.json").write_text(eks_oss.provenance(raw, args.env, "aws-managed", "s3"))
     print(f"wrote {', '.join(sorted(files))} to {args.out_dir}")
     if args.eks_oss_out_dir:
         eks_files = eks_oss.render(outputs, args.env, object_store="s3")
         write(eks_files, Path(args.eks_oss_out_dir), ("irsa", "ecr-images"))
+        (Path(args.eks_oss_out_dir) / "provenance.json").write_text(eks_oss.provenance(raw, args.env, "aws-managed", "s3"))
         print(f"wrote {', '.join(sorted(eks_files))} to {args.eks_oss_out_dir}")
     return 0
 

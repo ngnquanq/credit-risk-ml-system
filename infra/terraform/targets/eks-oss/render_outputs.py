@@ -14,6 +14,7 @@ No secret is read or written. The directory is generated; it is not committed.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import shutil
 import sys
@@ -180,6 +181,13 @@ def render(outputs: dict, env: str, object_store: str = "minio") -> dict[str, st
     return files
 
 
+def provenance(raw_outputs: str, env: str, rendered_for: str, object_store: str) -> str:
+    """Which target, environment and Terraform output a render directory came from; checked before an apply."""
+    digest = hashlib.sha256(raw_outputs.encode("utf-8")).hexdigest()
+    return json.dumps({"rendered_for": rendered_for, "env": env, "object_store": object_store,
+                       "terraform_outputs_sha256": digest}, indent=2, sort_keys=True) + "\n"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--env", choices=["test", "prod"], required=True)
@@ -196,6 +204,7 @@ def main(argv: list[str] | None = None) -> int:
     for name, text in files.items():
         (out / name).parent.mkdir(parents=True, exist_ok=True)
         (out / name).write_text(text)
+    (out / "provenance.json").write_text(provenance(raw, args.env, "eks-oss", "minio"))
     print(f"wrote {', '.join(sorted(files))} to {out}")
     return 0
 

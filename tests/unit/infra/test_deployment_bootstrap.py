@@ -1,4 +1,5 @@
 """Local regression checks for the deployment command entry points."""
+import json
 import os
 import re
 import subprocess
@@ -206,3 +207,39 @@ def test_release_digest_check_rejects_placeholders_and_accepts_real_digests(tmp_
     # the checked-in UAT overlay is a template: it must be rejected until a candidate fills it in
     uat = ROOT / "platform/environments/uat/kustomization.yaml"
     assert subprocess.run([sys.executable, str(script), str(uat)], capture_output=True).returncode == 1
+
+
+def _provenance_module():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("check_render_provenance", ROOT / "scripts/check-render-provenance.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_render_provenance_blocks_an_apply_from_another_target_environment_or_store(tmp_path):
+    import json
+
+    check = _provenance_module().check
+    assert check(tmp_path, "eks-oss", "test", "minio")[0].endswith("render this target again")  # missing file
+    (tmp_path / "provenance.json").write_text(json.dumps(
+        {"rendered_for": "aws-managed", "env": "test", "object_store": "s3", "terraform_outputs_sha256": "x"}))
+    assert check(tmp_path, "aws-managed", "test", "s3") == []
+    problems = check(tmp_path, "eks-oss", "prod", "minio")
+    assert len(problems) == 3 and any("rendered_for" in p for p in problems) and any("env" in p for p in problems)
+
+
+def test_both_renderers_stamp_their_output_with_provenance(tmp_path):
+    outputs = json.dumps({"region": {"value": "us-east-1"}, "emulator_endpoint": {"value": "https://192.168.49.50:9297"},
+                          "cluster_name": {"value": "crs"}, "bucket_names": {"value": {"loan-documents": "loan-documents"}},
+                          "kms_aliases": {"value": {"pii-kek": "alias/crs-pii-kek"}}})
+    src = tmp_path / "out.json"
+    src.write_text(outputs)
+    eks_dir = tmp_path / "eks"
+    result = subprocess.run([sys.executable, str(ROOT / "infra/terraform/targets/eks-oss/render_outputs.py"), "--env", "test",
+                             "--out-dir", str(eks_dir), "--input", str(src)], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    stamp = json.loads((eks_dir / "provenance.json").read_text())
+    assert stamp["rendered_for"] == "eks-oss" and stamp["object_store"] == "minio" and stamp["env"] == "test"
+    assert len(stamp["terraform_outputs_sha256"]) == 64

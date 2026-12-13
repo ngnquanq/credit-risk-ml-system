@@ -58,6 +58,7 @@ k8s-target-eks-oss: $(if $(filter prod,$(ENV)),check-production-policy) ## Apply
 .PHONY: apply-eks-oss-overlay
 apply-eks-oss-overlay:
 	@test -f $(EKS_OSS)/rendered/target-config.env || (echo "run: make target-eks-oss-render ENV=$(ENV)" >&2 && exit 2)
+	@$(PYTHON) scripts/check-render-provenance.py $(EKS_OSS)/rendered --target eks-oss --env $(ENV) --object-store minio
 	@test "$(TRITON_DEVICE)" = gpu -o "$(TRITON_DEVICE)" = cpu || (echo "TRITON_DEVICE must be gpu or cpu" >&2 && exit 2)
 	$(if $(filter test,$(ENV)),EMULATOR_STATE_DIR="$(EMULATOR_STATE_DIR)" bash "$(EMULATOR_PREPARE)")
 	$(if $(filter 1,$(SKIP_ESO)),@echo "-- External Secrets Operator skipped (SKIP_ESO=1)",$(MAKE) apply-target-eso ENV=$(ENV))
