@@ -118,7 +118,8 @@ def widest_band_within(proba: Sequence[float], approve_below: float, max_refer_s
 
 def recommendation_rows(y: Sequence[int], proba: Sequence[float], model_version: str, *, approve_below: float, reject_above: float,
                         underwriter_capacity_per_day: Optional[float] = None, expected_daily_volume: Optional[float] = None,
-                        cutoffs: Optional[Sequence[float]] = None, now: Optional[datetime] = None) -> list[dict]:
+                        cutoffs: Optional[Sequence[float]] = None, now: Optional[datetime] = None,
+                        policy_version: str = "", policy_signed: bool = False) -> list[dict]:
     """The current policy and the anchors of ch. 12 p. 300, each as a candidate ``(approve_below, reject_above)`` pair.
 
     The reference is the current policy on this holdout: its approval rate and the bad rate of its approved. The two anchors
@@ -132,7 +133,8 @@ def recommendation_rows(y: Sequence[int], proba: Sequence[float], model_version:
 
     def row(anchor: str, a: float, r: float) -> dict:
         return {"model_version": model_version, "anchor": anchor, "approve_below": float(a), "reject_above": float(r),
-                **_point(y_arr, p_arr, a, r), "generated_at": generated}
+                **_point(y_arr, p_arr, a, r), "generated_at": generated,
+                "policy_version": policy_version, "policy_signed": int(policy_signed)}
 
     current = row(ANCHOR_CURRENT, approve_below, reject_above)
     out = [current]

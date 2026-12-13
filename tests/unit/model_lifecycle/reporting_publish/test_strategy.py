@@ -124,3 +124,11 @@ def test_strategy_without_a_holdout_fails_that_part_only():
     client = SimpleNamespace(get_registered_model=lambda name: SimpleNamespace(aliases={}))
     result = job.run(ns, writer=w, client=client)
     assert "policy" in result["written"] and "strategy" in result["failed"]
+
+
+def test_recommendation_rows_carry_the_policy_version_and_sign_off_state():
+    y = [0, 1, 0, 0, 1, 0, 0, 1] * 10
+    proba = [0.05, 0.6, 0.1, 0.2, 0.4, 0.3, 0.15, 0.7] * 10
+    rows = strategy.recommendation_rows(y, proba, "7", approve_below=0.25, reject_above=0.35,
+                                        policy_version="2026-12-baseline", policy_signed=False)
+    assert rows and all(r["policy_version"] == "2026-12-baseline" and r["policy_signed"] == 0 for r in rows)

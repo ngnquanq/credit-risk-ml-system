@@ -236,7 +236,8 @@ def _strategy_rows(ctx: Context, args: argparse.Namespace | None) -> dict[str, l
         "policy_strategy_curve": strategy.curve_rows(y, proba, version, **kwargs),
         "policy_recommendation": strategy.recommendation_rows(
             y, proba, version, underwriter_capacity_per_day=_arg(args, "underwriter_capacity_per_day"),
-            expected_daily_volume=_arg(args, "expected_daily_volume"), **kwargs),
+            expected_daily_volume=_arg(args, "expected_daily_volume"), **kwargs,
+            policy_version=str(policy["policy_version"]), policy_signed=strategy.policy_version_rows(policy)[0]["is_signed"] == 1),
     }
 
 

@@ -199,7 +199,8 @@ DATASETS = {d.key: d for d in (
         Col("refer_rate", NUM)], optional=True),
     _d("policy_recommendation", CH, "model_monitoring", "policy_recommendation",
        [Col("model_version"), Col("anchor"), Col("approve_below", NUM), Col("reject_above", NUM),
-        Col("approve_rate", NUM), Col("bad_rate_approved", NUM), Col("refer_rate", NUM)], optional=True),
+        Col("approve_rate", NUM), Col("bad_rate_approved", NUM), Col("refer_rate", NUM), Col("policy_version"),
+        Col("policy_signed", NUM)], optional=True),
 
     # Governance override log (014; `kind` from 016). Skipped until the Postgres view exists.
     _d("override_log", OPS, "reporting", "override_log",

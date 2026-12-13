@@ -13,6 +13,8 @@ CREATE TABLE IF NOT EXISTS model_monitoring.model_versions (model_version String
 -- Active and requested roles each occupy one current slot. NULL clears an assignment while version history remains.
 CREATE TABLE IF NOT EXISTS model_monitoring.model_role_assignments (environment String, role String, model_version Nullable(String), activated_at Nullable(DateTime), generated_at DateTime64(6) DEFAULT now64(6)) ENGINE = ReplacingMergeTree(generated_at) ORDER BY (environment, role);
 ALTER TABLE model_monitoring.model_versions ADD COLUMN IF NOT EXISTS validation_evidence Nullable(String);
+ALTER TABLE model_monitoring.policy_recommendation ADD COLUMN IF NOT EXISTS policy_version String DEFAULT '';
+ALTER TABLE model_monitoring.policy_recommendation ADD COLUMN IF NOT EXISTS policy_signed UInt8 DEFAULT 0;
 CREATE TABLE IF NOT EXISTS model_monitoring.reporting_thresholds (measure String, investigate Float64, act Float64, agreed_by String, agreed_at Nullable(DateTime), generated_at DateTime DEFAULT now()) ENGINE = ReplacingMergeTree(generated_at) ORDER BY (measure);
 CREATE TABLE IF NOT EXISTS model_monitoring.sign_offs (model_version String, stage String, status String, signed_at Nullable(DateTime), generated_at DateTime DEFAULT now()) ENGINE = ReplacingMergeTree(generated_at) ORDER BY (model_version, stage);
 -- Columns added after first release (ADR-0024): score PSI and CSI cover only eligible decisions (full input coverage or a thick bureau file); these publish the eligible share and the bureau segment mix beside them. Existing tables get them here.
