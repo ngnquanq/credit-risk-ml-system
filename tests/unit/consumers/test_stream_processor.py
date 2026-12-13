@@ -395,3 +395,15 @@ def test_consumer_progress_controls_readiness_and_liveness(monkeypatch, tmp_path
     processor.consumer_progress["application"] -= module.PROGRESS_TIMEOUT_S + 1
     with pytest.raises(RuntimeError, match="stopped making progress"):
         processor.update_health(threads)
+
+
+def test_stream_processor_and_feature_views_read_the_same_input_topics():
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[3] / "services/feature-store/feast_repo"
+    pattern = re.compile(r'os\.getenv\("(FEAST_TOPIC_(?:APP_FEATURES|EXTERNAL|DWH))", "([^"]+)"\)')
+    views = dict(pattern.findall((root / "feature_views.py").read_text()))
+    processor = dict(pattern.findall((root / "stream_processor.py").read_text()))
+    assert set(views) == {"FEAST_TOPIC_APP_FEATURES", "FEAST_TOPIC_EXTERNAL", "FEAST_TOPIC_DWH"}
+    assert views == processor

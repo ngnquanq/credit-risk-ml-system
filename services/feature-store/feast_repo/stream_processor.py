@@ -34,10 +34,11 @@ except ImportError:
 # Use same environment variables as generate_config.py for consistency
 # FEAST_KAFKA_BROKERS overrides the shared KAFKA_BOOTSTRAP_SERVERS (platform/config/endpoints) when set.
 KAFKA_BROKERS = os.getenv("FEAST_KAFKA_BROKERS") or os.getenv("KAFKA_BOOTSTRAP_SERVERS", "broker:29092")
+# The same variables and defaults as feature_views.py, so the feature views and the consumer read the same topics.
 TOPICS = {
-    "application": "hc.application_features",  # From Flink
-    "external": "hc.application_ext",         # From external service
-    "dwh": "hc.application_dwh"               # From DWH service
+    "application": os.getenv("FEAST_TOPIC_APP_FEATURES", "hc.application_features"),  # From Flink
+    "external": os.getenv("FEAST_TOPIC_EXTERNAL", "hc.application_ext"),             # From external service
+    "dwh": os.getenv("FEAST_TOPIC_DWH", "hc.application_dwh"),                        # From DWH service
 }
 TS_FIELDS = {
     "application": os.getenv("FEAST_TS_FIELD_APP", "ts"),
