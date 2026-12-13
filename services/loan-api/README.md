@@ -55,7 +55,8 @@ The goal is to decouple business logic from frameworks.
     - `api/`: The REST API (FastAPI).
         - `reviews.py`: manual review (claim, release, queue, decision); it owns the status reads, the row and advisory locks and the writes of that action.
         - `lookups.py`: application, latest-status and resource lookups shared by the route modules.
-        - `main.py`: startup, middleware, intake, applications, decisions and case routes (intake transaction handling still lives here).
+        - `intake.py`: application submission, idempotency and the intake transaction.
+        - `main.py`: startup, middleware, applications, decisions and case routes.
     - `feature_consumer.py`: Kafka Consumer for DWH.
     - `bureau_consumer.py`: Kafka Consumer for Bureau.
     - `decision_recorder.py`: Records one automated decision per application from `hc.scoring`.
