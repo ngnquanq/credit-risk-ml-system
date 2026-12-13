@@ -39,6 +39,35 @@ def test_infra_job_installs_pinned_tools_and_fails_on_skips():
     assert re.search(r"version: v\d+\.\d+\.\d+", job) and re.search(r"terraform_version: \d+\.\d+\.\d+", job)
 
 
+def test_infra_job_checks_release_image_digests():
+    job = WORKFLOW[WORKFLOW.index("  infra-tools:"):WORKFLOW.index("  # ── Gate 8")]
+    assert "run: make check-release-digests" in job
+    # Placeholders are expected between releases, so the gate must not run on ordinary pushes.
+    assert "if: startsWith(github.ref, 'refs/tags/v')" in job
+
+
+def test_infra_job_renders_triton_and_knative_scoring():
+    job = WORKFLOW[WORKFLOW.index("  infra-tools:"):WORKFLOW.index("  # ── Gate 8")]
+    overlays = {
+        "platform/ml/triton",
+        "platform/ml/triton/cpu",
+        "platform/ml/triton/overlays/lab",
+        "platform/ml/triton/overlays/lab-cpu",
+        "services/scoring/deploy",
+    }
+    rendered = set(re.findall(r"^\s+kubectl kustomize --load-restrictor LoadRestrictionsNone (\S+)", job, re.M))
+    assert overlays <= rendered
+
+
+def test_lint_contracts_job_checks_generated_portal_api_types():
+    job = WORKFLOW[WORKFLOW.index("  lint-contracts:"):WORKFLOW.index("  # ── Gate 11")]
+    schema = "portals/packages/api/src/schema.d.ts"
+    assert (
+        "npx --yes openapi-typescript@7.4.3 contracts/openapi/loan-api.json "
+        f"-o {schema}\n          git diff --exit-code {schema}"
+    ) in job
+
+
 def test_a_missing_tool_fails_instead_of_skipping_when_required(tmp_path):
     import os
     import subprocess

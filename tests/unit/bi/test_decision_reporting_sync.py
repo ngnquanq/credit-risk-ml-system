@@ -1,13 +1,15 @@
 from __future__ import annotations
 
 import importlib.util
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
 
 
-SCRIPT = Path(__file__).resolve().parents[3] / "ml_data_mart" / "scripts" / "decision_reporting_sync.py"
+ROOT = Path(__file__).resolve().parents[3]
+SCRIPT = ROOT / "ml_data_mart" / "scripts" / "decision_reporting_sync.py"
 SPEC = importlib.util.spec_from_file_location("decision_reporting_sync", SCRIPT)
 SYNC = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(SYNC)
@@ -146,3 +148,26 @@ def test_a_column_that_exists_without_a_grant_is_refused_not_synced_as_null():
     pg.fake_cursor.missing = {"primary_reason"}  # exists in the view, but the reader role cannot select it
     with pytest.raises(RuntimeError, match="primary_reason"):
         SYNC._select_list(pg.fake_cursor)
+
+
+def test_sync_columns_have_column_level_select_grants():
+    schema = ROOT / "services/loan-api/schema"
+    grant_sources = [
+        schema / "013_decision_reporting_reason_codes.sql",
+        schema / "014_reporting_feed_refs.sql",
+        schema / "016_review_outcomes.sql",
+        schema / "017_file_coverage.sql",
+        ROOT / "platform/analytics/data-warehouse/README.md",
+    ]
+    grant = re.compile(
+        r"^[ \t]*GRANT\s+SELECT\s*\(([^)]+)\)\s+ON\s+(?:TABLE\s+)?"
+        r"(?:public\.)?decision_reporting_feed\s+TO\s+\S+",
+        re.IGNORECASE | re.MULTILINE,
+    )
+    granted = {
+        column.strip().lower()
+        for path in grant_sources
+        for columns in grant.findall(path.read_text(encoding="utf-8"))
+        for column in columns.split(",")
+    }
+    assert set(SYNC.SELECT_COLUMNS) <= granted

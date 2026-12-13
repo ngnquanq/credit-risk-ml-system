@@ -62,3 +62,14 @@ def test_final_score_reads_the_published_bin_edges_and_sources_are_declared():
     monitoring = next(s for s in sources if s["name"] == "model_monitoring")
     assert monitoring["tables"][0]["name"] == "model_score_bin_edges"
     assert "model_score_bin_edges" in (ROOT / "models" / "mart" / "mart_final_score_daily.sql").read_text()
+
+
+def test_dbt_model_refs_resolve():
+    models = sorted((ROOT / "models").rglob("*.sql"))
+    assert models
+    model_names = {model.stem for model in models}
+    ref = re.compile(r"""\bref\s*\(\s*(?:['"]ml_data_mart['"]\s*,\s*)?(['"])([^'"]+)\1""")
+    for model in models:
+        targets = {name for _, name in ref.findall(model.read_text(encoding="utf-8"))}
+        missing = targets - model_names
+        assert not missing, f"{model.relative_to(ROOT)} references missing models: {sorted(missing)}"

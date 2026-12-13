@@ -97,6 +97,14 @@ def test_decision_mix_uses_the_approved_colour_order():
     assert mix.params["contributionMode"] == "row"
 
 
+def test_policy_recommendation_shows_review_capacity_and_policy_signoff():
+    from crs_bi.dashboards import governance
+
+    chart = next(c for c in governance.DASHBOARD.charts() if c.key == "policy_recommendation")
+    assert "review capacity" in chart.title.lower()
+    assert {"refer_rate", "policy_version", "policy_signed"} <= set(chart.params["all_columns"])
+
+
 def test_shadow_business_impact_is_counterfactual_and_exposes_paired_coverage():
     from crs_bi.dashboards import model_stability as m
 
