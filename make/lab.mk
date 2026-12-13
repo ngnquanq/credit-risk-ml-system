@@ -292,8 +292,12 @@ build-promoter: ## Build the promoter image into the Minikube daemon (tags: git 
 	docker build -f services/model-lifecycle/promoter/Dockerfile -t crs/promoter:$(GIT_SHA) -t crs/promoter:$(IMAGE_TAG) .
 	@echo "crs/promoter:$(GIT_SHA) built"
 
+.PHONY: check-production-policy
+check-production-policy: ## Validate the checked-in production policy with scoring's startup gate
+	PYTHONPATH=services $(PYTHON) -m scoring.policy
+
 .PHONY: build-scoring
-build-scoring: ## Build the scoring service image into the Minikube daemon
+build-scoring: $(if $(filter prod,$(ENV)),check-production-policy) ## Build the scoring service image into the Minikube daemon
 	@eval $$(minikube -p $(MINIKUBE_PROFILE) docker-env) && \
 	docker build -f services/scoring/Dockerfile -t dev.local/crs/scoring:$(GIT_SHA) -t dev.local/crs/scoring:$(IMAGE_TAG) .
 

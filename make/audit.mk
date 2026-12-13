@@ -1,7 +1,6 @@
 # E13 audit trail wiring for a Minikube cluster. The audit database is separate from `operations` and is not part of
 # 03-db-init, so these targets create it. Passwords are generated here, applied to the roles over stdin and written to
 # the Secret; they are never printed.
-.PHONY: k8s-audit k8s-audit-rotate
 
 AUDIT_PG_NAMESPACE ?= data-services
 AUDIT_PG_POD ?= ops-postgres-0
@@ -15,7 +14,11 @@ AUDIT_SECRETS_SOURCE ?= env
 AUDIT_SCHEMA_DIR := services/loan-api/schema/audit
 AUDIT_PSQL := kubectl exec -i -n $(AUDIT_PG_NAMESPACE) $(AUDIT_PG_POD) -- sh -c 'exec psql -q -v ON_ERROR_STOP=1 -U "$$POSTGRES_USER" -d "$$0"'
 
+
+.PHONY: k8s-audit
 k8s-audit: ## Provision audit and roll the API and recorder, preserving existing credentials (AUDIT_SECRETS_SOURCE=env|eso)
+
+.PHONY: k8s-audit-rotate
 k8s-audit-rotate: ## Rotate provisioned lab audit credentials, then roll the API and recorder
 k8s-audit k8s-audit-rotate:
 	@test "$(AUDIT_SECRETS_SOURCE)" = env -o "$(AUDIT_SECRETS_SOURCE)" = eso || (echo "AUDIT_SECRETS_SOURCE must be env or eso" && exit 2)

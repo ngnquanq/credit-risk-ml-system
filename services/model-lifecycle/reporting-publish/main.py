@@ -2,7 +2,7 @@
 
 Publishes to ClickHouse ``model_monitoring`` (idempotent, ReplacingMergeTree):
   thresholds   from thresholds.yaml
-  versions     champion and challenger from the MLflow registry (metrics, feature set, validation, parity gap)
+  versions     model version history and current routed and requested model assignments
   sign_offs    MLflow version tags ``signoff.<stage>``; a missing tag is published as ``open``
                Current aliases are published after their sign-off rows.
   edges        development score deciles of each version's bundle (score_bins.json), read by mart_final_score_daily
@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime, timezone
+import json
 import os
 from pathlib import Path
 import sys
@@ -27,6 +28,7 @@ from typing import Any, Callable, Sequence
 from loguru import logger
 
 from reporting_publish import holdout, registry, strategy, thresholds as thresholds_mod
+from validation.gate import TUNING_EXPOSED, validation_evidence
 
 PARTS = ("thresholds", "versions", "sign_offs", "edges", "gains", "policy", "strategy")
 HOLDOUT_ARTIFACT, DEVELOPMENT_ARTIFACT = "staging/holdout.parquet", "staging/training.parquet"
@@ -49,6 +51,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--parts", default=",".join(PARTS), help=f"comma separated subset of {','.join(PARTS)}")
     p.add_argument("--thresholds-file", default=os.getenv("THRESHOLDS_FILE", str(Path(__file__).with_name("thresholds.yaml"))))
     p.add_argument("--model-name", default=os.getenv("MLFLOW_MODEL_NAME", "credit_risk_model"))
+    p.add_argument("--routing-file", default=os.getenv("ROUTING_FILE", "/etc/scoring-routing/routing.json"))
+    p.add_argument("--environment", default=os.getenv("REPORTING_ENVIRONMENT", "dev"))
     p.add_argument("--training-data", default=os.getenv("REPORTING_TRAINING_DATA", ""),
                    help="the CSV the champion was trained from (complete_feature_dataset.csv); used to rebuild the holdout "
                         "when the run did not stage one")
@@ -99,24 +103,48 @@ def _download(client: Any, run_id: str, artifact: str, dest: Path) -> Path | Non
         return None
 
 
+def read_routing(path: str) -> dict:
+    try:
+        routing = json.loads(Path(path).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}  # The first installation may not have routed any model yet.
+    if not isinstance(routing, dict) or (routing and not routing.get("champion")):
+        raise ValueError("invalid scoring routing document")
+    return routing
+
+
 class Context:
-    """Per-run state: the registry client, the aliased versions and one downloaded bundle per version."""
+    """Per-run state: the registry client, the route, the requested versions and one downloaded bundle per version."""
 
     def __init__(self, client: Any, model_name: str, work: Path, bundle_factory: Callable[[Path], holdout.Bundle] = holdout.Bundle,
-                 training_data: str = ""):
+                 training_data: str = "", *, routing: dict | None = None, environment: str = "dev"):
         self.client, self.model_name, self.work, self._factory = client, model_name, work, bundle_factory
         self.training_data = training_data
-        observed_at = datetime.now(timezone.utc)
-        assignments = client.get_registered_model(model_name).aliases
-        self.aliases = registry.alias_rows(model_name, assignments, observed_at)
-        self.versions = registry.aliased_versions(client, model_name, assignments)
+        self.routing = routing or {}
+        self.environment = environment
+        self.observed_at = datetime.now(timezone.utc)
+        self.requested = registry.requested_versions(client, model_name)
+        versions = {}
+        for alias, mv in self.requested.items():
+            versions.setdefault(str(mv.version), (mv, alias))
+        for role in ("champion", "challenger", "previous"):
+            if self.routing.get(role) is not None:
+                version = str(self.routing[role])
+                if version not in versions:
+                    versions[version] = (client.get_model_version(model_name, version), "")
+        self.versions = list(versions.values())
+        self.champion = versions[str(self.routing["champion"])][0] if self.routing else None
         self._bundles: dict[str, holdout.Bundle | None] = {}
 
     def bundle(self, mv: Any) -> holdout.Bundle | None:
         key = str(mv.version)
         if key not in self._bundles:
             local = _download(self.client, mv.run_id, "serving", self.work / f"v{key}")
-            self._bundles[key] = self._factory(local) if local else None
+            try:
+                self._bundles[key] = self._factory(local) if local else None
+            except FileNotFoundError:
+                # Evaluation-only registrations can have a serving/ directory holding only Feast metadata.
+                self._bundles[key] = None
         return self._bundles[key]
 
 
@@ -130,16 +158,22 @@ def build_rows(part: str, ctx: Context, thresholds_file: str, args: argparse.Nam
     if part == "sign_offs":
         return {
             "sign_offs": [r for mv, _ in ctx.versions for r in registry.sign_off_rows(str(mv.version), dict(mv.tags or {}))],
-            "model_alias_assignments": ctx.aliases,
         }
     if part == "versions":
         rows = []
         for mv, alias in ctx.versions:
             run = ctx.client.get_run(mv.run_id)
-            bundle = ctx.bundle(mv)
-            gap = bundle.parity_gap() if bundle else None
+            try:
+                bundle = ctx.bundle(mv)
+                gap = bundle.parity_gap() if bundle else None
+            except (ValueError, OSError, KeyError) as exc:
+                logger.warning("Parity evidence unavailable", model_version=str(mv.version), error=type(exc).__name__)
+                gap = None
             rows.append(registry.version_row(mv, alias, run, gap, _feature_set_name(ctx, mv)))
-        return {"model_versions": rows}
+        return {
+            "model_role_assignments": registry.assignment_rows(ctx.environment, ctx.routing, ctx.requested, ctx.observed_at),
+            "model_versions": rows,
+        }
     if part == "edges":
         rows = []
         for mv, _ in ctx.versions:
@@ -148,13 +182,7 @@ def build_rows(part: str, ctx: Context, thresholds_file: str, args: argparse.Nam
                 rows += holdout.bin_edge_rows(bundle.score_bins, str(mv.version))
         return {"model_score_bin_edges": rows}
     if part == "gains":
-        champion = next(((mv, a) for mv, a in ctx.versions if a == "champion"), None)
-        if champion is None:
-            raise RuntimeError("no champion alias: nothing to score")
-        mv = champion[0]
-        bundle = ctx.bundle(mv)
-        if bundle is None:
-            raise RuntimeError("the champion has no serving bundle in MLflow")
+        mv, bundle = _champion(ctx)
         population, path = "holdout", _download(ctx.client, mv.run_id, HOLDOUT_ARTIFACT, ctx.work / "frames")
         if path is None and ctx.training_data:
             # The run did not stage its holdout: rebuild it as train_register.py splits it and prove it against the bundle.
@@ -176,9 +204,13 @@ def _arg(args: argparse.Namespace | None, name: str) -> Any:
 
 
 def _champion(ctx: Context) -> tuple[Any, holdout.Bundle]:
-    champion = next((mv for mv, a in ctx.versions if a == "champion"), None)
+    champion = ctx.champion
     if champion is None:
-        raise RuntimeError("no champion alias: nothing to score")
+        raise RuntimeError("no routed champion: nothing to score")
+    data = ctx.client.get_run(champion.run_id).data
+    tags = {**(getattr(data, "tags", None) or {}), **(champion.tags or {})}
+    if validation_evidence(tags, data.metrics) == TUNING_EXPOSED:
+        raise RuntimeError("routed champion has tuning-exposed validation evidence")
     bundle = ctx.bundle(champion)
     if bundle is None:
         raise RuntimeError("the champion has no serving bundle in MLflow")
@@ -213,8 +245,6 @@ def _run_params(ctx: Context, mv: Any) -> dict:
 
 
 def _lineage(ctx: Context, mv: Any) -> dict:
-    import json
-
     path = _download(ctx.client, mv.run_id, LINEAGE_ARTIFACT, ctx.work / f"lineage{mv.version}")
     try:
         return json.loads(path.read_text(encoding="utf-8")) if path else {}
@@ -226,8 +256,6 @@ def _feature_set_name(ctx: Context, mv: Any) -> str | None:
     path = _download(ctx.client, mv.run_id, "model/feature_set.json", ctx.work / f"fs{mv.version}")
     if path is None:
         return None
-    import json
-
     try:
         return str(json.loads(path.read_text(encoding="utf-8")).get("version") or "") or None
     except ValueError:
@@ -245,7 +273,8 @@ def run(args: argparse.Namespace, writer: Any = None, client: Any = None) -> dic
         for part in parts:
             try:
                 if part not in ("thresholds", "policy") and ctx is None:
-                    ctx = Context(client or _client(), args.model_name, Path(tmp), training_data=args.training_data)
+                    ctx = Context(client or _client(), args.model_name, Path(tmp), training_data=args.training_data,
+                                  routing=read_routing(args.routing_file), environment=args.environment)
                 tables = build_rows(part, ctx, args.thresholds_file, args)  # type: ignore[arg-type]
                 if args.dry_run:
                     result["written"][part] = {t: len(r) for t, r in tables.items()}

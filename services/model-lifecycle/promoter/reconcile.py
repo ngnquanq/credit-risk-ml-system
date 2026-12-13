@@ -16,7 +16,7 @@ from typing import Callable
 
 from loguru import logger
 
-from promoter.bundle import BundleError, sha256_bytes, verify_bundle
+from promoter.bundle import BundleError, manifest_sha, sha256_bytes, verify_bundle
 from promoter.config import Settings
 from promoter.mlflow_source import Desired, ModelVersion, Source
 from promoter.parity import ParityError, ParityResult, check_parity
@@ -187,13 +187,15 @@ class Reconciler:
 
         # 3. Routing, last.
         manifests = {v: shas.get(v) or (current.manifests.get(v) if current else None) or self.storage.manifest_sha(v) for v in target_versions}
+        updated_at = self.now()
         new = Routing(
             model=self.s.triton_model,
             champion=target[0],
             challenger=target[1],
             previous=target[2],
-            updated_at=self.now(),
+            updated_at=updated_at,
             manifests=manifests,
+            champion_activated_at=updated_at if new_champion else current.champion_activated_at,
         )
         self.routing.write(new)
         self._announce(current, new, desired, results)
@@ -207,14 +209,34 @@ class Reconciler:
         return "promoted"
 
     def publish_only(self) -> str:
-        """Make sure every version named by the MLflow aliases is stored in the buckets. No Triton, no routing.
+        """Restore the routed repository on restart, or publish aliases on first install."""
+        current = self.routing.read() if self.routing is not None else None
+        if current is not None:
+            widths = {}
+            for version in current.versions():
+                expected = current.manifests.get(version)
+                if not expected:
+                    raise BundleError(f"no routed manifest hash for version {version}")
+                try:
+                    directory = self.storage.fetch_bundle(version, Path(self.s.workdir) / "bundles" / version)
+                except BundleError:
+                    # Restore only the exact routed artifact if a bucket was lost.
+                    directory = self.source.download(self.source.by_version(version), Path(self.s.workdir) / "mlflow" / version)
+                    if manifest_sha(directory) != expected:
+                        raise BundleError(f"MLflow manifest differs from routing for version {version}")
+                    self.storage.publish(version, directory)
+                if manifest_sha(directory) != expected:
+                    raise BundleError(f"stored manifest differs from routing for version {version}")
+                self._dirs[version] = directory
+                widths[version] = self._n_features(version)
+            width = widths[current.champion]
+            if any(n != width for n in widths.values()):
+                raise BundleError("routed versions disagree on model input width")
+            if self.storage.get_config() is None:
+                self.storage.put_config(self._config(current.versions(), width))
+            self._prune_scratch()
+            return "routed:" + ",".join(current.versions())
 
-        Used by the Triton init container, so the server never starts on an empty repository. It runs the same
-        ``_ensure_stored`` as a reconcile cycle (download, verify the bundle, publish write-once, or compare the
-        manifest with what is already stored). A champion that cannot be stored raises; a challenger that fails the
-        bundle or manifest checks is only logged, as in a cycle, so it cannot keep Triton from starting. Errors from
-        MLflow or S3 propagate so the caller can retry.
-        """
         desired = self.source.desired()
         if desired.champion is None:
             logger.warning("No champion alias on {}; nothing to publish", self.s.mlflow_model_name)
@@ -254,6 +276,10 @@ class Reconciler:
                     f"version {mv.version}: the run's manifest differs from the one already stored (sha256 {stored[:12]}); "
                     "versions are write-once"
                 )
+            directory = self.storage.fetch_bundle(mv.version, Path(self.s.workdir) / "bundles" / mv.version)
+            if manifest_sha(directory) != stored:
+                raise ConflictError(f"stored manifest changed during verification for version {mv.version}")
+            self._dirs[mv.version] = directory
             return stored
         shutil.rmtree(scratch, ignore_errors=True)
         directory = self.source.download(mv, scratch)

@@ -6,11 +6,15 @@ import json
 from pathlib import Path
 from typing import Any, Mapping, Optional, Protocol
 
+from serving_bundle import (
+    FEATURE_BINS, MANIFEST, SCORE_BINS, BundleError, parse_manifest, verified_read,
+)
+
 MODEL_PREFIX = "credit_risk"
 
 
 class BundleStore(Protocol):
-    def get_json(self, version: str, name: str) -> Mapping[str, Any]: ...
+    def read(self, version: str, name: str) -> bytes: ...
 
 
 class S3BundleStore:
@@ -23,9 +27,8 @@ class S3BundleStore:
             client = s3_client(endpoint_url=endpoint_url)
         self._client, self._bucket, self._prefix = client, bucket, prefix
 
-    def get_json(self, version: str, name: str) -> Mapping[str, Any]:
-        body = self._client.get_object(Bucket=self._bucket, Key=f"{self._prefix}/{version}/{name}")["Body"].read()
-        return json.loads(body)
+    def read(self, version: str, name: str) -> bytes:
+        return self._client.get_object(Bucket=self._bucket, Key=f"{self._prefix}/{version}/{name}")["Body"].read()
 
 
 class DirBundleStore:
@@ -34,5 +37,22 @@ class DirBundleStore:
     def __init__(self, root: str):
         self._root = Path(root)
 
-    def get_json(self, version: str, name: str) -> Mapping[str, Any]:
-        return json.loads((self._root / version / name).read_text(encoding="utf-8"))
+    def read(self, version: str, name: str) -> bytes:
+        return (self._root / version / name).read_bytes()
+
+
+def load_bins(
+    store: BundleStore, version: str, expected_sha: str | None,
+) -> tuple[Mapping[str, Any], Mapping[str, Any] | None]:
+    if not expected_sha:
+        raise BundleError(f"routing has no manifest hash for version {version}", reason="manifest_not_in_routing")
+
+    def read(name: str) -> bytes:
+        return store.read(version, name)
+
+    manifest = parse_manifest(read(MANIFEST), expected_sha=expected_sha)
+    score = json.loads(verified_read(manifest, SCORE_BINS, read))
+    features = None
+    if FEATURE_BINS in manifest["files"]:
+        features = json.loads(verified_read(manifest, FEATURE_BINS, read))
+    return score, features

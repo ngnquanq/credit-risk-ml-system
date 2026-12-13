@@ -1,9 +1,11 @@
-"""Model versions and sign-offs from the MLflow registry (aliases, version tags, run metrics)."""
+"""Model versions and sign-offs from requested aliases, routed assignments, version tags and run metrics."""
 
 from __future__ import annotations
 
 from datetime import datetime, timezone
 from typing import Any, Mapping, Optional
+
+from validation.gate import TUNING_EXPOSED, validation_evidence
 
 STAGES = ("development", "model_validation", "risk_management", "post_implementation_review")
 ALIASES = ("champion", "challenger")
@@ -47,7 +49,8 @@ def _metric(metrics: Mapping[str, float], name: str) -> Optional[float]:
 
 def version_row(mv: Any, alias: str, run: Any, parity_gap: Optional[float], feature_set_name: Optional[str]) -> dict:
     tags, metrics = dict(getattr(mv, "tags", None) or {}), dict(run.data.metrics)
-    approved = str(tags.get("validation.approved", "")).lower() == "true"
+    evidence = validation_evidence({**dict(run.data.tags), **tags}, metrics)
+    approved = str(tags.get("validation.approved", "")).lower() == "true" and evidence != TUNING_EXPOSED
     return {
         "model_version": str(mv.version),
         "alias": alias,
@@ -58,25 +61,39 @@ def version_row(mv: Any, alias: str, run: Any, parity_gap: Optional[float], feat
         "feature_set_sha256": run.data.tags.get("feature_set_sha256") or tags.get("feature_set_sha256"),
         "validated_by": (tags.get("validation.approved_by") or None) if approved else None,
         "validated_at": _stamp(tags.get("validation.approved_at")) if approved else None,
-        "promoted_at": _stamp(tags.get("promoted_at") or getattr(mv, "last_updated_timestamp", None)),
+        "promoted_at": None,  # Legacy physical column. Current activation comes from routing.
+        "validation_evidence": evidence,
         "parity_gap": parity_gap,
     }
 
 
-def alias_rows(model_name: str, assignments: Mapping[str, str], observed_at: datetime) -> list[dict]:
-    """Emit both keys so removing an alias clears its previous assignment."""
-    return [
-        {"model_name": model_name, "alias": alias, "model_version": assignments.get(alias),
-         "observed_at": observed_at.isoformat(sep=" ", timespec="microseconds")}
-        for alias in ALIASES
-    ]
-
-
-def aliased_versions(client: Any, model_name: str, assignments: Mapping[str, str]) -> list[tuple[Any, str]]:
-    """Fetch the versions pinned by the alias snapshot, preferring champion for a version holding both."""
-    found = {}
+def requested_versions(client: Any, model_name: str) -> dict[str, Any]:
+    found: dict[str, Any] = {}
     for alias in ALIASES:
-        version = assignments.get(alias)
-        if version is not None and version not in found:
-            found[version] = (client.get_model_version(model_name, version), alias)
-    return list(found.values())
+        try:
+            found[alias] = client.get_model_version_by_alias(model_name, alias)
+        except Exception as exc:  # an unset alias is normal
+            if "RESOURCE_DOES_NOT_EXIST" in str(exc) or "not found" in str(exc).lower():
+                continue
+            raise
+    return found
+
+
+def assignment_rows(environment: str, routing: dict, requested: dict[str, Any], observed_at: datetime) -> list[dict]:
+    rows = []
+    for role in ("champion", "challenger", "previous"):
+        rows.append({
+            "environment": environment, "role": role,
+            "model_version": str(routing[role]) if routing.get(role) is not None else None,
+            "activated_at": _stamp(routing.get("champion_activated_at")) if role == "champion" else None,
+        })
+    for alias in ALIASES:
+        rows.append({
+            "environment": environment, "role": f"requested_{alias}",
+            "model_version": str(requested[alias].version) if alias in requested else None,
+            "activated_at": None,
+        })
+    timestamp = observed_at.strftime("%Y-%m-%d %H:%M:%S.%f")
+    for row in rows:
+        row["generated_at"] = timestamp
+    return rows

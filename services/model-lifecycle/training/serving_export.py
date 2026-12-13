@@ -38,7 +38,8 @@ from validation import bins as _bins
 from feature_catalog.catalog import Catalog
 from feature_catalog.export import reason_map
 
-BUNDLE_SCHEMA_VERSION = 1
+from serving_bundle import BUNDLE_SCHEMA_VERSION, BundleError, parse_manifest, verify_digest
+
 PROBA_TOLERANCE = 1e-6
 _MODEL, _PARAMS, _ORDER, _REASONS, _FEAST, _GOLDEN, _MANIFEST, _SCORE_BINS, _FEATURE_BINS = (
     "xgboost.ubj",
@@ -149,8 +150,6 @@ def export_serving_artifacts(
         ),
     )
 
-    verify_serving_artifacts(out)
-
     manifest = {
         "bundle_schema_version": BUNDLE_SCHEMA_VERSION,
         "feature_set_sha256": feature_set_sha256,
@@ -161,6 +160,7 @@ def export_serving_artifacts(
         "files": {name: _sha256(out / name) for name in _HASHED},
     }
     _write_json(out / _MANIFEST, manifest)
+    verify_serving_artifacts(out)
     return manifest
 
 
@@ -174,10 +174,12 @@ def verify_serving_artifacts(bundle_dir: str | Path) -> None:
     bundle = Path(bundle_dir)
     manifest_path = bundle / _MANIFEST
     if manifest_path.exists():
-        files = json.loads(manifest_path.read_text(encoding="utf-8"))["files"]
-        for name, expected in files.items():
-            if _sha256(bundle / name) != expected:
-                raise SkewError(f"{name} does not match the manifest")
+        try:
+            manifest = parse_manifest(manifest_path.read_bytes())
+            for name in manifest["files"]:
+                verify_digest(manifest, name, _sha256(bundle / name))
+        except (BundleError, OSError) as exc:
+            raise SkewError(f"file or digest does not match the manifest: {exc}") from exc
 
     params = json.loads((bundle / _PARAMS).read_text(encoding="utf-8"))
     order = params["feature_order"]
@@ -189,6 +191,8 @@ def verify_serving_artifacts(bundle_dir: str | Path) -> None:
         if sorted(binned) != sorted(order):
             raise SkewError("feature_bins.json does not cover exactly the model inputs")
     golden = pd.read_parquet(bundle / _GOLDEN)
+    if golden.empty:
+        raise SkewError("golden.parquet has no rows")
     raw = golden[order]
     matrix = preprocessing.transform(params, raw)
     stored = golden[[_MATRIX_PREFIX + column for column in order]].to_numpy(dtype=np.float32)

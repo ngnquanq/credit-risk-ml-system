@@ -13,6 +13,7 @@ WORKDIR /app
 # The job, the validation package it shares bins and PSI arithmetic with, and the logging library.
 COPY services/model-lifecycle/monitoring/*.py /app/monitoring/
 COPY services/model-lifecycle/validation/*.py /app/validation/
+COPY libs/serving_bundle /app/serving_bundle
 COPY libs/observability /app/observability
 COPY libs/transport_security /app/transport_security
 COPY libs/awsconfig /app/awsconfig

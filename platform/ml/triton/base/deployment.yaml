@@ -19,11 +19,8 @@ spec:
         runAsGroup: 1000
         seccompProfile: {type: RuntimeDefault}
       initContainers:
-        # Triton reads its repository once at start and does not retry: started on an empty or unreachable bucket
-        # (an emulator that lost its buckets, a fresh install) it serves nothing until someone restarts it. The
-        # promoter is the only code that knows how to put a model there (MLflow aliases -> verified bundle ->
-        # buckets), so this runs it in publish-only mode: no Triton, no routing, bounded retries with backoff, exit 0
-        # when every aliased version is stored. It reuses the promoter's MLflow and storage-writer settings.
+        # On restart, verify the routed repository before Triton loads it. On first install, stage the requested
+        # MLflow aliases so the promoter can run parity. The init container has read-only access to scoring routing.
         - name: publish-models
           image: crs/promoter:dev   # release overlays replace the tag with a digest
           imagePullPolicy: IfNotPresent
@@ -54,6 +51,9 @@ spec:
             limits: {cpu: "1", memory: 512Mi}
           volumeMounts:
             - {name: tmp, mountPath: /tmp}
+            - name: routing-api
+              mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+              readOnly: true
       containers:
         # Reviewed exception (Triton vendor image writes its model cache and tmp files under the root; models are read from the model store; image pinned); recorded in docs/security/ci-security-gate.md.
         - name: triton  # nosemgrep: yaml.kubernetes.security.writable-filesystem-container.writable-filesystem-container
@@ -115,3 +115,10 @@ spec:
       volumes:
         - name: tmp
           emptyDir: {sizeLimit: 1Gi}
+        - name: routing-api
+          projected:
+            sources:
+              - serviceAccountToken: {path: token, expirationSeconds: 3600}
+              - configMap:
+                  name: kube-root-ca.crt
+                  items: [{key: ca.crt, path: ca.crt}]

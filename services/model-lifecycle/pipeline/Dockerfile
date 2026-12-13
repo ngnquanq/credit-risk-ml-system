@@ -4,6 +4,9 @@ FROM ${BASE_IMAGE}
 COPY services/model-lifecycle/training/feature_preprocessing.py /opt/credit-risk/feature_preprocessing.py
 COPY services/model-lifecycle/training/lineage.py /opt/credit-risk/lineage.py
 COPY services/model-lifecycle/training/serving_export.py /opt/credit-risk/serving_export.py
+COPY services/model-lifecycle/training/registration_artifacts.py /opt/credit-risk/registration_artifacts.py
+COPY services/model-lifecycle/training/pipeline_splits.py /opt/credit-risk/pipeline_splits.py
+COPY libs/serving_bundle/ /opt/credit-risk/serving_bundle/
 COPY libs/preprocessing/ /opt/credit-risk/preprocessing/
 COPY services/model-lifecycle/validation/ /opt/credit-risk/validation/
 ENV PYTHONPATH=/opt/credit-risk

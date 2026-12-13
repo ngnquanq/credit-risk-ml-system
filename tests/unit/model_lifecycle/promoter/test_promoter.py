@@ -121,6 +121,9 @@ class FakeSource:
             metrics={"validation.auc": 0.8},
         )
 
+    def by_version(self, version):
+        return self._mv(version)
+
     def desired(self):
         return Desired(self._mv(self.champion), self._mv(self.challenger))
 
@@ -192,7 +195,7 @@ def make_bundle(directory: Path, seed: int) -> Path:
     (directory / "feature_order.json").write_text(json.dumps(order))
     (directory / "reason_map.json").write_text("{}")
     (directory / "feast_metadata.yaml").write_text(f"seed: {seed}\n")
-    (directory / "score_bins.json").write_text("[0, 1]")
+    (directory / "score_bins.json").write_text('{"n_bins": 2}')
     (directory / "validation.json").write_text(f'{{"seed": {seed}}}')
     names = ("xgboost.ubj", "preprocess.json", "feature_order.json", "reason_map.json", "feast_metadata.yaml", "golden.parquet",
              "score_bins.json", "validation.json")
@@ -543,6 +546,7 @@ def test_routing_json_round_trip_matches_the_contract():
     assert json.loads(r.to_json()) == {
         "model": "credit_risk", "champion": "7", "challenger": "8", "previous": "6",
         "updated_at": "2026-01-01T00:00:00Z", "manifests": {"7": "a", "8": "b", "6": "c"},
+        "champion_activated_at": None,
     }
     assert Routing.from_json(r.to_json()) == r
 
@@ -689,3 +693,106 @@ def test_publish_only_entrypoint_gives_up_with_a_non_zero_exit(world, monkeypatc
     (world.source.bundles["1"] / "xgboost.ubj").write_bytes(b"tampered")
     monkeypatch.setattr(promoter_main, "build_publisher", lambda settings: world.reconciler)
     assert promoter_main.publish_only(world.settings, ["--attempts", "3", "--backoff", "0"], sleep=lambda s: None) == 1
+
+
+@pytest.mark.parametrize("name", ["reason_map.json", "feast_metadata.yaml"])
+def test_scoring_monitoring_and_promotion_reject_missing_required_file(world, name):
+    from monitoring.bundles import DirBundleStore, load_bins
+    from promoter.bundle import verify_bundle
+    from scoring.bundles import BundleRejected, load_bundle
+
+    bundle = world.source.bundles["1"]
+    manifest = json.loads((bundle / MANIFEST).read_text())
+    del manifest["files"][name]
+    (bundle / name).unlink()
+    raw = json.dumps(manifest).encode()
+    (bundle / MANIFEST).write_bytes(raw)
+    store_root = world.tmp / "shared"
+    store_root.mkdir()
+    shutil.copytree(bundle, store_root / "1")
+    store = DirBundleStore(str(store_root))
+
+    with pytest.raises(BundleError, match=name):
+        verify_bundle(bundle)
+    with pytest.raises(BundleRejected, match=name):
+        load_bundle(store, "1", sha256_bytes(raw))
+    with pytest.raises(BundleError, match=name):
+        load_bins(store, "1", sha256_bytes(raw))
+    world.source.champion = "1"
+    assert world.run() == "rejected"
+    assert world.routing.read() is None
+
+
+@pytest.mark.parametrize("name", ["score_bins.json", "feature_bins.json"])
+def test_shared_legacy_bundle_and_tampered_bins(world, name):
+    from monitoring.bundles import DirBundleStore, load_bins
+    from promoter.bundle import verify_bundle
+    from scoring.bundles import BundleRejected, load_bundle
+
+    store_root = world.tmp / "shared"
+    store_root.mkdir()
+    bundle = shutil.copytree(world.source.bundles["1"], store_root / "1")
+    manifest = json.loads((bundle / MANIFEST).read_text())
+    del manifest["bundle_schema_version"]
+    raw = json.dumps(manifest).encode()
+    (bundle / MANIFEST).write_bytes(raw)
+    store = DirBundleStore(str(store_root))
+    assert verify_bundle(bundle) == manifest
+    assert load_bundle(store, "1", sha256_bytes(raw)).feature_bins is None
+    assert load_bins(store, "1", sha256_bytes(raw)) == ({"n_bins": 2}, None)
+
+    if name == "feature_bins.json":
+        features = b'{"features": {}}'
+        (bundle / name).write_bytes(features)
+        manifest["files"][name] = sha256_bytes(features)
+        raw = json.dumps(manifest).encode()
+        (bundle / MANIFEST).write_bytes(raw)
+    (bundle / name).write_text('{"changed": true}')
+    with pytest.raises(BundleError, match=name):
+        verify_bundle(bundle)
+    with pytest.raises(BundleRejected, match=name):
+        load_bundle(store, "1", sha256_bytes(raw))
+    with pytest.raises(BundleError, match=name):
+        load_bins(store, "1", sha256_bytes(raw))
+    with pytest.raises(BundleError, match="routed manifest digest"):
+        load_bins(store, "1", "0" * 64)
+
+
+def test_parity_rejects_an_empty_golden_fixture(world):
+    from promoter.parity import ParityError, check_parity
+
+    bundle = world.source.bundles["1"]
+    golden = bundle / "golden.parquet"
+    pd.read_parquet(golden).iloc[:0].to_parquet(golden, index=False)
+    with pytest.raises(ParityError, match="empty_golden"):
+        check_parity(bundle, world.triton, "1", tolerance=1e-5, shap_tolerance=1e-5)
+    assert world.triton.infers == 0
+
+
+def test_routing_preserves_champion_activation_on_shadow_changes_and_updates_on_rollback(world):
+    world.source.champion = "1"
+    assert world.run() == "promoted"
+    assert world.routing.read().champion_activated_at == "2026-01-01T00:00:00Z"
+    world.source.challenger = "2"
+    world.reconciler.now = lambda: "2026-01-02T00:00:00Z"
+    assert world.run() == "promoted"
+    assert world.routing.read().champion_activated_at == "2026-01-01T00:00:00Z"
+    world.source.champion, world.source.challenger = "2", None
+    assert world.run() == "promoted"
+    world.source.champion = "1"
+    world.reconciler.now = lambda: "2026-01-03T00:00:00Z"
+    assert world.run() == "promoted"
+    assert world.routing.read().champion_activated_at == "2026-01-03T00:00:00Z"
+
+
+def test_restart_restores_missing_storage_from_exact_routed_version(world):
+    world.source.champion = "1"
+    assert world.run() == "promoted"
+    old_route = world.routing.read()
+    world.source.champion = "2"
+    world.s3.objects.clear()
+    world.new_reconciler()
+    assert world.reconciler.publish_only() == "routed:1"
+    assert world.storage.manifest_sha("1") == old_route.manifests["1"]
+    assert world.storage.manifest_sha("2") is None
+    assert world.versions_in_config() == ["1"]

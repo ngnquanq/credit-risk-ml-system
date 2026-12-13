@@ -148,7 +148,7 @@ Dependencies decide the order. A feature that needs another is built after it.
 | **E9.1** As the platform I only accept authenticated calls | **Given** no valid credential **when** calling any `/api/v1/*` route **then** `401`; `/health` stays open. People authenticate with Keycloak tokens ([E11 Identity and access](#e11-identity-and-access)); the static API key is kept only for the load-test client |
 | **E9.2** As the platform I only allow my own UI cross-origin | **Given** an origin not in `cors_origins` **then** no CORS headers are returned; wildcard origins are rejected at startup |
 | **E9.3** As a developer I cannot commit a secret | **Given** a staged file with a credential **then** the gitleaks pre-commit hook blocks the commit |
-| **E9.4** As compliance I store no applicant rows in model artifacts | **Given** a registered model **then** its `input_example` is synthetic |
+| **E9.4** As compliance I store no applicant rows in model artifacts | **Given** a registered model **then** it has a schema-only signature or a synthetic `input_example` |
 
 ## E10. Pre-screening business rules
 

@@ -93,6 +93,8 @@ class DictStore:
                 "feature_mapping": {f.lower(): f for f in FEATURES},
             }).encode(),
         }
+        for name in ("xgboost.ubj", "golden.parquet", "score_bins.json"):
+            blobs.setdefault(name, b"{}")
         manifest = {
             "bundle_schema_version": 1,
             "feature_set_sha256": feature_set,

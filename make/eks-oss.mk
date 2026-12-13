@@ -51,7 +51,7 @@ apply-target-eso:
 	$(WAIT_EXTERNAL_SECRET) -k $(ESO_MAPPINGS)
 
 .PHONY: k8s-target-eks-oss
-k8s-target-eks-oss: ## Apply target eks-oss on top of the running stack (ENV=test|prod; run target-eks-oss-render and put-secrets first; SKIP_ESO=1 skips the operator)
+k8s-target-eks-oss: $(if $(filter prod,$(ENV)),check-production-policy) ## Apply target eks-oss on top of the running stack (ENV=test|prod; run target-eks-oss-render and put-secrets first; SKIP_ESO=1 skips the operator)
 	$(validate_target_env)
 	$(call run_target_k8s,apply-eks-oss-overlay)
 

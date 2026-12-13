@@ -6,29 +6,19 @@ import hashlib
 import json
 from pathlib import Path
 
+import yaml
+
 from preprocessing import params_digest
 
-MODEL_FILE = "xgboost.ubj"
-MANIFEST = "manifest.json"
-GOLDEN = "golden.parquet"
-PARAMS = "preprocess.json"
-ORDER = "feature_order.json"
-# What the promoter itself reads. Every other file the manifest lists (reason map, score bins, validation report, ...)
-# is copied to the bundles bucket as it is; the model goes to the Triton repository.
-REQUIRED_FILES = (MODEL_FILE, PARAMS, ORDER, GOLDEN)
+from serving_bundle import (
+    GOLDEN, MANIFEST, MODEL_FILE, ORDER, PARAMS, REQUIRED_FILES, BundleError,
+    parse_manifest, require_file, sha256_bytes, verify_digest,
+)
 
 
 def bundle_files(manifest: dict) -> list[str]:
     """Files that go to the bundles bucket: everything the manifest lists except the model."""
     return sorted(name for name in manifest["files"] if name != MODEL_FILE)
-
-
-class BundleError(RuntimeError):
-    """The bundle is incomplete or does not match its manifest."""
-
-
-def sha256_bytes(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
 
 
 def sha256_file(path: Path) -> str:
@@ -43,27 +33,34 @@ def read_manifest(directory: Path) -> dict:
     path = directory / MANIFEST
     if not path.is_file():
         raise BundleError(f"{MANIFEST} is missing")
-    return json.loads(path.read_text(encoding="utf-8"))
+    return parse_manifest(path.read_bytes())
 
 
 def verify_bundle(directory: Path) -> dict:
     """Check every file against the manifest and the manifest against itself. Returns the manifest."""
     manifest = read_manifest(directory)
-    files = manifest.get("files") or {}
     for required in REQUIRED_FILES:
-        if required not in files:
-            raise BundleError(f"{required} is not listed in the manifest")
-    for name, expected in files.items():
+        require_file(manifest, required)
+    for name in manifest["files"]:
         path = directory / name
         if not path.is_file():
             raise BundleError(f"{name} is listed in the manifest but missing")
-        if sha256_file(path) != expected:
-            raise BundleError(f"sha256 mismatch for {name}")
-    params = json.loads((directory / PARAMS).read_text(encoding="utf-8"))
+        try:
+            verify_digest(manifest, name, sha256_file(path))
+        except BundleError as exc:
+            raise BundleError(f"sha256 mismatch for {name}", reason=exc.reason) from exc
+    try:
+        params = json.loads((directory / PARAMS).read_bytes())
+        order = json.loads((directory / ORDER).read_bytes())
+        reasons = json.loads((directory / "reason_map.json").read_bytes())
+        metadata = yaml.safe_load((directory / "feast_metadata.yaml").read_bytes())
+    except (ValueError, yaml.YAMLError) as exc:
+        raise BundleError("invalid serving metadata") from exc
+    if not all(isinstance(item, dict) for item in (params, reasons, metadata)):
+        raise BundleError("preprocessing, reason map and Feast metadata must be mappings")
     if params_digest(params) != manifest.get("preprocess_params_sha256"):
         raise BundleError("preprocess.json does not match preprocess_params_sha256")
-    order = json.loads((directory / ORDER).read_text(encoding="utf-8"))
-    if order != params.get("feature_order") or len(order) != manifest.get("n_features"):
+    if not isinstance(order, list) or not order or order != params.get("feature_order") or len(order) != manifest.get("n_features"):
         raise BundleError("feature_order.json, preprocess.json and n_features disagree")
     return manifest
 

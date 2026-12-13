@@ -47,6 +47,10 @@ RISK_STAGE = "risk_management"
 POLICY_CHANGE_TAG = "policy.change"
 FAIRNESS_REVIEW_TAG = "fairness_review_required"
 VERSION_TAG = "registry.version"  # injected by the caller: the version being gated
+KFP_TRAINER = "kubeflow"
+VALIDATION_EVIDENCE = "validation.evidence"
+INDEPENDENT_HOLDOUT = "independent_outer_holdout"
+TUNING_EXPOSED = "tuning_exposed"
 AUTHOR_TAGS = ("run.mlflow.user", "run.trained_by")  # injected by the promoter from the run's tags
 REQUIRED_METRICS = ("val_auc", "val_mean_pred", "val_observed_rate")
 
@@ -159,6 +163,15 @@ def _dual_key_reasons(tags: Mapping[str, str], t: Thresholds) -> "list[str]":
     return reasons
 
 
+def validation_evidence(tags: Mapping[str, str], metrics: Mapping[str, float]) -> str | None:
+    # The historical KFP component always logged bootstrap AUC bounds. Local registration did not.
+    if tags.get("training.entrypoint") == KFP_TRAINER or "auc_ci_lower" in metrics:
+        if tags.get(VALIDATION_EVIDENCE) == INDEPENDENT_HOLDOUT:
+            return INDEPENDENT_HOLDOUT
+        return TUNING_EXPOSED
+    return tags.get(VALIDATION_EVIDENCE)
+
+
 def champion_ready(
     tags: Mapping[str, str],
     metrics: Mapping[str, Any],
@@ -167,6 +180,9 @@ def champion_ready(
     """``(True, [])`` when the version may become champion, else ``(False, reasons)`` listing every failed rule."""
     t = thresholds or Thresholds()
     reasons: "list[str]" = []
+
+    if validation_evidence(tags, metrics) == TUNING_EXPOSED:
+        reasons.append("tuning_exposed: regenerate validation on independent labelled data before approval")
 
     if t.require_approval and str(tags.get(t.approved_tag, "")).strip().lower() != "true":
         reasons.append(f"not_approved: model version tag {t.approved_tag} must be 'true' (set by a reviewer)")

@@ -1,6 +1,4 @@
 import json
-import sqlite3
-from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -60,11 +58,8 @@ class FakeClient:
                    "challenger": SimpleNamespace(version="7" if same else "8", run_id="r8", tags={}, last_updated_timestamp=None)}
         self.downloaded = []
 
-    def get_registered_model(self, name):
-        return SimpleNamespace(aliases={alias: mv.version for alias, mv in self.mv.items()})
-
-    def get_model_version(self, name, version):
-        return next(mv for mv in self.mv.values() if mv.version == version)
+    def get_model_version_by_alias(self, name, alias):
+        return self.mv[alias]
 
     def get_run(self, run_id):
         return SimpleNamespace(data=SimpleNamespace(metrics={"val_auc": 0.77, "val_gini": 0.54, "val_ks": 0.4}, tags={"feature_set_sha256": "abc"}))
@@ -102,97 +97,8 @@ def test_registry_parts_publish_champion_and_challenger():
 
 def test_version_holding_both_aliases_is_listed_once_as_champion():
     w = FakeWriter()
-    job.run(args("versions,sign_offs"), writer=w, client=FakeClient(same=True))
+    job.run(args("versions"), writer=w, client=FakeClient(same=True))
     assert [(r["model_version"], r["alias"]) for r in w.tables["model_versions"]] == [("7", "champion")]
-    assert [(r["alias"], r["model_version"]) for r in w.tables["model_alias_assignments"]] == [
-        ("champion", "7"), ("challenger", "7"),
-    ]
-
-
-def test_governance_follows_a_reassigned_champion_and_its_signoffs(monkeypatch):
-    root = Path(__file__).resolve().parents[4]
-    monkeypatch.syspath_prepend(str(root / "platform/analytics/superset"))
-    from crs_bi.contract import DATASETS
-    from crs_bi.dashboards.governance import DASHBOARD
-
-    class CountIf:
-        def __init__(self):
-            self.count = 0
-
-        def step(self, condition):
-            self.count += bool(condition)
-
-        def finalize(self):
-            return self.count
-
-    class MaxIf:
-        def __init__(self):
-            self.value = ""
-
-        def step(self, value, condition):
-            if condition:
-                self.value = max(self.value, value)
-
-        def finalize(self):
-            return self.value
-
-    class LocalWriter(FakeWriter):
-        def insert(self, table, rows):
-            count = super().insert(table, rows)
-            if rows:
-                keys = ", ".join(rows[0])
-                binds = ", ".join(f":{key}" for key in rows[0])
-                db.executemany(f"INSERT OR REPLACE INTO model_monitoring.{table} ({keys}) VALUES ({binds})", rows)
-            return count
-
-    with sqlite3.connect(":memory:") as db:
-        db.execute("ATTACH DATABASE ':memory:' AS model_monitoring")
-        version_columns = ", ".join(DATASETS["model_versions"].column_names)
-        db.executescript(f"""
-            CREATE TABLE model_monitoring.model_versions ({version_columns}, PRIMARY KEY (model_version));
-            CREATE TABLE model_monitoring.sign_offs
-                (model_version, stage, status, signed_at, PRIMARY KEY (model_version, stage));
-            CREATE TABLE model_monitoring.model_alias_assignments
-                (model_name, alias, model_version, observed_at, PRIMARY KEY (model_name, alias));
-        """)
-        db.create_aggregate("countIf", 1, CountIf)
-        db.create_aggregate("maxIf", 2, MaxIf)
-        charts = {chart.key: chart for chart in DASHBOARD.charts()}
-
-        def metrics(chart_key, labels):
-            chart = charts[chart_key]
-            sql = DATASETS[chart.dataset].virtual_sql.replace(" FINAL", "")
-            expressions = ", ".join(m["sqlExpression"] for m in chart.params["metrics"] if m["label"] in labels)
-            return db.execute(f"SELECT {expressions} FROM ({sql})").fetchone()
-
-        client = FakeClient(tags={f"signoff.{stage}": "approved" for stage in registry.STAGES})
-        writer = LocalWriter()
-        ns = job.build_parser().parse_args(["--parts", "versions,sign_offs", "--model-name", "credit_risk_model"])
-        assert not job.run(ns, writer=writer, client=client)["failed"]
-        assert metrics("kpi_champion", {"version"}) == ("7",)
-        assert metrics("kpi_signoffs", {"open", "rejected", "approved"}) == (0, 0, 4)
-
-        client.mv["champion"] = client.mv.pop("challenger")
-        client.mv["champion"].tags = {"signoff.development": "approved", "signoff.model_validation": "rejected"}
-        assert not job.run(ns, writer=writer, client=client)["failed"]
-        db.execute("INSERT INTO model_monitoring.model_alias_assignments VALUES ('another_model', 'champion', '7', '')")
-        assert db.execute("SELECT alias FROM model_monitoring.model_versions WHERE model_version = '7'").fetchone() == ("champion",)
-        assert metrics("kpi_champion", {"version"}) == ("8",)
-        assert metrics("kpi_signoffs", {"open", "rejected", "approved"}) == (2, 1, 1)
-        version_query = DATASETS["model_versions"].virtual_sql.replace(" FINAL", "")
-        assert db.execute(f"SELECT model_version, alias FROM ({version_query}) ORDER BY model_version").fetchall() == [
-            ("7", ""), ("8", "champion"),
-        ]
-        signoff_query = DATASETS["sign_offs"].virtual_sql.replace(" FINAL", "")
-        assert db.execute(f"SELECT DISTINCT model_version FROM ({signoff_query})").fetchall() == [("8",)]
-        styling = charts["signoffs"].params["conditional_formatting"]
-        assert {rule["targetValue"] for rule in styling} == {"open", "rejected"}
-        assert len({rule["colorScheme"] for rule in styling}) == 2
-
-        del client.mv["champion"]
-        assert not job.run(ns, writer=writer, client=client)["failed"]
-        assert metrics("kpi_champion", {"version"}) == ("",)
-        assert db.execute(signoff_query).fetchall() == []
 
 
 def test_gains_without_a_bundle_fails_that_part_only():
@@ -240,3 +146,106 @@ def _write(tmp_path, frame):
     path = tmp_path / "bad.parquet"
     frame.to_parquet(path)
     return path
+
+
+def test_current_dashboard_assignments_track_route_through_rejection_promotion_and_rollback(tmp_path, monkeypatch):
+    import sqlite3
+    from pathlib import Path
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[4] / "platform/analytics/superset"))
+    from crs_bi.contract import DATASETS, REPORTING_ENVIRONMENT
+    from crs_bi.dashboards.governance import CARDS
+
+    client = FakeClient()
+    old, candidate = client.mv.values()
+    old.tags = {"signoff.development": "approved"}
+    candidate.tags = {"signoff.development": "rejected"}
+    original_download = client.download_artifacts
+
+    def download(run_id, artifact, dest):
+        if run_id == "r8" and artifact == "serving":
+            path = Path(dest) / "serving"
+            path.mkdir()
+            (path / "feast_metadata.yaml").write_text("{}")
+            return str(path)
+        return original_download(run_id, artifact, dest)
+
+    client.download_artifacts = download
+    client.get_model_version = lambda name, version: {"7": old, "8": candidate}[version]
+    ns = job.build_parser().parse_args([
+        "--parts", "versions,sign_offs", "--routing-file", str(tmp_path / "routing.json"),
+        "--environment", REPORTING_ENVIRONMENT,
+    ])
+    db = sqlite3.connect(":memory:")
+    db.executescript("""
+        ATTACH DATABASE ':memory:' AS model_monitoring;
+        CREATE TABLE model_monitoring.model_role_assignments (
+            environment, role, model_version, activated_at, PRIMARY KEY (environment, role));
+        CREATE TABLE model_monitoring.model_versions (
+            model_version PRIMARY KEY, alias, auc, gini, ks, feature_set_name, feature_set_sha256, validated_by,
+            validated_at, parity_gap, validation_evidence);
+        CREATE TABLE model_monitoring.sign_offs (
+            model_version, stage, status, signed_at, PRIMARY KEY (model_version, stage));
+        INSERT INTO model_monitoring.model_versions (model_version, alias) VALUES ('99', 'champion');
+        INSERT INTO model_monitoring.sign_offs VALUES ('99', 'development', 'approved', NULL);
+        INSERT INTO model_monitoring.model_role_assignments VALUES ('elsewhere', 'champion', '99', '2026-12-13');
+    """)
+
+    def current_rows(dataset):
+        # SQLite exercises the dashboard SQL against rows after ClickHouse's FINAL deduplication.
+        sql = DATASETS[dataset].virtual_sql.replace(" FINAL", "")
+        return db.execute(sql).fetchall()
+
+    def publish(route, requested, at, previous=None):
+        def lookup(name, alias):
+            if alias == "champion":
+                return {"7": old, "8": candidate}[requested]
+            raise RuntimeError("alias not found")
+
+        client.get_model_version_by_alias = lookup
+        Path(ns.routing_file).write_text(json.dumps({
+            "champion": route, "champion_activated_at": at, "previous": previous,
+            "updated_at": "2026-12-13T12:00:00Z",
+        }))
+        writer = FakeWriter()
+        result = job.run(ns, writer=writer, client=client)
+        assert not result["failed"]
+        for table in ("model_role_assignments", "sign_offs", "model_versions"):
+            for row in writer.tables[table]:
+                columns = [key for key in row if key not in {"generated_at", "promoted_at"}]
+                params = ",".join("?" for _ in columns)
+                db.execute(f"INSERT OR REPLACE INTO model_monitoring.{table} ({','.join(columns)}) VALUES ({params})",
+                           [row[key] for key in columns])
+
+    for active, requested, day, previous in [
+        ("7", "8", "01", None),  # Rejected request remains visible only as a requested assignment.
+        ("8", "8", "02", "7"),   # The old champion loses its requested alias.
+        ("7", "7", "03", "8"),   # Rollback records a new activation for the previous champion.
+    ]:
+        publish(active, requested, f"2026-12-{day}T00:00:00Z", previous)
+        assert current_rows("active_champion") == [(active, f"2026-12-{day} 00:00:00")]
+        assert {row[0] for row in current_rows("sign_offs")} == {active}
+        versions = {row[0]: row for row in current_rows("model_versions")}
+        assert {version for version, row in versions.items() if row[-2]} == {requested}
+        assert versions["99"][-3] is None
+        assert {row[0] for row in current_rows("model_versions")} == {"7", "8", "99"}
+
+    assert CARDS[0].dataset == "active_champion"
+    assert CARDS[2].dataset == "sign_offs"
+    assert "status = 'approved'" in CARDS[2].params["metrics"][0]["sqlExpression"]
+
+
+def test_historical_kfp_evidence_is_flagged_and_excluded_from_policy_analysis(tmp_path):
+    client = FakeClient({"validation.approved": "true", "validation.approved_by": "test reviewer"})
+    data = client.get_run("r7").data
+    data.metrics["auc_ci_lower"] = 0.73
+    client.get_run = lambda _: SimpleNamespace(data=data)
+    route = tmp_path / "routing.json"
+    route.write_text('{"champion": "7"}')
+    writer = FakeWriter()
+    ns = job.build_parser().parse_args(["--parts", "versions,strategy", "--routing-file", str(route)])
+    outcome = job.run(ns, writer=writer, client=client)
+    history = next(row for row in writer.tables["model_versions"] if row["model_version"] == "7")
+    assert history["validation_evidence"] == "tuning_exposed"
+    assert history["validated_by"] is None
+    assert "tuning-exposed" in outcome["failed"]["strategy"]

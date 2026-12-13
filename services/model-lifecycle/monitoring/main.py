@@ -134,17 +134,11 @@ def run(args: argparse.Namespace, store=None, reader=None, raw_events=None, writ
             raw_events = ev.KafkaEventSource(os.environ["KAFKA_BOOTSTRAP_SERVERS"], args.kafka_topic, *window).read()
     parsed, duplicates = ev.dedupe(ev.parse_event(r) for r in raw_events)
 
-    version = args.model_version
-    if not version:
-        version = str(json.loads(Path(args.routing_file).read_text(encoding="utf-8"))["champion"])
+    routing = json.loads(Path(args.routing_file).read_text(encoding="utf-8"))
+    version = args.model_version or str(routing["champion"])
     if store is None:
         store = bundles.DirBundleStore(args.bundle_dir) if args.bundle_dir else bundles.S3BundleStore(os.environ["SERVING_MINIO_URL"], args.bundle_bucket)
-    score_spec = store.get_json(version, "score_bins.json")
-    try:
-        feature_spec = store.get_json(version, "feature_bins.json")
-    except Exception as exc:  # an older bundle without feature_bins still gets the score and decision sections
-        logger.warning("No feature_bins for version", event="model.monitoring_no_feature_bins", model_version=version, error=repr(exc)[:200])
-        feature_spec = None
+    score_spec, feature_spec = bundles.load_bins(store, version, routing.get("manifests", {}).get(version))
     if reader is None and args.clickhouse:
         reader = _clickhouse_reader()
 

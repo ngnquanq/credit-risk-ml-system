@@ -228,3 +228,23 @@ def build_policy(settings: Any) -> DecisionPolicy:
     if path.is_file() or settings.environment.strip().lower() not in DEV_ENVIRONMENTS:
         return policy_from_file(path, environment=settings.environment, **common)
     return DecisionPolicy(approve_below=settings.approve_below, reject_above=settings.reject_above, **common)
+
+
+def main(argv: list[str] | None = None) -> int:
+    import argparse
+    import sys
+
+    parser = argparse.ArgumentParser(description="Check the scoring production policy before a release")
+    parser.add_argument("path", nargs="?", default="contracts/policy/credit_policy.yaml")
+    args = parser.parse_args(argv)
+    try:
+        policy = policy_from_file(args.path, environment="prod")
+    except PolicyError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    print(f"Production policy {policy.policy_version} passed the scoring startup gate")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

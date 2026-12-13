@@ -1,7 +1,7 @@
 """Entry point: reconcile every few seconds, forever. ``python -m promoter.main`` (``--once`` for a single cycle).
 
 ``--once --publish-only`` is the Triton init container: store the champion and challenger in the buckets (with retries),
-touching neither Triton nor the routing ConfigMap, then exit 0; non-zero when it could not.
+or restore the verified routed repository. It writes neither routing nor Triton runtime state.
 """
 
 from __future__ import annotations
@@ -39,13 +39,13 @@ def build(settings: Settings) -> Reconciler:
 
 
 def build_publisher(settings: Settings) -> Reconciler:
-    """A reconciler that only needs MLflow and the buckets (no Triton client calls, no Kubernetes API)."""
+    """A reconciler with read access to routing and no Triton client."""
     return Reconciler(
         settings,
         MlflowSource(settings.mlflow_model_name, os.environ.get("MLFLOW_TRACKING_URI")),
         S3Storage(settings.triton_model, settings.models_bucket, settings.bundles_bucket, settings.s3_endpoint_url),
         None,  # type: ignore[arg-type]  # never used by publish_only
-        None,  # type: ignore[arg-type]
+        ConfigMapRoutingStore(settings.routing_namespace, settings.routing_configmap, in_cluster_only=True),
     )
 
 

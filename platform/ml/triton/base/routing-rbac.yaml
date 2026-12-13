@@ -1,0 +1,22 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: triton-routing-reader
+  namespace: kserve
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [scoring-routing]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: triton-routing-reader
+  namespace: kserve
+subjects:
+  - {kind: ServiceAccount, name: triton, namespace: model-serving}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: triton-routing-reader

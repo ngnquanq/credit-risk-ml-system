@@ -118,7 +118,7 @@ def test_replacing_merge_tree_sources_are_read_with_final():
         wants = ds.database == "clickhouse" and ds.schema == "model_monitoring"
         assert ds.final is wants, ds.key
         if wants:
-            assert f"FROM model_monitoring.{ds.table} FINAL" in ds.virtual_sql
+            assert f"FROM model_monitoring.{ds.table} FINAL" in (ds.virtual_sql or "")
         elif ds.key != "mart_challenger_impact_daily":
             assert ds.virtual_sql is None
     # raw subqueries inside chart filters read the same tables, so they need FINAL as well

@@ -11,7 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Protocol
 
-import json
+from serving_bundle import parse_manifest
 
 from promoter.bundle import MANIFEST, MODEL_FILE, BundleError, bundle_files, sha256_bytes, sha256_file, verify_bundle
 
@@ -86,7 +86,7 @@ class S3Storage:
             raise BundleError(f"s3://{self._bundles}/{self._bundle_key(version, MANIFEST)} is missing")
         (dest / MANIFEST).write_bytes(raw)
         wanted = [(self._models, self._model_key(version), MODEL_FILE)]
-        wanted += [(self._bundles, self._bundle_key(version, name), name) for name in bundle_files(json.loads(raw))]
+        wanted += [(self._bundles, self._bundle_key(version, name), name) for name in bundle_files(parse_manifest(raw))]
         for bucket, key, name in wanted:
             data = self._get(bucket, key)
             if data is None:

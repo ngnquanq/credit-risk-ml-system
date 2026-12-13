@@ -18,6 +18,7 @@ COPY services/model-lifecycle/promoter/*.py /app/promoter/
 COPY services/model-lifecycle/training/lineage.py /app/lineage.py
 # The champion validation gate (pure function, no third-party imports); must exist at build time.
 COPY services/model-lifecycle/validation/*.py /app/validation/
+COPY libs/serving_bundle /app/serving_bundle
 COPY libs/preprocessing /app/preprocessing
 COPY libs/observability /app/observability
 COPY libs/awsconfig /app/awsconfig

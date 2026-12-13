@@ -16,7 +16,7 @@ Anyone who can reach the ingress can submit applications, request presigned uplo
 - API-key guard on all `/api/v1/*` routes. `/health` stays open.
 - CORS: explicit methods and headers. Startup fails if `*` is an allowed origin while credentials are allowed.
 - Frontend sends the key. The key is provisioned as a Kubernetes Secret by `make k8s-secrets`.
-- Synthetic `input_example` in both training paths.
+- Schema-only MLflow signatures in both registration paths.
 - `.pre-commit-config.yaml` with gitleaks and `make check` as the local quality gate. `.github/workflows/test.yml` triggers on `master`.
 - `docs/security/risk-acceptance.md`: Kafka PLAINTEXT inside the cluster, Kubernetes Secrets instead of Vault, and rotation of the historic credentials.
 
@@ -134,7 +134,7 @@ sequenceDiagram
 | Portal BFF API client and deployment configuration | Review the planned gateway controls against the OIDC token relay in [E11](E11-identity-access.md) and [E12](E12-portals.md) |
 | `Makefile` (`k8s-secrets`, new `check`), `.env.example` | key provisioning; local gate |
 | `.pre-commit-config.yaml` | **new**: gitleaks (and `check-added-large-files`) |
-| `services/model-lifecycle/training/train_register.py:230`, `services/model-lifecycle/pipeline/pipeline.py:361` | `input_example = synthetic_example(X_train)` |
+| `services/model-lifecycle/training/train_register.py` and `services/model-lifecycle/pipeline/pipeline.py` | Log an explicit signature without an input example |
 | `.github/workflows/test.yml` | `branches: [master]` |
 | `docs/security/risk-acceptance.md` | **new** |
 | `tests/load` | `locustfile.py` sends `X-API-Key` |
@@ -148,7 +148,7 @@ sequenceDiagram
 | AC3 | Given no header when GET `/health` then 200 | `test_health.py` |
 | AC4 | Given `cors_origins=["*"]` when settings load then a validation error | `tests/unit/schemas/test_settings.py` |
 | AC5 | Given `api_keys=[]` and `debug=false` when the app starts then startup fails | same |
-| AC6 | Given a training frame when building the example then no row of the frame equals the example | `tests/unit/training/test_input_example.py` |
+| AC6 | Both registration entry points serialize a model with the expected input signature and no input example | [Lifecycle CI gate](../../.github/workflows/test.yml) runs [both artifact tests](../../tests/unit/model_lifecycle/promoter/test_registration_startup.py) |
 | AC7 | Given a staged file containing an AWS-style key when committing then gitleaks blocks it | manual, recorded in the PR |
 
 ## 8. Test plan by layer

@@ -34,7 +34,7 @@ target-aws-managed-put-secrets: ## Write Secrets Manager values Terraform does n
 	$(call write_target_secrets,$(AWS_MANAGED_TF),--emulator-credentials "$(EMULATOR_STATE_DIR)/emulator_credentials")
 
 .PHONY: k8s-target-aws-managed
-k8s-target-aws-managed: ## Apply target aws-managed on top of the eks-oss S3/KMS pieces (ENV=test|prod; render and put-secrets first; test needs CONFIRM_KAFKA_SWITCH=1)
+k8s-target-aws-managed: $(if $(filter prod,$(ENV)),check-production-policy) ## Apply target aws-managed on top of the eks-oss S3/KMS pieces (ENV=test|prod; render and put-secrets first; test needs CONFIRM_KAFKA_SWITCH=1)
 	$(validate_target_env)
 	$(if $(filter test,$(ENV)),@test "$(CONFIRM_KAFKA_SWITCH)" = 1 || (echo "ENV=test switches Kafka clients to emulator MSK. Set CONFIRM_KAFKA_SWITCH=1." >&2 && exit 2))
 	$(call run_target_k8s,apply-aws-managed-overlay)

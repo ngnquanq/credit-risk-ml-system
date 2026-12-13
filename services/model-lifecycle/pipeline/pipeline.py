@@ -74,6 +74,29 @@ def fetch_minio_snapshot(
 
 
 @component(
+    base_image=os.environ.get("CRQ_KFP_TRAINER_IMAGE", "credit-risk-kfp-trainer:dev"),
+    packages_to_install=["pandas==2.2.2", "pyarrow==15.0.2", "scikit-learn==1.5.1"],
+)
+def split_training_snapshot(
+    data: Input[Dataset],
+    config_json: str,
+    entity_key: str,
+    development: Output[Dataset],
+    holdout: Output[Dataset],
+) -> str:
+    import json
+    from pathlib import Path
+    from pipeline_splits import split_snapshot
+
+    dev_rows, holdout_rows, source_sha = split_snapshot(data.path, json.loads(config_json or "{}"), entity_key)
+    Path(development.path).parent.mkdir(parents=True, exist_ok=True)
+    Path(holdout.path).parent.mkdir(parents=True, exist_ok=True)
+    dev_rows.to_parquet(development.path, index=True)
+    holdout_rows.to_parquet(holdout.path, index=True)
+    return source_sha
+
+
+@component(
     # Match Ray cluster runtime (Ray 2.31.0 on Python 3.9)
     base_image=os.environ.get("CRQ_KFP_RAY_IMAGE", "credit-risk-kfp-ray:dev"),
     packages_to_install=[
@@ -102,25 +125,18 @@ def ray_tune_hyperparams(
     import json
     import os
     import ray
-    import hashlib
+    import pandas as pd
     from ray.tune.schedulers import ASHAScheduler
-    from feature_preprocessing import load_feature_set
+    from feature_preprocessing import load_feature_set, select_training_data
+    from pipeline_splits import row_identity, tuning_split
 
     cfg = json.loads(config_json) if config_json else {}
-    retraining_source = cfg.get("retraining_source")
-    if retraining_source is not None:
-        expected_sha256 = retraining_source.get("snapshot_sha256") if isinstance(retraining_source, dict) else None
-        if not isinstance(expected_sha256, str) or len(expected_sha256) != 64 or any(
-            char not in "0123456789abcdef" for char in expected_sha256
-        ):
-            raise ValueError("retraining_source.snapshot_sha256 is missing or invalid")
-        payload_digest = hashlib.sha256()
-        with open(data.path, "rb") as payload:
-            for chunk in iter(lambda: payload.read(1024 * 1024), b""):
-                payload_digest.update(chunk)
-        if payload_digest.hexdigest() != expected_sha256:
-            raise ValueError("fetched training payload SHA256 does not match retraining_source.snapshot_sha256")
+    train_rows, validation_rows = tuning_split(pd.read_parquet(data.path))
+    split_identities = {"train": row_identity(train_rows), "validation": row_identity(validation_rows)}
     feature_set = load_feature_set(cfg.get("feature_set_version"))
+    train = select_training_data(train_rows, feature_set)
+    validation = select_training_data(validation_rows, feature_set)
+    del train_rows, validation_rows
 
     # Connect/start Ray
     if ray_address:
@@ -140,20 +156,15 @@ def ray_tune_hyperparams(
     from ray import tune
 
     # Objective function for Ray Tune
-    def train_eval(config):
-        # Load data inside the trainable to avoid capturing large arrays in the closure
-        import pandas as pd
-        from sklearn.model_selection import train_test_split
+    def train_eval(config, train, validation):
         from sklearn.metrics import roc_auc_score
         from sklearn.pipeline import Pipeline
         from xgboost import XGBClassifier
         from ray.air import session
 
-        from feature_preprocessing import build_preprocessor, select_training_data
-        X, y = select_training_data(pd.read_csv(data.path, low_memory=False), feature_set)
-        X_train, X_val, y_train, y_val = train_test_split(
-            X, y, test_size=0.2, stratify=y, random_state=42
-        )
+        from feature_preprocessing import build_preprocessor
+        X_train, y_train = train
+        X_val, y_val = validation
         pre = build_preprocessor(feature_set=feature_set)
 
         # Build model with current config
@@ -187,7 +198,9 @@ def ray_tune_hyperparams(
         "gamma": tune.uniform(ray_search["gamma"][0], ray_search["gamma"][1]),
     }
 
-    trainable = tune.with_resources(train_eval, {"cpu": cpus_per_trial, "gpu": gpus_per_trial})
+    # The Ray object store gives remote workers the two development partitions.
+    trainable = tune.with_parameters(train_eval, train=train, validation=validation)
+    trainable = tune.with_resources(trainable, {"cpu": cpus_per_trial, "gpu": gpus_per_trial})
     scheduler = ASHAScheduler(max_t=1, grace_period=1, reduction_factor=2)
     tuner = tune.Tuner(
         trainable,
@@ -210,6 +223,7 @@ def ray_tune_hyperparams(
         "gamma": float(best_cfg.get("gamma", 0.0)),
     }
     mapped["feature_set_sha256"] = feature_set.digest
+    mapped["tuning_split"] = split_identities
     return json.dumps(mapped)
 
 
@@ -228,7 +242,9 @@ def ray_tune_hyperparams(
     ],
 )
 def train_and_register(
-    data: Input[Dataset],
+    development: Input[Dataset],
+    holdout: Input[Dataset],
+    source_sha256: str,
     best_params_json: str,
     experiment: str,
     register_name: str,
@@ -252,7 +268,6 @@ def train_and_register(
     """
     import os
     import json
-    import hashlib
     import tempfile
     import shutil
     import platform
@@ -260,17 +275,19 @@ def train_and_register(
     import yaml
     import numpy as np
     import pandas as pd
-    from sklearn.model_selection import train_test_split
     from sklearn.pipeline import Pipeline
     from sklearn.metrics import average_precision_score, brier_score_loss, roc_auc_score, precision_score, recall_score
     from xgboost import XGBClassifier
     import mlflow
     import mlflow.sklearn
+    import feature_catalog
     import feature_preprocessing
     import preprocessing
     from feature_catalog.catalog import Catalog, load_set_status
     from feature_preprocessing import build_preprocessor, ece_score, load_feature_set, select_training_data
     from serving_export import export_serving_artifacts
+    from pipeline_splits import validation_evidence_tags, verify_split_lineage
+    from registration_artifacts import registration_signature
     from lineage import stage_frame, stage_holdout
     import sklearn
     import xgboost
@@ -335,22 +352,10 @@ def train_and_register(
     os.environ["AWS_SECRET_ACCESS_KEY"] = secret_key
 
     cfg = json.loads(config_json) if config_json else {}
-    retraining_source = cfg.get("retraining_source")
-    if retraining_source is not None:
-        expected_sha256 = retraining_source.get("snapshot_sha256") if isinstance(retraining_source, dict) else None
-        if not isinstance(expected_sha256, str) or len(expected_sha256) != 64 or any(
-            char not in "0123456789abcdef" for char in expected_sha256
-        ):
-            raise ValueError("retraining_source.snapshot_sha256 is missing or invalid")
-        payload_digest = hashlib.sha256()
-        with open(data.path, "rb") as payload:
-            for chunk in iter(lambda: payload.read(1024 * 1024), b""):
-                payload_digest.update(chunk)
-        if payload_digest.hexdigest() != expected_sha256:
-            raise ValueError("fetched training payload SHA256 does not match retraining_source.snapshot_sha256")
     feature_set = load_feature_set(cfg.get("feature_set_version"))
     set_status = load_set_status(feature_set.version)
-    catalog_check = Catalog.load().check_set(feature_set.columns, set_status)
+    catalog = Catalog.load()
+    catalog_check = catalog.check_set(feature_set.columns, set_status)
     if not catalog_check.ok:
         raise ValueError(
             f"Feature set {feature_set.version} ({set_status}) fails the catalog check: "
@@ -359,11 +364,10 @@ def train_and_register(
     features = feature_set.columns
     cat_cols = feature_set.group("cat")
     num_cols = [column for column in features if column not in cat_cols]
-    raw_df = pd.read_csv(data.path, low_memory=False)
-    X, y = select_training_data(raw_df, feature_set)
-    X_train, X_test, y_train, y_test = train_test_split(
-        X, y, test_size=0.2, random_state=42, stratify=y
-    )
+    development_frame = pd.read_parquet(development.path)
+    raw_df = pd.read_parquet(holdout.path)
+    X_train, y_train = select_training_data(development_frame, feature_set)
+    X_test, y_test = select_training_data(raw_df, feature_set)
     pre = build_preprocessor(feature_set=feature_set)
 
     base = cfg.get("base_params", dict(
@@ -375,6 +379,7 @@ def train_and_register(
     ))
 
     params = json.loads(best_params_json) if best_params_json else {}
+    splits = verify_split_lineage(development_frame, raw_df, params.pop("tuning_split", None))
     tuned_digest = params.pop("feature_set_sha256", None)
     if tuned_digest is not None and tuned_digest != feature_set.digest:
         raise ValueError("Feature set changed between tuning and registration")
@@ -408,6 +413,7 @@ def train_and_register(
         holdout_frame["TARGET"] = y_test.to_numpy()
         lineage["holdout"] = stage_holdout(holdout_frame, lineage_root)
         lineage.update({
+            "splits": splits,
             "code": {"git_commit": os.environ.get("GIT_COMMIT", "unknown"),
                      "image_digest": os.environ.get("IMAGE_DIGEST", "unknown"),
                      "seed": 42,
@@ -420,13 +426,14 @@ def train_and_register(
             "dataset": {**lineage["dataset"], "event_time": {"from": None, "to": None},
                         "system_cutoff": os.environ.get("DATA_SYSTEM_CUTOFF"),
                         "source_tables": [], "mutable_sources": [], "query_sha256": None,
-                        "source_file_sha256": __import__("hashlib").sha256(Path(data.path).read_bytes()).hexdigest()},
+                        "source_file_sha256": source_sha256},
         })
         mlflow.log_dict(lineage, "lineage.json")
         mlflow.log_artifact(str(lineage_root / "profile.json"), artifact_path="lineage")
         mlflow.log_artifact(str(lineage_root / "training.parquet"), artifact_path="staging")
         mlflow.log_artifact(str(lineage_root / "holdout.parquet"), artifact_path="staging")
         mlflow.set_tags({
+            **validation_evidence_tags(),
             "dataset_digest": lineage["dataset"]["digest"],
             "git_commit": lineage["code"]["git_commit"],
             "feature_set_sha256": feature_set.digest,
@@ -471,7 +478,10 @@ def train_and_register(
         audit_cols = [c for c in ("CODE_GENDER",) if c in raw_df.columns]
         audit_test = raw_df.loc[X_test.index, audit_cols] if audit_cols else None
         fairness_report = fairness_validation.evaluate_fairness(y_np, proba, X_test, audit_df=audit_test)
-        protected_defs = [name for name, feat in Catalog.load().features.items() if feat.protected]
+        protected_defs = [
+            name for name in catalog.names()
+            if catalog.definition(name).sensitivity == "protected" and name not in features
+        ]
         model_card_md = fairness_validation.render_model_card(
             model_name=register_name,
             model_type="xgboost",
@@ -489,15 +499,14 @@ def train_and_register(
         threshold_policy_md = fairness_validation.render_threshold_policy(y_np, proba, eval_threshold=decision_threshold)
         fairness_validation.log_to_mlflow(mlflow, fairness_report, model_card_md, threshold_policy_md)
 
-        input_example = X_train.iloc[:1]
         mlflow.sklearn.log_model(
             sk_model=pipe,
             artifact_path="model",
-            input_example=input_example,
+            signature=registration_signature(X_train, cat_cols),
             # Ship the catalog with the module so load_feature_set() works wherever the model is loaded.
             code_paths=[
                 feature_preprocessing.__file__,
-                os.path.join(os.path.dirname(feature_preprocessing.__file__), "feature_catalog"),
+                os.path.dirname(feature_catalog.__file__),
                 os.path.dirname(preprocessing.__file__),
             ],
             registered_model_name=register_name,
@@ -562,6 +571,7 @@ def train_and_register(
                 raise RuntimeError(f"No registered version found for run {run.info.run_id}")
         else:
             version_tags = {
+                **validation_evidence_tags(),
                 "dataset_digest": lineage["dataset"]["digest"],
                 "git_commit": lineage["code"]["git_commit"],
                 "feature_set_sha256": feature_set.digest,
@@ -629,9 +639,12 @@ def training_pipeline(
             "AWS_SECRET_ACCESS_KEY": "AWS_SECRET_ACCESS_KEY",
         },
     )
+    split = split_training_snapshot(
+        data=snap.outputs["output_csv"], config_json=config_json, entity_key=entity_key,
+    ).set_caching_options(False)
     # Parallel/distributed tuning via Ray (connect to an external cluster by setting `ray_address` in UI)
     tune = ray_tune_hyperparams(
-        data=snap.outputs["output_csv"],
+        data=split.outputs["development"],
         config_json=config_json,
         num_samples=ray_num_samples,
         cpus_per_trial=ray_cpus_per_trial,
@@ -639,7 +652,9 @@ def training_pipeline(
         ray_address=ray_address,
     ).set_caching_options(False)
     train = train_and_register(
-        data=snap.outputs["output_csv"],
+        development=split.outputs["development"],
+        holdout=split.outputs["holdout"],
+        source_sha256=split.outputs["Output"],
         best_params_json=tune.output,
         config_json=config_json,
         experiment=experiment,

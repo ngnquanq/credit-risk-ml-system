@@ -5,6 +5,8 @@ reference appears is `override_log.public_id`, which is the opaque public id, ne
 """
 
 from dataclasses import dataclass
+import os
+import re
 from typing import Optional
 
 OPS = "ops"      # PostgreSQL operations database, read-only role crs_superset_reader
@@ -13,11 +15,13 @@ CH = "clickhouse"  # ClickHouse, user superset_bi (SELECT only)
 TEXT, INT, NUM, DATE, TS = "TEXT", "BIGINT", "NUMERIC", "DATE", "TIMESTAMP"
 
 
-def _current_versions(alias):
-    return (
-        "SELECT model_version FROM model_monitoring.model_alias_assignments FINAL "
-        f"WHERE model_name = 'credit_risk_model' AND alias = '{alias}' AND model_version IS NOT NULL"
-    )
+REPORTING_ENVIRONMENT = os.getenv("REPORTING_ENVIRONMENT", "dev")
+if not re.fullmatch(r"[A-Za-z0-9_-]+", REPORTING_ENVIRONMENT):
+    raise ValueError("invalid REPORTING_ENVIRONMENT")
+CURRENT_ROLES = (
+    "SELECT role, model_version, activated_at FROM model_monitoring.model_role_assignments FINAL "
+    f"WHERE environment = '{REPORTING_ENVIRONMENT}' AND model_version IS NOT NULL"
+)
 
 
 @dataclass(frozen=True)
@@ -67,15 +71,29 @@ class Dataset:
         query = f"SELECT * FROM {source}"
         if self.key in {"model_stability_bins_daily", "model_feature_stability_daily"}:
             query += f" WHERE report_date = (SELECT max(report_date) FROM {source})"
-        if self.key == "sign_offs":
-            query += f" WHERE model_version IN ({_current_versions('champion')})"
+        if self.key == "active_champion":
+            return f"SELECT model_version, activated_at FROM ({CURRENT_ROLES}) WHERE role = 'champion'"
         if self.key == "model_versions":
-            alias = (
-                f"CASE WHEN model_version IN ({_current_versions('champion')}) THEN 'champion' "
-                f"WHEN model_version IN ({_current_versions('challenger')}) THEN 'challenger' ELSE '' END AS alias"
-            )
-            columns = ", ".join(alias if name == "alias" else name for name in self.column_names)
-            query = f"SELECT {columns} FROM {source}"
+            return f"""SELECT versions.model_version AS model_version, versions.auc, versions.gini, versions.ks,
+                              versions.feature_set_name, versions.feature_set_sha256, versions.validated_by,
+                              versions.validated_at, versions.parity_gap, versions.validation_evidence,
+                              champion.activated_at AS activated_at,
+                              coalesce(requested_champion.model_version = versions.model_version, 0) AS requested_champion,
+                              coalesce(requested_challenger.model_version = versions.model_version, 0) AS requested_challenger
+                       FROM ({query}) AS versions
+                       LEFT JOIN ({CURRENT_ROLES}) AS champion
+                           ON champion.model_version = versions.model_version AND champion.role = 'champion'
+                       LEFT JOIN ({CURRENT_ROLES}) AS requested_champion
+                           ON requested_champion.model_version = versions.model_version
+                              AND requested_champion.role = 'requested_champion'
+                       LEFT JOIN ({CURRENT_ROLES}) AS requested_challenger
+                           ON requested_challenger.model_version = versions.model_version
+                              AND requested_challenger.role = 'requested_challenger'"""
+        if self.key in {"sign_offs", "policy_strategy_curve", "policy_recommendation"}:
+            query += f" WHERE model_version IN (SELECT model_version FROM ({CURRENT_ROLES}) WHERE role = 'champion')"
+        if self.key in {"policy_strategy_curve", "policy_recommendation"}:
+            query += (" AND model_version IN (SELECT model_version FROM model_monitoring.model_versions FINAL"
+                      " WHERE coalesce(validation_evidence, '') != 'tuning_exposed')")
         return query
 
     @property
@@ -162,10 +180,12 @@ DATASETS = {d.key: d for d in (
     _d("model_dev_summary", CH, "model_monitoring", "model_dev_summary",
        [Col("model_version"), Col("population"), Col("applications", INT), Col("auc", NUM), Col("gini", NUM),
         Col("ks", NUM)]),
+    _d("active_champion", CH, "model_monitoring", "model_role_assignments",
+       [Col("model_version"), Col("activated_at", TS)]),
     _d("model_versions", CH, "model_monitoring", "model_versions",
-       [Col("model_version"), Col("alias"), Col("auc", NUM), Col("gini", NUM), Col("ks", NUM),
+       [Col("model_version"), Col("requested_champion", INT), Col("requested_challenger", INT), Col("auc", NUM), Col("gini", NUM), Col("ks", NUM),
         Col("feature_set_name"), Col("feature_set_sha256"), Col("validated_by"), Col("validated_at", TS),
-        Col("promoted_at", TS), Col("parity_gap", NUM)]),
+        Col("activated_at", TS), Col("parity_gap", NUM), Col("validation_evidence")]),
     _d("reporting_thresholds", CH, "model_monitoring", "reporting_thresholds",
        [Col("measure"), Col("investigate", NUM), Col("act", NUM), Col("agreed_by"), Col("agreed_at", TS)]),
     _d("sign_offs", CH, "model_monitoring", "sign_offs",

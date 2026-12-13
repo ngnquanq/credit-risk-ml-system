@@ -1,0 +1,10 @@
+apiVersion: builtin
+kind: NamespaceTransformer
+metadata:
+  name: model-serving
+  namespace: model-serving
+unsetOnly: true
+setRoleBindingSubjects: none
+fieldSpecs:
+  - path: metadata/namespace
+    create: true

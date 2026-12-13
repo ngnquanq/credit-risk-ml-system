@@ -3,12 +3,14 @@
 # The Secret triton-models-reader is created by `make k8s-model-buckets` (shape in secret.example.yaml).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
-namespace: model-serving
 resources:
   - serviceaccount.yaml
   - deployment.yaml
   - service.yaml
   - networkpolicy.yaml
+  - routing-rbac.yaml
 components:
   - ../../../config/endpoints
   - ../../../config/images
+transformers:
+  - namespace.yaml
