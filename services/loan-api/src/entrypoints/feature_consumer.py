@@ -14,7 +14,7 @@ from loguru import logger
 from opentelemetry.propagate import inject
 
 from core.log_setup import setup_logging
-from core.tracing import extract_or_create_trace_context, join_consumer_trace, setup_tracing
+from core.tracing import join_consumer_trace, setup_tracing
 from infrastructure.external.dwh_client_ch import MART_TABLES, fetch_all_by_sk_id_curr, get_table_columns
 from infrastructure.external.clickhouse_errors import TRANSIENT_LOOKUP_ERRORS, is_transient_lookup_error  # noqa: F401
 from transport_security.kafka_security import kafka_client_config

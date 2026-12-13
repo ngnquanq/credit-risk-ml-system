@@ -3,7 +3,6 @@ least-privilege users, with ACLs on exactly the topics and groups each uses (thr
 
 import re
 
-import pytest
 import yaml
 
 from test_irsa_and_kafka_security import ROOT, _build, prod_rendered  # noqa: F401  (fixture)

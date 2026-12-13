@@ -14,7 +14,7 @@ from loguru import logger
 from opentelemetry.propagate import inject
 
 from core.log_setup import setup_logging
-from core.tracing import extract_or_create_trace_context, join_consumer_trace, setup_tracing
+from core.tracing import join_consumer_trace, setup_tracing
 from infrastructure.external.bureau_client import fetch_bureau_by_loan_id, fetch_external_scores, list_bureau_applicants
 from infrastructure.external.bureau_sim import provider_from_env
 from infrastructure.external.clickhouse_errors import TRANSIENT_LOOKUP_ERRORS, is_transient_lookup_error  # noqa: F401

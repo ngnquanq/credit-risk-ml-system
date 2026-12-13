@@ -165,7 +165,7 @@ def test_cli_refuses_the_author_and_a_repeat_signer(capsys):
 
 
 def test_signoff_audit_events_chain_compatible_with_e13_verifier(capsys):
-    from datetime import datetime, timezone
+    from datetime import timezone
     from audit.chain import verify_chain
 
     stored_rows: list[tuple[int, bytes, bytes, dict]] = []

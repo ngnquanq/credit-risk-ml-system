@@ -11,8 +11,8 @@ import yaml
 from preprocessing import params_digest
 
 from serving_bundle import (
-    GOLDEN, MANIFEST, MODEL_FILE, ORDER, PARAMS, REQUIRED_FILES, BundleError,
-    parse_manifest, require_file, sha256_bytes, verify_digest,
+    GOLDEN, MANIFEST, MODEL_FILE, ORDER, PARAMS, REQUIRED_FILES, BundleError,  # noqa: F401  (GOLDEN is re-exported)
+    parse_manifest, require_file, sha256_bytes, verify_digest,  # noqa: F401  (sha256_bytes is re-exported)
 )
 
 

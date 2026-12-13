@@ -30,7 +30,7 @@ import json
 import os
 from pathlib import Path
 import sys
-from typing import Any, Iterable, Optional, Sequence
+from typing import Any, Optional, Sequence
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 API_SRC = REPO_ROOT / "services" / "loan-api" / "src"

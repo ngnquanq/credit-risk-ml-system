@@ -216,3 +216,7 @@ name = "monitoring depends on validation and shared libraries only"
 type = "forbidden"
 source_modules = ["monitoring"]
 forbidden_modules = ["audit", "authz", "core", "decisions", "domain", "entrypoints", "identity", "infrastructure", "workflows", "scoring", "training", "promoter", "flink", "feast_repo"]
+
+[tool.ruff.lint.per-file-ignores]
+# A fixture imported from another test module and then used as a parameter name is the pytest pattern, not a redefinition.
+"tests/**" = ["F811"]
