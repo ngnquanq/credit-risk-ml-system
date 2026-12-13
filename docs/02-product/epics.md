@@ -11,16 +11,16 @@ flowchart LR
 
 | Outcome | Epic | In one line | Handoff |
 |---|---|---|---|
-| [O1 Fast answer](../01-business/business-outcomes.md#o1-applicants-get-an-answer-fast) | [E1 Intake](#e1-application-intake-and-document-capture) | An application and its documents are captured once, by staff or by the applicant | |
+| [O1 Fast answer](../01-business/business-outcomes.md#o1-applicants-get-an-answer-fast) | [E1 Intake](#e1-application-intake-and-document-capture) | An application and its documents are captured once, by staff or by the applicant | [O1 row](../03-handoff/delivery-reconciliation.md); acceptance `scripts/e2e/api_flow.py`, portals in [E12](../03-handoff/E12-portals.md) |
 | | [E3 Exactly-once readiness](#e3-exactly-once-application-readiness) | Each application is scored once, after all its data has arrived | [E3](../03-handoff/E3-exactly-once-readiness.md) |
-| | [E4 Real-time scoring](#e4-real-time-scoring) | A ready application is scored within seconds under load | |
+| | [E4 Real-time scoring](#e4-real-time-scoring) | A ready application is scored within seconds under load | [Load test 2026-11-28](../03-handoff/loadtest-2026-11-28-after-fixes.md), [delivery reconciliation](../03-handoff/delivery-reconciliation.md) |
 | | [E12 Portals](#e12-staff-and-applicant-portals) | Staff and applicants use two web apps | [E12](../03-handoff/E12-portals.md) |
 | [O2 Clear decision](../01-business/business-outcomes.md#o2-every-application-ends-in-a-clear-decision) | [E5 Decision delivery](#e5-decision-delivery-and-status-tracking) | Every decision is stored and visible to the applicant and reviewers | [E5](../03-handoff/E5-decision-delivery.md) |
 | [O3 Risk quality](../01-business/business-outcomes.md#o3-we-lend-to-good-risks-and-decline-bad-ones) | [E2 Feature parity](#e2-feature-engineering-with-trainingserving-parity) | The model sees the same features in training and serving | [E2](../03-handoff/E2-feature-catalog-and-parity.md) |
 | | [E6 Governed model](#e6-fair-governed-credit-model) | The model is reproducible, documented and checked before it can serve | [E6](../03-handoff/E6-fair-governed-model.md) |
-| | [E10 Pre-screening](#e10-pre-screening-business-rules) | Clearly ineligible applications are declined early, with a reason | |
+| | [E10 Pre-screening](#e10-pre-screening-business-rules) | Clearly ineligible applications are declined early, with a reason | Awaiting credit-policy confirmation; the credit risk owner who signs `contracts/policy/credit_policy.yaml` approves the rules. No handoff until then |
 | [O4 Fair lending](../01-business/business-outcomes.md#o4-lending-is-fair) | [E6 Governed model](#e6-fair-governed-credit-model) | No protected input; fairness evidence per version | [E6](../03-handoff/E6-fair-governed-model.md) |
-| [O5 Scale and survive](../01-business/business-outcomes.md#o5-the-platform-scales-and-survives-failures) | [E8 Reliable ops](#e8-reliable-delivery-and-operations) | Nothing is lost silently, and telemetry proves it | |
+| [O5 Scale and survive](../01-business/business-outcomes.md#o5-the-platform-scales-and-survives-failures) | [E8 Reliable ops](#e8-reliable-delivery-and-operations) | Nothing is lost silently, and telemetry proves it | [O5 row](../03-handoff/delivery-reconciliation.md), failure drills in [E15](../03-handoff/E15-resilience-failover.md) |
 | | [E15 Resilience and failover](#e15-resilience-and-failover) | One failing component loses nothing and approves nothing | [E15](../03-handoff/E15-resilience-failover.md) |
 | [O6 Safe change](../01-business/business-outcomes.md#o6-model-and-platform-changes-ship-safely) | [E7 Model promotion](#e7-automated-traceable-model-promotion) | Promotion is automatic and traceable to code and data | [E7](../03-handoff/E7-model-lineage.md) |
 | | [E16 UAT and release](#e16-uat-and-release-readiness) | A release ships only with sign-off and evidence | [E16](../03-handoff/E16-uat-release.md) |
