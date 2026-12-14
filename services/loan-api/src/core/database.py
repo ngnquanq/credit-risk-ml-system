@@ -85,6 +85,20 @@ async def init_db() -> None:
         raise
 
 
+# Indexes the code relies on for correctness (not speed), checked on PostgreSQL where the migrations create them.
+REQUIRED_INDEXES = {"application_status_log": ("uq_status_log_one_automated_decision",)}
+
+
+def missing_required_indexes(inspector, present_tables) -> list[str]:
+    missing: list[str] = []
+    for table, names in REQUIRED_INDEXES.items():
+        if table not in present_tables:
+            continue
+        have = {index["name"] for index in inspector.get_indexes(table)}
+        missing.extend(f"{table}#{name}" for name in names if name not in have)
+    return missing
+
+
 def missing_schema_objects(sync_conn) -> list[str]:
     """Tables and columns the ORM declares but the database lacks, as "table" or "table.column".
 
@@ -104,6 +118,8 @@ def missing_schema_objects(sync_conn) -> list[str]:
             continue
         have = {column["name"] for column in inspector.get_columns(table.name)}
         missing.extend(f"{table.name}.{column.name}" for column in table.columns if column.name not in have)
+    if sync_conn.dialect.name == "postgresql":
+        missing.extend(missing_required_indexes(inspector, present))
     return missing
 
 

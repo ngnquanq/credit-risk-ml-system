@@ -82,3 +82,28 @@ async def test_an_inspection_failure_never_blocks_a_non_strict_start(monkeypatch
     assert await database.check_schema(strict=False) == []
     with pytest.raises(PermissionError):
         await database.check_schema(strict=True)
+
+
+class _FakeInspector:
+    def __init__(self, indexes):
+        self._indexes = indexes
+
+    def get_indexes(self, table):
+        return [{"name": name} for name in self._indexes.get(table, [])]
+
+
+def test_the_automated_decision_column_is_part_of_the_checked_schema():
+    engine = _engine()
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE application_status_log DROP COLUMN automated_decision"))
+    with engine.connect() as conn:
+        assert "application_status_log.automated_decision" in missing_schema_objects(conn)
+
+
+def test_a_missing_one_automated_decision_index_is_named():
+    present = {"application_status_log"}
+    assert database.missing_required_indexes(_FakeInspector({}), present) == [
+        "application_status_log#uq_status_log_one_automated_decision"
+    ]
+    ok = _FakeInspector({"application_status_log": ["uq_status_log_one_automated_decision"]})
+    assert database.missing_required_indexes(ok, present) == []
