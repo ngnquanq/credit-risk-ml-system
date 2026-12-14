@@ -2,7 +2,7 @@
 # the running lab jobs are not touched until the user resubmits them with these targets.
 
 FLINK_COLD_START_MODE ?= earliest-offset
-FLINK_CHECKPOINT_OVERLAY = $(if $(filter aws-managed,$(TARGET)),$(AWS_MANAGED)/flink/test,services/stream-features/overlays/checkpoints-minio)
+FLINK_CHECKPOINT_OVERLAY = $(if $(filter aws-managed,$(TARGET)),$(AWS_MANAGED)/flink/$(ENV),services/stream-features/overlays/checkpoints-minio)
 
 .PHONY: k8s-flink-state-secret
 k8s-flink-state-secret: ## Create Secret flink-state-credentials (random keys, never printed) unless it exists

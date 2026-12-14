@@ -633,7 +633,7 @@ def build_and_publish_reporting_marts(run_id: str, client: ClickHouseHTTP) -> st
                 parameters={"run_id": run_id, "table": table, "uuid": candidate_uuid},
             )
             if swap_error is not None:
-                raise swap_error
+                raise swap_error  # fail loudly; the recorded progress lets the next run resume after this table
         except Exception as exc:
             completed = ", ".join(name for name in REPORTING_MARTS if name in swapped) or "none"
             pending = ", ".join(

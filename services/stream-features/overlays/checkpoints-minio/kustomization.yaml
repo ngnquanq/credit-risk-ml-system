@@ -120,7 +120,9 @@ patches:
                   - |
                     set -euo pipefail
                     echo "Waiting for Flink JobManager..."
-                    until curl -sf http://flink-jobmanager:8081/overview > /dev/null 2>&1; do
+                    for attempt in $(seq 1 30); do
+                      if curl --max-time 3 -sf http://flink-jobmanager:8081/overview > /dev/null 2>&1; then break; fi
+                      if [ "$attempt" = 30 ]; then echo "Flink JobManager did not become ready" >&2; exit 1; fi
                       sleep 5
                     done
                     # A listing error stops the job (it is retried): starting fresh by mistake would replay the whole topic.
@@ -160,7 +162,9 @@ patches:
                   - |
                     set -euo pipefail
                     echo "Waiting for Flink JobManager..."
-                    until curl -sf http://flink-jobmanager:8081/overview > /dev/null 2>&1; do
+                    for attempt in $(seq 1 30); do
+                      if curl --max-time 3 -sf http://flink-jobmanager:8081/overview > /dev/null 2>&1; then break; fi
+                      if [ "$attempt" = 30 ]; then echo "Flink JobManager did not become ready" >&2; exit 1; fi
                       sleep 5
                     done
                     # A listing error stops the job (it is retried): starting fresh by mistake would replay the whole topic.

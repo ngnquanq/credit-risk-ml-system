@@ -51,3 +51,15 @@ def test_release_digest_gate_flags_placeholders_and_ignores_comments(tmp_path):
     assert gate.main(["x", str(overlay)]) == 1
     overlay.write_text("images:\n  - digest: sha256:" + "a" * 64 + "\n")
     assert gate.main(["x", str(overlay)]) == 0
+
+
+def test_reporting_publish_declares_the_reporting_environment():
+    import yaml
+    doc = yaml.safe_load((ROOT / "services/model-lifecycle/reporting-publish/deploy/cronjob.yaml").read_text())
+    env = doc["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"][0]["env"]
+    assert any(e["name"] == "REPORTING_ENVIRONMENT" for e in env)
+
+
+def test_flink_overlay_waits_are_bounded_in_the_checkpoint_overlay():
+    text = (ROOT / "services/stream-features/overlays/checkpoints-minio/kustomization.yaml").read_text()
+    assert "until curl" not in text and text.count("did not become ready") == 2

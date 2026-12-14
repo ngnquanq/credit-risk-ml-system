@@ -33,6 +33,9 @@ spec:
               imagePullPolicy: IfNotPresent
               command: [python, -m, reporting_publish.main]
               env:
+                # Must equal REPORTING_ENVIRONMENT of Superset: the role tables are keyed by it. Patch it in each environment overlay.
+                - name: REPORTING_ENVIRONMENT
+                  value: dev
                 - name: THRESHOLDS_FILE
                   value: /etc/reporting-thresholds/thresholds.yaml
                 # Only read when the champion's run has no staging/holdout.parquet: the CSV it was trained from, so the
