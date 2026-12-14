@@ -63,3 +63,19 @@ def test_reporting_publish_declares_the_reporting_environment():
 def test_flink_overlay_waits_are_bounded_in_the_checkpoint_overlay():
     text = (ROOT / "services/stream-features/overlays/checkpoints-minio/kustomization.yaml").read_text()
     assert "until curl" not in text and text.count("did not become ready") == 2
+
+
+def test_release_digest_gate_rejects_missing_malformed_and_mutable_images(tmp_path):
+    gate = _digest_gate()
+    overlay = tmp_path / "kustomization.yaml"
+    good = "sha256:" + "a" * 64
+    cases = {
+        "no digest": f"images:\n  - name: a\n  - name: b\n    digest: {good}\n",
+        "malformed": "images:\n  - name: a\n    digest: sha256:abc\n",
+        "mutable tag": f"images:\n  - name: a\n    digest: {good}\n    newTag: latest\n",
+    }
+    for label, text in cases.items():
+        overlay.write_text(text)
+        assert gate.main(["x", str(overlay)]) == 1, label
+    overlay.write_text(f"images:\n  - name: a\n    digest: {good}\n")
+    assert gate.main(["x", str(overlay)]) == 0
