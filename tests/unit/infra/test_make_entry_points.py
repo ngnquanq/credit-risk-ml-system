@@ -79,3 +79,8 @@ def test_release_digest_gate_rejects_missing_malformed_and_mutable_images(tmp_pa
         assert gate.main(["x", str(overlay)]) == 1, label
     overlay.write_text(f"images:\n  - name: a\n    digest: {good}\n")
     assert gate.main(["x", str(overlay)]) == 0
+
+
+def test_the_aws_managed_flink_overlay_exists_for_test_and_prod():
+    for env in ("test", "prod"):
+        assert (ROOT / "platform/targets/aws-managed/flink" / env / "kustomization.yaml").is_file(), env

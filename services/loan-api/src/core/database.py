@@ -94,8 +94,9 @@ def missing_required_indexes(inspector, present_tables) -> list[str]:
     for table, names in REQUIRED_INDEXES.items():
         if table not in present_tables:
             continue
-        have = {index["name"] for index in inspector.get_indexes(table)}
-        missing.extend(f"{table}#{name}" for name in names if name not in have)
+        have = {index["name"]: index for index in inspector.get_indexes(table)}
+        # These are uniqueness guarantees, so a same-named non-unique index does not count.
+        missing.extend(f"{table}#{name}" for name in names if name not in have or not have[name].get("unique"))
     return missing
 
 

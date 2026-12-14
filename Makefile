@@ -63,7 +63,7 @@ check-portal-types: ## Fail when portals/packages/api/src/schema.d.ts differs fr
 	@generated=$$(npx --yes openapi-typescript@7.4.3 contracts/openapi/loan-api.json 2>/dev/null) && printf '%s\n' "$$generated" | diff -u portals/packages/api/src/schema.d.ts -
 
 .PHONY: check-release-digests
-check-release-digests: ## Fail while the UAT overlay still carries placeholder (all-zero) image digests; run before applying it
+check-release-digests: ## Fail unless every UAT overlay image is pinned by a real sha256 digest (no placeholder, no mutable tag); run before applying it
 	$(PYTHON) scripts/check-release-digests.py platform/environments/uat/kustomization.yaml
 
 .PHONY: check

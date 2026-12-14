@@ -391,6 +391,11 @@ class DecisionResponse(BaseModel):
     history: list[DecisionHistoryEntry]
 
 
+def _text(value: Any) -> Optional[str]:
+    """Free-form metadata may hold a non-string on old rows; the response must not fail on it."""
+    return None if value is None else str(value)
+
+
 class ReviewEvidence(BaseModel):
     event_id: Optional[str] = None
     outcome: str
@@ -407,8 +412,8 @@ class ExplanationResponse(BaseModel):
     application_id: str
     status: str
     decided_at: datetime
-    band: Optional[Any] = None
-    score: Optional[Any] = None
+    band: Optional[str] = None
+    score: Optional[float] = None
     bands: Optional[Any] = None
     reasons: Optional[Any] = None
     reason_codes: Optional[Any] = None
@@ -489,10 +494,10 @@ async def get_explanation(
             "event_id": reviewed.event_id,
             "outcome": reviewed.status,
             "decided_at": reviewed.created_at,
-            "reviewer": rmeta.get("reviewer", reviewed.created_by),
-            "reason_code": rmeta.get("reason_code"),
-            "reason": rmeta.get("reason"),
-            "from_status": rmeta.get("from_status"),
+            "reviewer": _text(rmeta.get("reviewer", reviewed.created_by)),
+            "reason_code": _text(rmeta.get("reason_code")),
+            "reason": _text(rmeta.get("reason")),
+            "from_status": _text(rmeta.get("from_status")),
             # True when a later status (an override, a re-referral) replaced the outcome this review produced.
             "superseded": latest_row is not None and latest_row.id != reviewed.id and latest_row.status != reviewed.status,
         }

@@ -99,7 +99,7 @@
         "action",
         "target"
       ],
-      "means": "The operational change committed but the audit event could not be written. Reconcile by the event id in the message against the status log row. Alert on this."
+      "means": "The operational change committed but the audit event could not be written. Reconcile by the event id in the message against the status log row. No alert rule exists yet; watch for this event."
     }
   ]
 }

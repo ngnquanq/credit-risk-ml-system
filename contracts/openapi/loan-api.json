@@ -518,7 +518,9 @@
           },
           "band": {
             "anyOf": [
-              {},
+              {
+                "type": "string"
+              },
               {
                 "type": "null"
               }
@@ -614,7 +616,9 @@
           },
           "score": {
             "anyOf": [
-              {},
+              {
+                "type": "number"
+              },
               {
                 "type": "null"
               }

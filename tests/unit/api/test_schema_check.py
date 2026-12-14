@@ -89,7 +89,7 @@ class _FakeInspector:
         self._indexes = indexes
 
     def get_indexes(self, table):
-        return [{"name": name} for name in self._indexes.get(table, [])]
+        return [{"name": name, "unique": True} for name in self._indexes.get(table, [])]
 
 
 def test_the_automated_decision_column_is_part_of_the_checked_schema():
@@ -107,3 +107,13 @@ def test_a_missing_one_automated_decision_index_is_named():
     ]
     ok = _FakeInspector({"application_status_log": ["uq_status_log_one_automated_decision"]})
     assert database.missing_required_indexes(ok, present) == []
+
+
+def test_a_same_named_index_that_is_not_unique_does_not_count():
+    class NonUnique:
+        def get_indexes(self, table):
+            return [{"name": "uq_status_log_one_automated_decision", "unique": False}]
+
+    assert database.missing_required_indexes(NonUnique(), {"application_status_log"}) == [
+        "application_status_log#uq_status_log_one_automated_decision"
+    ]

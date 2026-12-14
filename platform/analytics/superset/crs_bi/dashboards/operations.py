@@ -64,10 +64,11 @@ CARDS = [
          metric("over", _bucket("over_24h"))]), 2, 22),
     C("kpi_auto_p90", "Automated decision, p90 (daily average)", "time_to_decision_daily", "handlebars", kpi(
         "Automated decision, p90 (daily average)",
-        value_line("{{p90}} s", "p50 {{p50}} s · {{over}}% over the {{target}} s target"),
+        "{{#if n}}" + value_line("{{p90}} s", "p50 {{p50}} s · {{over}}% over the {{target}} s target")
+        + "{{else}}" + value_line("None yet", "no automated decisions in the period") + "{{/if}}",
         [metric("p90", "ROUND(SUM(p90_seconds * decided) / nullIf(SUM(decided), 0), 1)"),
          metric("p50", "ROUND(SUM(p50_seconds * decided) / nullIf(SUM(decided), 0), 1)"),
-         metric("over", ratio(S("over_target"), S("decided"))),
+         metric("over", ratio(S("over_target"), S("decided"))), metric("n", "COALESCE(SUM(decided), 0)"),
          metric("target", "MAX(target_seconds)")], ["lane = 'automated'"]), 2, 22),
     C("kpi_manual_p50", "Manual decision, p50 (daily average)", "time_to_decision_daily", "handlebars", kpi(
         "Manual decision, p50 (daily average)",

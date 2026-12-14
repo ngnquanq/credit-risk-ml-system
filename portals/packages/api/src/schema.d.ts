@@ -721,7 +721,7 @@ export interface components {
             /** Application Id */
             application_id: string;
             /** Band */
-            band?: unknown | null;
+            band?: string | null;
             /** Bands */
             bands?: unknown | null;
             /** Contributions */
@@ -745,7 +745,7 @@ export interface components {
             reasons?: unknown | null;
             review?: components["schemas"]["ReviewEvidence"] | null;
             /** Score */
-            score?: unknown | null;
+            score?: number | null;
             /** Status */
             status: string;
         };

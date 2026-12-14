@@ -5,7 +5,7 @@ Kustomize overlays for the identity and portals planes and the decision recorder
 | Overlay | What it contains |
 |---|---|
 | `dev/` | Keycloak (namespace, database, StatefulSet, certificate), both portals, the `identity` namespace config and the decision recorder. One replica for Keycloak and each portal, local `dev` image tags |
-| `uat/` | A release-candidate template: the same resources, public hosts under `*.uat.credit.local`, images pinned by digest. The digests are placeholders (`sha256:000...`) until a release candidate sets them (E16). Run `python scripts/check-release-digests.py` before any apply; it fails while a placeholder remains |
+| `uat/` | A release-candidate template: the same resources, public hosts under `*.uat.credit.local`, images pinned by digest. The digests are placeholders (`sha256:000...`) until a release candidate sets them (E16). Run `python scripts/check-release-digests.py` before any apply; it fails while a placeholder remains, an image has no valid digest or an image uses a mutable tag |
 
 Neither overlay changes namespaces; the `uat-*` namespaces described in E16 are not implemented here.
 
@@ -27,7 +27,7 @@ done
 
 Require a successful push for each image and record the manifest digest reported by each push. Publish the matching decision-recorder consumer image to the repository specified by the UAT overlay and collect its manifest digest as well. Add the candidate revision, image names and all three digests to the [release evidence](../../docs/release/checklist.md). Set the three digest fields in the candidate's `platform/environments/uat/kustomization.yaml` from that evidence.
 
-Render and inspect the selected overlay before applying it. `make check-release-digests` fails while the overlay still carries placeholder (all-zero) digests, so run it first:
+Render and inspect the selected overlay before applying it. `make check-release-digests` fails while the overlay carries placeholder (all-zero) digests, an image without a valid `sha256` digest or a mutable tag, so run it first:
 
 ```bash
 make check-release-digests

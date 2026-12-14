@@ -20,7 +20,10 @@ def placeholders(path: Path) -> list[int]:
 def problems(path: Path) -> list[str]:
     found = [f"line {n}: placeholder digest" for n in placeholders(path)]
     document = yaml.safe_load(path.read_text()) or {}
-    for image in document.get("images", []) or []:
+    images = document.get("images", []) or []
+    if not images:
+        found.append("no images are pinned")
+    for image in images:
         name = image.get("name", "?")
         digest = str(image.get("digest", ""))
         if not digest:
