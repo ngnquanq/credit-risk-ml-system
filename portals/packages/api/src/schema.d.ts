@@ -647,6 +647,38 @@ export interface components {
              */
             purpose: "co_applicant" | "guarantor" | "customer_present";
         };
+        /** DecisionHistoryEntry */
+        DecisionHistoryEntry: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Status */
+            status: string;
+        };
+        /** DecisionResponse */
+        DecisionResponse: {
+            /** Amt Credit */
+            amt_credit: number;
+            /** Application Id */
+            application_id: string;
+            /** Decided At */
+            decided_at?: string | null;
+            /** History */
+            history: components["schemas"]["DecisionHistoryEntry"][];
+            /** Reasons */
+            reasons: {
+                [key: string]: unknown;
+            }[];
+            /** Status */
+            status: string;
+            /**
+             * Submitted At
+             * Format: date-time
+             */
+            submitted_at: string;
+        };
         /**
          * EducationType
          * @enum {string}
@@ -680,6 +712,42 @@ export interface components {
             erased: boolean;
             /** Notes Redacted */
             notes_redacted: number;
+        };
+        /**
+         * ExplanationResponse
+         * @description Score, band and the model versions behind an automated decision. Detail fields come from the recorder's metadata.
+         */
+        ExplanationResponse: {
+            /** Application Id */
+            application_id: string;
+            /** Band */
+            band?: unknown | null;
+            /** Bands */
+            bands?: unknown | null;
+            /** Contributions */
+            contributions?: unknown | null;
+            /**
+             * Decided At
+             * Format: date-time
+             */
+            decided_at: string;
+            /** Explanation */
+            explanation?: unknown | null;
+            /** Feature Set Sha256 */
+            feature_set_sha256?: unknown | null;
+            /** Model */
+            model?: unknown | null;
+            /** Model Version */
+            model_version?: unknown | null;
+            /** Reason Codes */
+            reason_codes?: unknown | null;
+            /** Reasons */
+            reasons?: unknown | null;
+            review?: components["schemas"]["ReviewEvidence"] | null;
+            /** Score */
+            score?: unknown | null;
+            /** Status */
+            status: string;
         };
         /**
          * FamilyStatus
@@ -942,6 +1010,28 @@ export interface components {
             /** Reason Code */
             reason_code: string;
         };
+        /** ReviewEvidence */
+        ReviewEvidence: {
+            /**
+             * Decided At
+             * Format: date-time
+             */
+            decided_at: string;
+            /** Event Id */
+            event_id?: string | null;
+            /** From Status */
+            from_status?: string | null;
+            /** Outcome */
+            outcome: string;
+            /** Reason */
+            reason?: string | null;
+            /** Reason Code */
+            reason_code?: string | null;
+            /** Reviewer */
+            reviewer?: string | null;
+            /** Superseded */
+            superseded: boolean;
+        };
         /** SubmissionResponse */
         SubmissionResponse: {
             /** Id */
@@ -1102,7 +1192,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["DecisionResponse"];
                 };
             };
             /** @description Validation Error */
@@ -1203,7 +1293,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ExplanationResponse"];
                 };
             };
             /** @description Validation Error */

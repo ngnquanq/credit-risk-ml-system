@@ -366,6 +366,83 @@
         "title": "CustomerLookupRequest",
         "type": "object"
       },
+      "DecisionHistoryEntry": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "at"
+        ],
+        "title": "DecisionHistoryEntry",
+        "type": "object"
+      },
+      "DecisionResponse": {
+        "properties": {
+          "amt_credit": {
+            "title": "Amt Credit",
+            "type": "number"
+          },
+          "application_id": {
+            "title": "Application Id",
+            "type": "string"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/DecisionHistoryEntry"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "reasons": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "submitted_at": {
+            "format": "date-time",
+            "title": "Submitted At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "application_id",
+          "status",
+          "amt_credit",
+          "submitted_at",
+          "reasons",
+          "history"
+        ],
+        "title": "DecisionResponse",
+        "type": "object"
+      },
       "EducationType": {
         "enum": [
           "Secondary / secondary special",
@@ -430,6 +507,131 @@
           "notes_redacted"
         ],
         "title": "ErasureResponse",
+        "type": "object"
+      },
+      "ExplanationResponse": {
+        "description": "Score, band and the model versions behind an automated decision. Detail fields come from the recorder's metadata.",
+        "properties": {
+          "application_id": {
+            "title": "Application Id",
+            "type": "string"
+          },
+          "band": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Band"
+          },
+          "bands": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bands"
+          },
+          "contributions": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contributions"
+          },
+          "decided_at": {
+            "format": "date-time",
+            "title": "Decided At",
+            "type": "string"
+          },
+          "explanation": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Explanation"
+          },
+          "feature_set_sha256": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feature Set Sha256"
+          },
+          "model": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "model_version": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Version"
+          },
+          "reason_codes": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Codes"
+          },
+          "reasons": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasons"
+          },
+          "review": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReviewEvidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "score": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "application_id",
+          "status",
+          "decided_at"
+        ],
+        "title": "ExplanationResponse",
         "type": "object"
       },
       "FamilyStatus": {
@@ -1080,6 +1282,85 @@
         "title": "ReviewDecisionRequest",
         "type": "object"
       },
+      "ReviewEvidence": {
+        "properties": {
+          "decided_at": {
+            "format": "date-time",
+            "title": "Decided At",
+            "type": "string"
+          },
+          "event_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Id"
+          },
+          "from_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Status"
+          },
+          "outcome": {
+            "title": "Outcome",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "reason_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Code"
+          },
+          "reviewer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewer"
+          },
+          "superseded": {
+            "title": "Superseded",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "outcome",
+          "decided_at",
+          "superseded"
+        ],
+        "title": "ReviewEvidence",
+        "type": "object"
+      },
       "SubmissionResponse": {
         "properties": {
           "id": {
@@ -1356,7 +1637,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionResponse"
+                }
               }
             },
             "description": "Successful Response"
@@ -1516,7 +1799,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ExplanationResponse"
+                }
               }
             },
             "description": "Successful Response"

@@ -11,7 +11,7 @@ carry masked values, and the unmasked ones only come from ``identity:reveal`` wi
 import asyncio
 from contextlib import asynccontextmanager
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal, Optional
 
 from audit.writer import AuditReader, AuditWriter
 from authz import Action, Principal, Resource, authorize
@@ -376,7 +376,51 @@ async def get_application_status(
     }
 
 
-@app.get("/api/v1/applications/{application_id}/decision", tags=["Decisions"])
+class DecisionHistoryEntry(BaseModel):
+    status: str
+    at: datetime
+
+
+class DecisionResponse(BaseModel):
+    application_id: str
+    status: str
+    amt_credit: float
+    submitted_at: datetime
+    decided_at: Optional[datetime] = None
+    reasons: list[dict[str, Any]]
+    history: list[DecisionHistoryEntry]
+
+
+class ReviewEvidence(BaseModel):
+    event_id: Optional[str] = None
+    outcome: str
+    decided_at: datetime
+    reviewer: Optional[str] = None
+    reason_code: Optional[str] = None
+    reason: Optional[str] = None
+    from_status: Optional[str] = None
+    superseded: bool
+
+
+class ExplanationResponse(BaseModel):
+    """Score, band and the model versions behind an automated decision. Detail fields come from the recorder's metadata."""
+    application_id: str
+    status: str
+    decided_at: datetime
+    band: Optional[Any] = None
+    score: Optional[Any] = None
+    bands: Optional[Any] = None
+    reasons: Optional[Any] = None
+    reason_codes: Optional[Any] = None
+    contributions: Optional[Any] = None
+    explanation: Optional[Any] = None
+    model: Optional[Any] = None
+    model_version: Optional[Any] = None
+    feature_set_sha256: Optional[Any] = None
+    review: Optional[ReviewEvidence] = None
+
+
+@app.get("/api/v1/applications/{application_id}/decision", response_model=DecisionResponse, tags=["Decisions"])
 async def get_decision(
     application_id: str,
     request: Request,
@@ -404,7 +448,7 @@ async def get_decision(
     }
 
 
-@app.get("/api/v1/applications/{application_id}/explanation", tags=["Decisions"])
+@app.get("/api/v1/applications/{application_id}/explanation", response_model=ExplanationResponse, tags=["Decisions"])
 async def get_explanation(
     application_id: str,
     principal: Principal = Depends(get_principal),
