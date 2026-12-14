@@ -12,7 +12,7 @@ import math
 import uuid
 from typing import Literal
 
-from audit.writer import AuditEvent, AuditWriter
+from audit.writer import AuditEvent, AuditWriter, record_after_commit
 from authz import Action, Principal, Resource
 from core import get_db, settings
 from core.errors import is_unique_violation
@@ -189,7 +189,7 @@ async def override_decision(
         if is_unique_violation(exc):
             raise _refuse(status.HTTP_409_CONFLICT, "This application already has an override") from None
         raise
-    await audit.record(AuditEvent(
+    await record_after_commit(audit, AuditEvent(
         actor_sub=principal.sub, actor_realm=principal.realm, actor_roles=tuple(principal.roles),
         action="override_recorded", resource_type=resource.type, resource_id=resource.id,
         outcome="allowed", details={**audit_details, "event_id": row.event_id, "status": target},

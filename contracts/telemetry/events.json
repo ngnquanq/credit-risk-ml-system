@@ -90,6 +90,16 @@
         "reason_code"
       ],
       "means": "The daily check found a break in the audit hash chain. Alert on this."
+    },
+    {
+      "event": "audit.write_failed_after_commit",
+      "level": "ERROR",
+      "requires": [
+        "status",
+        "action",
+        "target"
+      ],
+      "means": "The operational change committed but the audit event could not be written. Reconcile by the event id in the message against the status log row. Alert on this."
     }
   ]
 }

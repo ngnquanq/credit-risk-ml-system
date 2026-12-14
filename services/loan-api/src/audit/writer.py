@@ -139,3 +139,20 @@ class PostgresAuditWriter:
                     "hash": chain_hash(prev, data),
                 },
             )
+
+
+async def record_after_commit(writer: AuditWriter, event: AuditEvent) -> None:
+    """Record an audit event for work that is already committed.
+
+    The decision cannot be undone and a retry would be refused, so an audit failure must not turn a committed
+    decision into an error. It is logged loudly with the event id, which the status log row also carries, so the
+    two can be reconciled.
+    """
+    try:
+        await writer.record(event)
+    except Exception as exc:  # noqa: BLE001 - any audit backend failure
+        from loguru import logger
+
+        logger.bind(event="audit.write_failed_after_commit", status="error", action=event.action,
+                    target=event.resource_id, error=type(exc).__name__).error(
+            "audit write failed after the operational commit (event id {})", event.details.get("event_id"))

@@ -6,7 +6,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from audit.writer import AuditEvent, AuditWriter
+from audit.writer import AuditEvent, AuditWriter, record_after_commit
 from authz import Action, Principal, Resource, authorize
 from core import get_db, settings
 from decisions.status_log import REVIEW_LOCK_NAMESPACE
@@ -266,7 +266,7 @@ async def decide_review(
     if settings.review_leases_enabled:
         await db.delete(lease)
     await db.commit()
-    await audit.record(AuditEvent(
+    await record_after_commit(audit, AuditEvent(
         actor_sub=principal.sub,
         actor_realm=principal.realm,
         actor_roles=tuple(principal.roles),
