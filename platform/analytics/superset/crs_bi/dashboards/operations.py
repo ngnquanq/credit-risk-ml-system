@@ -64,17 +64,19 @@ CARDS = [
          metric("over", _bucket("over_24h"))]), 2, 22),
     C("kpi_auto_p90", "Automated decision, p90 (daily average)", "time_to_decision_daily", "handlebars", kpi(
         "Automated decision, p90 (daily average)",
-        value_line("{{p90}} s", "p50 {{p50}} s · target under {{target}} s"),
+        value_line("{{p90}} s", "p50 {{p50}} s · {{over}}% over the {{target}} s target"),
         [metric("p90", "ROUND(SUM(p90_seconds * decided) / nullIf(SUM(decided), 0), 1)"),
          metric("p50", "ROUND(SUM(p50_seconds * decided) / nullIf(SUM(decided), 0), 1)"),
+         metric("over", ratio(S("over_target"), S("decided"))),
          metric("target", "MAX(target_seconds)")], ["lane = 'automated'"]), 2, 22),
     C("kpi_manual_p50", "Manual decision, p50 (daily average)", "time_to_decision_daily", "handlebars", kpi(
         "Manual decision, p50 (daily average)",
-        "{{#if n}}" + value_line("{{h}} h {{m}} m", "{{formatNumber n}} reviewed · target under {{target}} h")
+        "{{#if n}}" + value_line("{{h}} h {{m}} m", "{{formatNumber n}} reviewed · {{over}}% over the {{target}} h target")
         + "{{else}}" + value_line("None yet", "no manual decisions in the period") + "{{/if}}",
         [metric("h", "FLOOR(SUM(p50_seconds * decided) / nullIf(SUM(decided), 0) / 3600)"),
          metric("m", "FLOOR(MOD(FLOOR(SUM(p50_seconds * decided) / nullIf(SUM(decided), 0)), 3600) / 60)"),
-         metric("n", "COALESCE(SUM(decided), 0)"), metric("target", "MAX(target_seconds) / 3600")],
+         metric("n", "COALESCE(SUM(decided), 0)"), metric("over", ratio(S("over_target"), S("decided"))),
+         metric("target", "MAX(target_seconds) / 3600")],
         ["lane = 'manual'"]), 2, 22),
     C("kpi_unavailable", "Scoring unavailable", "decision_outcomes_daily", "handlebars", kpi(
         "Scoring unavailable",
